@@ -1,0 +1,14 @@
+{
+  "name": "BURGR LABB POS + ERP",
+  "short_name": "BURGR LABB",
+  "description": "BURGR LABB business operations",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f6f0e5",
+  "theme_color": "#c49a45",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
