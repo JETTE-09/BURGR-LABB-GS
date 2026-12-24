@@ -39,9 +39,9 @@ export default function PrepBatchLists(){
  const staff=members;
  const reservationsToday=reservations.filter(r=>r.date===today&&["booked","arrived","seated"].includes(r.status||"booked"));
  const production=recipes.map(item=>{
-  const par=dayPar(item,day),salesVelocity=salesCount(sales,item,day),adjustedPar=Math.max(par,Math.ceil(salesVelocity)),carry=Math.max(0,Number(item.stockOnHand||0)),reserved=reservationsToday.reduce((n,r)=>n+Math.max(0,Number(r.partySize||0))*Number(item.reservationUnitsPerGuest||0),0);
-  const salesVelocity=salesCount(sales,item,day),target=Math.max(0,Math.ceil(par+reserved));
-  return {...item,par,carry,reserved,salesVelocity,toPrep:Math.max(0,target-carry),buffer:Number(item.bufferQty||0)};
+  const configuredPar=dayPar(item,day),salesVelocity=salesCount(sales,item,day),par=Math.max(configuredPar,Math.ceil(salesVelocity)),carry=Math.max(0,Number(item.stockOnHand||0)),reserved=reservationsToday.reduce((n,r)=>n+Math.max(0,Number(r.partySize||0))*Number(item.reservationUnitsPerGuest||0),0);
+  const target=Math.max(0,Math.ceil(par+reserved));
+  return {...item,par,configuredPar,carry,reserved,salesVelocity,toPrep:Math.max(0,target-carry),buffer:Number(item.bufferQty||0)};
  });
  const holds=tasks.filter(t=>t.status==="hold"&&t.holdExpiresAt);
  const activeBatches=batches.filter(b=>b.status==="completed"&&stamp(b.expiresAt)?.getTime()>now);
@@ -70,7 +70,7 @@ export default function PrepBatchLists(){
     snaps.forEach((s,i)=>{if(!s.exists()||s.data().recordType!=="raw_material")throw new Error("A recipe ingredient is no longer an active raw material.");});
     tx.set(ref,{name,recordType:"sub_recipe",category:"Prep / Sub-recipe",unit:form.unit.trim(),stockOnHand:0,active:true,recipe:verified,batchYield:yieldQty,station:form.station,demandProductIds:form.demandProductIds.split(",").map(x=>x.trim()).filter(Boolean),shelfLifeHours:Number(form.shelfLifeHours),holdMinutes:form.holdMinutes===""?null:Number(form.holdMinutes),bufferQty:Math.max(0,Number(form.bufferQty)||0),reservationUnitsPerGuest:Math.max(0,Number(form.reservationUnitsPerGuest)||0),parByDay:Object.fromEntries(DAYS.map(d=>[d,Math.max(0,Number(form.parByDay[d])||0)])),pullQty:Math.max(0,Number(form.pullQty)||0),createdAt:serverTimestamp(),createdBy:actor,updatedAt:serverTimestamp(),updatedBy:actor});
    });
-   setForm({name:"",unit:"pcs",station:STATIONS[0],shelfLifeHours:"48",holdMinutes:"",bufferQty:"",reservationUnitsPerGuest:"0",parByDay:Object.fromEntries(DAYS.map(d=>[d,"0"])),pullQty:""});setRecipe([{ingredientId:"",quantity:""}]);setMessage("Sub-recipe and day-of-week par settings saved.");
+   setForm({name:"",unit:"pcs",station:STATIONS[0],batchYield:"1",shelfLifeHours:"48",holdMinutes:"",bufferQty:"",reservationUnitsPerGuest:"0",demandProductIds:"",parByDay:Object.fromEntries(DAYS.map(d=>[d,"0"])),pullQty:""});setRecipe([{ingredientId:"",quantity:""}]);setMessage("Sub-recipe and day-of-week par settings saved.");
   }catch(e){setErr(e)}finally{setBusy("")}
  }
  async function createTask(item){
@@ -134,7 +134,7 @@ export default function PrepBatchLists(){
  async function startHold(item){
   const mins=Number(holdMinutes);if(!item||!Number.isFinite(mins)||mins<=0)return setError("Select an item and a valid hold duration.");
   setBusy("hold");
-  try{const ref=doc(collection(db,...ROOT,"prepBatches"));const start=Timestamp.now();await addDoc(collection(db,...ROOT,"prepTasks"),{name:holdLabel.trim()||item.name+" line hold",itemId:item.id,station:item.station||"Line",status:"hold",holdStartedAt:start,holdExpiresAt:Timestamp.fromMillis(start.toMillis()+mins*60000),holdMinutes:mins,createdBy:actor,createdAt:serverTimestamp()});setMessage("Hold timer started.");}
+  try{const start=Timestamp.now();await addDoc(collection(db,...ROOT,"prepTasks"),{name:holdLabel.trim()||item.name+" line hold",itemId:item.id,station:item.station||"Line",status:"hold",holdStartedAt:start,holdExpiresAt:Timestamp.fromMillis(start.toMillis()+mins*60000),holdMinutes:mins,createdBy:actor,createdAt:serverTimestamp()});setMessage("Hold timer started.");}
   catch(e){setErr(e)}finally{setBusy("")}
  }
  function printLabel(batch){
