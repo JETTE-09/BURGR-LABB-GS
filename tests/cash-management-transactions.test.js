@@ -26,6 +26,7 @@ test("cash shift enforces terminal lock and validates opening float",async()=>{
   const id=await openCashDrawerTransaction({db,store,drawerName:"Main Drawer",cashierName:"Manager",terminalId:"terminal-a",actorUid:"manager",openingCounts:{1000:1,500:1},openingFloat:1500,businessDate:"2026-12-25"});
   await assert.rejects(()=>openCashDrawerTransaction({db,store,drawerName:"Main Drawer",cashierName:"Other",terminalId:"terminal-a",actorUid:"manager",openingFloat:1000}),/active cashier shift/);
   await assert.rejects(()=>openCashDrawerTransaction({db,store,drawerName:"Main Drawer",cashierName:"Other",terminalId:"terminal-b",actorUid:"manager",openingCounts:{500:1},openingFloat:500,previousLeftInDrawer:1000}),/Manager approval/);
+  await closeCashShiftTransaction({db,store,sessionId:id,closingCounts:{1000:1,500:1},actualCash:1500,actorUid:"manager",terminalId:"terminal-a"});
   assert.ok(id);
 });
 
