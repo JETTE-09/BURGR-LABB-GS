@@ -132,6 +132,13 @@ export default function InventoryCatalog() {
       const ref=doc(collection(db,"stores",STORE,"catalog"));
       const {setDoc}=await import("firebase/firestore");
       await setDoc(ref,{...payload,createdAt:serverTimestamp(),createdBy:auth.currentUser?.uid||null});
+      if(type==="price_book"){
+        const product=products.find(p=>p.id===priceForm.productId);
+        await updateDoc(doc(db,"stores",STORE,"inventory",priceForm.productId),{
+          prices:{...(product?.prices||{}),[priceForm.channel]:Number(priceForm.price)},
+          updatedAt:serverTimestamp(),updatedBy:auth.currentUser?.uid||null
+        });
+      }
       await audit(type+"_created",ref.id,null,{...payload,createdAt:null});
       setMessage(type==="category"?"Category saved.":type==="modifier_group"?"Modifier group saved.":"Channel price override saved.");
     }catch(err){setError(err.message);}
