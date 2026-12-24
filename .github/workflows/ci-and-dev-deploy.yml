@@ -1,4 +1,4 @@
-name: BURGR LABB CI and Development Deploy
+name: BURGR LABB CI and Environment Deploy
 
 on:
   push:
@@ -10,53 +10,39 @@ on:
 permissions:
   contents: read
 
-env:
-  FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_BURGR_LABB_GS }}
-
 jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
-
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 25
-
       - run: npm ci
       - run: npm install --global firebase-tools
-
       - name: Transaction tests
         run: npm run test:transactions
-
       - name: Firestore rules tests
         run: npm run test:rules:emulator
-
       - name: Loyalty tests
         run: npm run test:loyalty
-
       - name: Loyalty rule unit tests
         run: npm run test:loyalty-rules
-
       - name: Promotions and discounts tests
         run: npm run test:promotions-discounts
-
       - name: Dashboard tests
         run: npm run test:phase5
-
       - name: Sales ledger tests
         run: npm run test:sales-ledger
-
       - name: Cash management tests
         run: npm run test:cash-management
-
       - name: Build PWA for development
+        if: github.event_name != 'pull_request'
         run: npm run build -- --mode development
         env:
           VITE_FIREBASE_API_KEY: AIzaSyCZU8Ux2_qALbidaDFYRUSwomsUMMk_geU
@@ -66,25 +52,84 @@ jobs:
           VITE_FIREBASE_MESSAGING_SENDER_ID: "614556938784"
           VITE_FIREBASE_APP_ID: "1:614556938784:web:08130edcab957eee6f0245"
 
-      - name: Prepare Firebase credentials
-        if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/cash-management-upgrade') && env.FIREBASE_SERVICE_ACCOUNT != ''
+  deploy-development:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/cash-management-upgrade'
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Prepare development Firebase credentials
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_BURGR_LABB_GS }}
         run: |
-          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase.json"
-          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase.json" >> "$GITHUB_ENV"
-
+          test -n "$FIREBASE_SERVICE_ACCOUNT" || { echo "Missing development Firebase deploy credential."; exit 1; }
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-dev.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-dev.json" >> "$GITHUB_ENV"
+      - name: Build development PWA
+        run: npm run build -- --mode development
+        env:
+          VITE_FIREBASE_API_KEY: AIzaSyCZU8Ux2_qALbidaDFYRUSwomsUMMk_geU
+          VITE_FIREBASE_AUTH_DOMAIN: burgr-labb-gs.firebaseapp.com
+          VITE_FIREBASE_PROJECT_ID: burgr-labb-gs
+          VITE_FIREBASE_STORAGE_BUCKET: burgr-labb-gs.firebasestorage.app
+          VITE_FIREBASE_MESSAGING_SENDER_ID: "614556938784"
+          VITE_FIREBASE_APP_ID: "1:614556938784:web:08130edcab957eee6f0245"
       - name: Deploy development
-        if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/cash-management-upgrade') && env.FIREBASE_SERVICE_ACCOUNT != ''
-        run: |
-          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
-            firebase deploy --only hosting,firestore:rules --project burgr-labb-gs --non-interactive
-          else
-            firebase deploy --only hosting,firestore:rules --project burgr-labb-gs --non-interactive
-          fi
-
-      - name: Report skipped deployment
-        if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/cash-management-upgrade') && env.FIREBASE_SERVICE_ACCOUNT == ''
-        run: echo "Tests passed; deployment skipped because Firebase credentials are not configured."
-
-      - name: Remove credentials
+        run: firebase deploy --only hosting,firestore:rules --project burgr-labb-gs --non-interactive
+      - name: Remove development credentials
         if: always()
-        run: rm -f "$RUNNER_TEMP/firebase.json"
+        run: rm -f "$RUNNER_TEMP/firebase-dev.json"
+
+  deploy-production:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Validate production Firebase configuration
+        env:
+          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY_OFF_BURGRLABB }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN_OFF_BURGRLABB }}
+          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID_OFF_BURGRLABB }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET_OFF_BURGRLABB }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID_OFF_BURGRLABB }}
+          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID_OFF_BURGRLABB }}
+        run: |
+          test -n "$VITE_FIREBASE_API_KEY" || { echo "Missing production Firebase API key secret."; exit 1; }
+          test -n "$VITE_FIREBASE_AUTH_DOMAIN" || { echo "Missing production Firebase auth domain secret."; exit 1; }
+          test "$VITE_FIREBASE_PROJECT_ID" = "off-burgrlabb" || { echo "Production Firebase project ID must be off-burgrlabb."; exit 1; }
+          test -n "$VITE_FIREBASE_STORAGE_BUCKET" || { echo "Missing production Firebase storage bucket secret."; exit 1; }
+          test -n "$VITE_FIREBASE_MESSAGING_SENDER_ID" || { echo "Missing production Firebase sender ID secret."; exit 1; }
+          test -n "$VITE_FIREBASE_APP_ID" || { echo "Missing production Firebase app ID secret."; exit 1; }
+      - name: Build production PWA
+        run: npm run build -- --mode production
+        env:
+          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY_OFF_BURGRLABB }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN_OFF_BURGRLABB }}
+          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID_OFF_BURGRLABB }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET_OFF_BURGRLABB }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID_OFF_BURGRLABB }}
+          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID_OFF_BURGRLABB }}
+      - name: Prepare production Firebase credentials
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_OFF_BURGRLABB }}
+        run: |
+          test -n "$FIREBASE_SERVICE_ACCOUNT" || { echo "Missing production Firebase deploy credential."; exit 1; }
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-production.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-production.json" >> "$GITHUB_ENV"
+      - name: Deploy production
+        run: firebase deploy --only hosting,firestore:rules --project off-burgrlabb --non-interactive
+      - name: Remove production credentials
+        if: always()
+        run: rm -f "$RUNNER_TEMP/firebase-production.json"
