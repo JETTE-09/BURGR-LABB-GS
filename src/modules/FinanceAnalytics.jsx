@@ -9,6 +9,7 @@ import {
 import { auth, db } from "../firebase";
 import SupplierPayables from "./SupplierPayables";
 import FinanceReports from "./FinanceReports";
+import AccountingTax from "./AccountingTax";
 import {
   Activity, ArrowDownRight, ArrowUpRight, CalendarDays,
   ClipboardList, FileText, Plus, Receipt, RefreshCw, Wallet
@@ -466,22 +467,12 @@ export default function FinanceAnalytics({initialTab = "cash"}) {
       <p className="fa-disclaimer">Supplier invoices, three-way PO/GRN/invoice matching, accounts-payable aging, bill payments, withholding tax and BIR 2307 are not yet implemented. Purchase orders are not treated as paid expenses.</p>
     </div>}
 
-    {tab==="accounting" && <>
-      <div className="fa-toolbar"><label>Reporting period</label><select value={range} onChange={e=>setRange(e.target.value)}>
-        <option value="today">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="all">All recorded dates</option>
-      </select><span>{period}</span></div>
-      <div className="fa-metrics">
-        <article className="fa-metric"><span><ArrowUpRight size={17}/> Recorded sales</span><strong>{money(summary.revenue)}</strong><small>Completed POS orders</small></article>
-        <article className="fa-metric"><span><ArrowDownRight size={17}/> Recorded expenses</span><strong>{money(summary.expenseTotal)}</strong><small>Entered expense records</small></article>
-        <article className="fa-metric"><span><Activity size={17}/> Sales less expenses</span><strong className={summary.difference<0?"negative":""}>{money(summary.difference)}</strong><small>Not net profit</small></article>
-      </div>
-      <section className="fa-panel"><div className="fa-panel-title"><div><h2><FileText size={18}/> Accounting snapshot</h2><p>{period} · Based on available operational records</p></div></div>
-        <div className="fa-record"><strong>Completed POS sales</strong><b>{money(summary.revenue)}</b></div>
-        <div className="fa-record"><strong>Recorded expenses</strong><b>{money(summary.expenseTotal)}</b></div>
-        <div className="fa-record"><strong>Sales less recorded expenses</strong><b>{money(summary.difference)}</b></div>
-      </section>
-      <p className="fa-disclaimer">This is not a statutory Profit & Loss statement or cash-flow statement. Chart of accounts, accruals, inventory COGS, payroll liabilities, receivables, VAT, senior/PWD discount books, BIR exports and tax filings are not yet available from the current data.</p>
-    </>}
+    {tab==="accounting" && <AccountingTax
+      ledgerTransactions={ledgerTransactions} ledgerAdjustments={ledgerAdjustments}
+      expenses={expenses} bills={bills} inventory={inventory}
+      sessions={sessions} movements={movements} safeBalance={safeBalance}
+      financeAccess={financeAccess}
+    />}
 
     {tab==="reports" && <FinanceReports
       sales={sales} expenses={expenses} bills={bills} payments={payments}
