@@ -32,7 +32,7 @@ function refs(db,store) {
     locks:collection(db,`${root}/cashDrawerLocks/records`),
     audit:collection(db,`stores/${store}/auditLogs`),
     safe:doc(db,`${root}/safeBalance`),
-    counter:doc(db,`${root}/zCounters/current`)
+    counter:doc(db,`${root}/zCounters`)
   };
 }
 function assertActor(actorUid) { if(!clean(actorUid)) throw new Error("A signed-in employee is required."); }
