@@ -374,7 +374,7 @@ export default function PeopleWorkforce({ initialTab = "staff" }) {
 
   async function createPayroll(e) {
     e.preventDefault();
-    const gross = Number(payrollGross);
+    const gross = payrollGross === "" ? payrollTimeSummary.reduce((sum,row)=>sum+row.grossTimePay,0) : Number(payrollGross);
     const deductions = Number(payrollDeductions);
     if (!isOwner) return;
     if (!periodStart || !periodEnd || periodEnd < periodStart) return setError("Enter a valid payroll period.");
@@ -548,13 +548,13 @@ export default function PeopleWorkforce({ initialTab = "staff" }) {
           {!payrollTimeSummary.length ? <p className="pw-empty">No approved timecards yet.</p> : <div className="pw-list">{payrollTimeSummary.map(row=><div className="pw-row" key={row.employeeUid}><div><strong>{row.employeeName}</strong><small>{row.regularHours.toFixed(2)} regular hrs · {row.approvedOvertimeHours.toFixed(2)} approved OT hrs · {row.unapprovedOvertimeHours.toFixed(2)} unapproved OT hrs</small></div><strong>{money(row.grossTimePay)}</strong></div>)}</div>}
         </section>
         <section className="pw-panel">
-          <div className="pw-panel-title"><div><h2><Wallet size={18}/> Create payroll run</h2><p>Enter reviewed totals. This does not calculate statutory contributions or legal premiums.</p></div></div>
+          <div className="pw-panel-title"><div><h2><Wallet size={18}/> Create payroll run</h2><p>Approved timecards calculate regular pay and approved OT; add any separately reviewed earnings or deductions as needed.</p></div></div>
           <form className="pw-form" onSubmit={createPayroll}>
             <div className="pw-form-row"><div><label>Period start</label><input type="date" value={periodStart} onChange={e=>setPeriodStart(e.target.value)} required/></div><div><label>Period end</label><input type="date" value={periodEnd} onChange={e=>setPeriodEnd(e.target.value)} required/></div></div>
             <label>Pay frequency</label><select value={payrollLabel} onChange={e=>setPayrollLabel(e.target.value)}><option>Weekly</option><option>Semi-monthly</option><option>Monthly</option></select>
-            <div className="pw-form-row"><div><label>Gross pay (PHP)</label><input type="number" min="0" step="0.01" value={payrollGross} onChange={e=>setPayrollGross(e.target.value)} required/></div><div><label>Total deductions (PHP)</label><input type="number" min="0" step="0.01" value={payrollDeductions} onChange={e=>setPayrollDeductions(e.target.value)} required/></div></div>
+            <div className="pw-form-row"><div><label>Gross pay (PHP)</label><input type="number" min="0" step="0.01" value={payrollGross} onChange={e=>setPayrollGross(e.target.value)} placeholder={payrollTimeSummary.length ? payrollTimeSummary.reduce((sum,row)=>sum+row.grossTimePay,0).toFixed(2) + " calculated from approved timecards" : "Enter reviewed gross pay"} required/></div><div><label>Total deductions (PHP)</label><input type="number" min="0" step="0.01" value={payrollDeductions} onChange={e=>setPayrollDeductions(e.target.value)} required/></div></div>
             <label>Notes / reconciliation details</label><textarea rows="2" value={payrollNotes} onChange={e=>setPayrollNotes(e.target.value)} placeholder="Record the basis of the reviewed totals"/>
-            <p className="pw-hint">Net pay is gross less the manually entered deductions. No automatic SSS, PhilHealth, Pag-IBIG, withholding tax, overtime, night differential, holiday premium, tip pool or payslip generation is performed.</p>
+            <p className="pw-hint">If gross is left blank, the draft uses approved regular hours plus approved OT from the timecard summary. Statutory contributions, withholding tax, night differential, holiday premiums, tips, allowances and final payslip calculations are not yet automated.</p>
             <button className="pw-primary" disabled={busy}>Save draft payroll run</button>
           </form>
         </section>
