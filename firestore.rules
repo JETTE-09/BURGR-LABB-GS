@@ -109,7 +109,7 @@ service cloud.firestore {
           'orderNumber', 'items', 'serviceType', 'customerName', 'guestId',
           'guestPhone', 'tableNumber', 'notes', 'subtotal', 'gross_amount', 'discountAmount',
           'discount_type_id', 'voucherCode', 'voucherDiscount', 'appliedPromotions', 'total', 'net_amount',
-          'status', 'createdAt', 'updatedAt', 'createdBy'
+          'promotionTimeBasis', 'promotionEvaluatedAt', 'status', 'createdAt', 'updatedAt', 'createdBy'
         ])
         && request.resource.data.status == 'new'
         && request.resource.data.createdBy == request.auth.uid
@@ -124,14 +124,16 @@ service cloud.firestore {
       return cashierMember(storeId)
         && request.resource.data.keys().hasAll([
           'orderNumber', 'items', 'serviceType', 'customerName', 'guestId',
-          'guestPhone', 'tableNumber', 'notes', 'subtotal', 'discountAmount',
-          'appliedPromotions', 'total', 'status', 'createdAt', 'updatedAt',
+          'guestPhone', 'tableNumber', 'notes', 'subtotal', 'gross_amount', 'discountAmount',
+          'discount_type_id', 'voucherCode', 'voucherDiscount', 'appliedPromotions', 'total', 'net_amount',
+          'promotionTimeBasis', 'promotionEvaluatedAt', 'status', 'createdAt', 'updatedAt',
           'createdBy', 'salesOrderId'
         ])
         && request.resource.data.keys().hasOnly([
           'orderNumber', 'items', 'serviceType', 'customerName', 'guestId',
-          'guestPhone', 'tableNumber', 'notes', 'subtotal', 'discountAmount',
-          'appliedPromotions', 'total', 'status', 'createdAt', 'updatedAt',
+          'guestPhone', 'tableNumber', 'notes', 'subtotal', 'gross_amount', 'discountAmount',
+          'discount_type_id', 'voucherCode', 'voucherDiscount', 'appliedPromotions', 'total', 'net_amount',
+          'promotionTimeBasis', 'promotionEvaluatedAt', 'status', 'createdAt', 'updatedAt',
           'createdBy', 'salesOrderId'
         ])
         && request.resource.data.status == 'new'
