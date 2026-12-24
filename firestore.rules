@@ -40,6 +40,11 @@ service cloud.firestore {
         );
     }
 
+    match /stores/{storeId}/loyalty/{doc=**} {
+      allow read: if permitted(storeId, 'guests', 'read');
+      allow create, update, delete: if managerOrOwner(storeId);
+    }
+
     match /stores/{storeId}/promotions/{doc=**} {
       allow read: if activeMember(storeId);
       allow create, update, delete: if managerOrOwner(storeId);

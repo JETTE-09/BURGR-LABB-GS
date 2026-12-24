@@ -41,6 +41,9 @@ jobs:
       - name: Loyalty tests
         run: npm run test:loyalty
 
+      - name: Loyalty rule unit tests
+        run: npm run test:loyalty-rules
+
       - name: Dashboard tests
         run: npm run test:phase5
 

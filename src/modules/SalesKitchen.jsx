@@ -5,6 +5,7 @@ import {
   collection, doc, onSnapshot, writeBatch, serverTimestamp, runTransaction, updateDoc
 } from "firebase/firestore";
 import { prepareLoyaltyReward, applyLoyaltyReward } from "../services/loyaltyTransaction.js";
+import { DEFAULT_LOYALTY_CONFIG } from "../services/loyaltyRewards.js";
 import { calculateOrderPromotions, isPromotionEligible } from "../services/promotionEngine.js";
 import {
   Plus, Minus, ShoppingBag, ChefHat, Clock3, CheckCircle2,
@@ -24,6 +25,7 @@ export default function SalesKitchen({ initialView = 'pos' }) {
   const [selectedGuestId, setSelectedGuestId] = useState("");
   const [guests, setGuests] = useState([]);
   const [promotions, setPromotions] = useState([]);
+  const [loyaltyConfig, setLoyaltyConfig] = useState(DEFAULT_LOYALTY_CONFIG);
   const [selectedPromotionIds, setSelectedPromotionIds] = useState([]);
   const [table, setTable] = useState("");
   const [notes, setNotes] = useState("");
@@ -67,6 +69,9 @@ export default function SalesKitchen({ initialView = 'pos' }) {
       snap => setGuests(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
       () => setGuests([])
     );
+    const stopLoyaltyConfig = onSnapshot(doc(db, "stores", STORE, "loyalty", "settings"), snap => {
+      setLoyaltyConfig({ ...DEFAULT_LOYALTY_CONFIG, ...(snap.exists() ? snap.data() : {}) });
+    }, err => setError("Loyalty settings access error: " + err.message));
     const stopPromotions = onSnapshot(
       collection(db, "stores", STORE, "promotions"),
       snap => setPromotions(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
@@ -111,7 +116,7 @@ export default function SalesKitchen({ initialView = 'pos' }) {
       setProductsLoading(false);
       setError("Inventory access error: " + err.message);
     });
-    return () => { stopSales(); stopKitchen(); stopInventory(); stopGuests(); stopPromotions(); };
+    return () => { stopSales(); stopKitchen(); stopInventory(); stopGuests(); stopPromotions(); stopLoyaltyConfig(); };
   }, []);
 
   useEffect(() => {
@@ -330,7 +335,21 @@ export default function SalesKitchen({ initialView = 'pos' }) {
         const loyaltyReward = status === "completed"
           ? await prepareLoyaltyReward(transaction, {
               db, store: STORE, orderId: order.id,
-              guestId: current.guestId, total: current.total
+              guestId: current.guestId,
+              total: Math.max(0, Number(current.subtotal || current.total || 0) - Number(current.discountAmount || 0)),
+              config: loyaltyConfig,
+              context: {
+                channel: String(current.serviceType || "dine-in").toLowerCase().replace(/[^a-z]+/g, "_").replace(/^_|_$/g, ""),
+                items: (current.items || []).map(item => ({
+                  id: item.id, category: item.category, quantity: item.quantity,
+                  price: Number(item.price || 0),
+                  netLineTotal: Number(item.price || 0) * Number(item.quantity || 0) * (
+                    Number(current.subtotal || 0) > 0
+                      ? Math.max(0, Number(current.subtotal || 0) - Number(current.discountAmount || 0)) / Number(current.subtotal || 0)
+                      : 1
+                  )
+                }))
+              }
             })
           : null;
 
