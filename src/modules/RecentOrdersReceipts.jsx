@@ -55,7 +55,7 @@ export default function RecentOrdersReceipts(){
  const pageRows=filtered.slice(0,page*PAGE_SIZE);
  const selected=filtered.find(o=>o.id===selectedId)||pageRows[0]||null;
  const ticket=selected?ledger.find(x=>x.orderId===selected.id||x.transactionId===selected.id||x.receiptId===selected.id)||null:null;
- const memberRole=String(member?.role||"").toLowerCase(),manager=member?.active===true&&["owner","manager","admin"].includes(memberRole);
+ const memberRole=String(member?.role||"").toLowerCase(),manager=member?.active===true&&["owner","manager"].includes(memberRole);
  const reprintCount=Number(control.reprintCount||0);
  useEffect(()=>{
   if(!selected){setEvents([]);setControl({reprintCount:0});return;}
@@ -87,7 +87,7 @@ export default function RecentOrdersReceipts(){
    await runTransaction(db,async tx=>{
     const memberRef=doc(db,...ROOT,"members",auth.currentUser.uid),controlRef=doc(db,...ROOT,"sales",selected.id,"receiptControls","summary");
     const ms=await tx.get(memberRef),cs=await tx.get(controlRef);
-    if(!ms.exists()||ms.data().active!==true||!["owner","manager","admin"].includes(String(ms.data().role||"").toLowerCase()))throw new Error("Active manager authorization is required.");
+    if(!ms.exists()||ms.data().active!==true||!["owner","manager"].includes(String(ms.data().role||"").toLowerCase()))throw new Error("Active manager authorization is required.");
     const next=Number(cs.exists()?cs.data().reprintCount||0:0)+1,eventRef=doc(collection(db,...ROOT,"sales",selected.id,"receiptEvents")),auditRef=doc(collection(db,...ROOT,"auditLogs"));
     tx.set(controlRef,{receiptId:selected.id,reprintCount:next,updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid});
     tx.set(eventRef,{type:"receipt_reprint",receiptId:selected.id,reprintCount:next,output:"receipt",actorUid:auth.currentUser.uid,createdAt:serverTimestamp()});
