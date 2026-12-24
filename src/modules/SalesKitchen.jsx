@@ -904,7 +904,7 @@ export default function SalesKitchen({ initialView = 'pos' }) {
               <div className="sk-pos-column-title"><div><small>ITEM BUILDER</small><h2>{selectedProduct ? selectedProduct.name : "Select a product"}</h2></div><button onClick={() => setSelectedProduct(null)} disabled={!selectedProduct}>×</button></div>
               {selectedProduct ? <>
                 <div className="sk-pos-selected-price"><span>Active channel price</span><b>{money(channelPrice(selectedProduct, service))}</b></div>
-                {selectedProduct.comboUpgradeProductId && <button className="sk-pos-meal" onClick={() => { changeItem(selectedProduct, 1); upgradeToCombo(selectedProduct); setSelectedProduct(null); }}>Make it a meal</button>}
+                {selectedProduct.comboUpgradeProductId && {cart.some(line => line.id === selectedProduct.id) && <button className="sk-pos-meal" onClick={() => { upgradeToCombo(selectedProduct); setSelectedProduct(null); }}>Make it a meal</button>}}
                 <div className="sk-pos-modifier-content">
                   <h3>Product details</h3>
                   <p>{selectedProduct.category || "Menu item"} · {selectedProduct.stockMode === "stocked" ? "Stock-controlled" : "Recipe-based"}</p>
