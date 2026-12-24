@@ -3,7 +3,8 @@ import {
   addDoc, collection, doc, onSnapshot, serverTimestamp, Timestamp
 } from "firebase/firestore";
 import {
-  openCashDrawerTransaction, closeCashDrawerTransaction, normalizeDrawerName
+  openCashDrawerTransaction, closeCashDrawerTransaction, normalizeDrawerName,
+  recordCashMovement, createXReading
 } from "../services/financeTransactions";
 import { auth, db } from "../firebase";
 import SupplierPayables from "./SupplierPayables";
@@ -52,6 +53,14 @@ export default function FinanceAnalytics({initialTab = "cash"}) {
   const [sales,setSales] = useState([]);
   const [expenses,setExpenses] = useState([]);
   const [sessions,setSessions] = useState([]);
+  const [movements,setMovements] = useState([]);
+  const [readings,setReadings] = useState([]);
+  const [safeBalance,setSafeBalance] = useState(0);
+  const [movementType,setMovementType] = useState("pay_in");
+  const [movementAmount,setMovementAmount] = useState("");
+  const [movementReason,setMovementReason] = useState("");
+  const [movementCategory,setMovementCategory] = useState("");
+  const [movementReceipt,setMovementReceipt] = useState("");
   const [orders,setOrders] = useState([]);
   const [bills,setBills] = useState([]);
   const [payments,setPayments] = useState([]);
@@ -124,6 +133,9 @@ export default function FinanceAnalytics({initialTab = "cash"}) {
         else setSales([]);
         watch(["stores",STORE,"finance","expenses","records"],setExpenses,"Expense data");
         watch(["stores",STORE,"finance","cashSessions","records"],setSessions,"Cash session data");
+        watch(["stores",STORE,"finance","cashMovements","records"],setMovements,"Cash movement data");
+        watch(["stores",STORE,"finance","cashReadings","records"],setReadings,"Cash reading data");
+        dataStops.push(onSnapshot(doc(db,"stores",STORE,"finance","safeBalance"),snap => setSafeBalance(Number(snap.data()?.balance)||0),err => setError("Safe balance: "+err.message)));
         const canPurchasing = owner || permissions.purchasing?.read === true;
         const canInventory = owner || permissions.inventory?.read === true;
         setReportAccess({purchasing:canPurchasing,inventory:canInventory});
@@ -204,6 +216,32 @@ export default function FinanceAnalytics({initialTab = "cash"}) {
       setClosingCounts({});
       setMessage("Cash drawer closing count recorded.");
     } catch(err) { setError("Could not close cash session: "+err.message); }
+    finally { setBusy(false); }
+  }
+
+  async function recordMovement(e) {
+    e.preventDefault();
+    if (!financeAccess.write) return setError("Finance write permission is required.");
+    if (!activeSession) return setError("Open a cashier shift before recording drawer movements.");
+    if (!auth.currentUser) return setError("Your session has expired. Sign in again.");
+    const value=Number(movementAmount);
+    if (!Number.isFinite(value) || (movementType!=="no_sale" && value<=0)) return setError("Enter a valid movement amount.");
+    setBusy(true); setError(""); setMessage("");
+    try {
+      await recordCashMovement({db,store:STORE,shiftId:activeSession.id,type:movementType,amount:value,reason:movementReason,category:movementCategory,receiptUrl:movementReceipt,actorUid:auth.currentUser.uid,terminalId:activeSession.terminalId||"default",businessDate:activeSession.businessDate});
+      setMovementAmount(""); setMovementReason(""); setMovementCategory(""); setMovementReceipt("");
+      setMessage("Drawer movement recorded with an audit entry.");
+    } catch(err) { setError("Could not record drawer movement: "+err.message); }
+    finally { setBusy(false); }
+  }
+
+  async function makeXReading() {
+    if (!activeSession || !auth.currentUser) return setError("An active cashier shift is required.");
+    setBusy(true); setError(""); setMessage("");
+    try {
+      await createXReading({db,store:STORE,shiftId:activeSession.id,actorUid:auth.currentUser.uid,terminalId:activeSession.terminalId||"default"});
+      setMessage("Non-resetting X-Reading created.");
+    } catch(err) { setError("Could not create X-Reading: "+err.message); }
     finally { setBusy(false); }
   }
 
