@@ -272,7 +272,7 @@ function App() {
       <main className="main-area">
 <div className="content">
           {activeSection === "overview" ? (
-            <ExecutiveDashboard onNavigate={(id) => { const section = sections.find(x => x.id === id); if (section) chooseModule(section, section.groups[0][0]); }} />
+            <ExecutiveDashboard onNavigate={(id, module) => { const section = sections.find(x => x.id === id); if (section) chooseModule(section, module || section.groups[0][0]); }} />
           ) : (
             <>
               {activeSection === "sales" ? (activeModule === "Order Queue & Requests" ? <OrderQueueRequests /> : activeModule === "Kitchen Display (KDS)" ? <KitchenDisplay /> : activeModule === "Prep & Batch Lists" ? <PrepBatchLists /> : activeModule === "Recent Orders & Receipts" ? <RecentOrdersReceipts /> : <SalesKitchen initialView={({ "Point of Sale":"pos", "Order Queue & Requests":"queue", "Kitchen Display (KDS)":"kitchen", "Prep & Batch Lists":"prep", "Recent Orders & Receipts":"history" })[activeModule] || "pos"} />) : activeSection === "guests" ? <GuestExperience initialTab={({ "Tables & Floor Plan":"tables", "Reservations & Waitlist":"reservations", "Customers & House Accounts":"guests", "Loyalty & Rewards":"loyalty", "Promotions & Discounts":"promotions" })[activeModule] || "reservations"} /> : activeSection === "inventory" ? <InventoryHub initialTab={({
