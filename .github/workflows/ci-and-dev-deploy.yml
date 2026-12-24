@@ -50,6 +50,12 @@ jobs:
       - name: Dashboard tests
         run: npm run test:phase5
 
+      - name: Sales ledger tests
+        run: npm run test:sales-ledger
+
+      - name: Cash management tests
+        run: npm run test:cash-management
+
       - name: Build PWA for development
         run: npm run build -- --mode development
         env:
@@ -72,7 +78,7 @@ jobs:
           if [ "$GITHUB_REF" = "refs/heads/main" ]; then
             firebase deploy --only hosting,firestore:rules --project burgr-labb-gs --non-interactive
           else
-            firebase deploy --only hosting --project burgr-labb-gs --non-interactive
+            firebase deploy --only hosting,firestore:rules --project burgr-labb-gs --non-interactive
           fi
 
       - name: Report skipped deployment
