@@ -50,9 +50,9 @@ export function isPromotionEligible(promotion, subtotal, date=new Date(), contex
 }
 export function calculatePromotionDiscount(promotion, subtotal, context={}) {
   const amount=Number(subtotal), value=Number(promotion?.discountValue);
-  if(!Number.isFinite(amount)||amount<=0||!Number.isFinite(value)||value<0) return 0;
-  let discount=0;
   const mechanic=promotion.mechanic||promotion.discountType;
+  if(!Number.isFinite(amount)||amount<=0||(mechanic!=="bogo"&&(!Number.isFinite(value)||value<0))) return 0;
+  let discount=0;
   if(mechanic==="percentage") discount=amount*Math.min(value,100)/100;
   else if(mechanic==="fixed") discount=value;
   else if(mechanic==="fixed_price") discount=Math.max(0,amount-value);
