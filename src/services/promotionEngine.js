@@ -60,7 +60,7 @@ export function calculatePromotionDiscount(promotion, subtotal, context={}) {
     const items=eligibleItems(promotion,context.items);
     const buy=Math.max(1,Number(promotion.buyQuantity||1)), get=Math.max(1,Number(promotion.getQuantity||1));
     const qualifying=items.reduce((n,item)=>n+Math.max(0,Number(item.quantity)||0),0);
-    const free=Math.floor(qualifying/buy)*get;
+    const free=Math.floor(qualifying/(buy+get))*get;
     const unitPrices=items.flatMap(item=>Array(Math.max(0,Number(item.quantity)||0)).fill(Number(item.price)||0)).sort((a,b)=>a-b);
     discount=unitPrices.slice(0,Math.min(free,unitPrices.length)).reduce((n,v)=>n+v,0);
   }
