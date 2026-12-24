@@ -63,9 +63,10 @@ function makeActionPermissions(role) {
     const base = makePermissions(role)[m];
     p[m] = {
       view: base.read, create: base.write, edit: base.write,
-      delete: false, approve: false, export: role === "manager" || role === "accountant"
+      delete: false, approve: false, export: role === "general_manager" || role === "accountant"
     };
   });
+  ACTION_CODES.forEach(code => { p[code] = ROLE_ACTION_DEFAULTS[role]?.includes(code) || false; });
   return p;
 }
 
@@ -178,10 +179,31 @@ export default function AdminSecurity({ initialTab = "roles" }) {
   }
 
   function applyRole(id, role) {
+    applyRoles(id, [role]);
+  }
+
+  function applyRoles(id, roles) {
+    const selected = roles.length ? roles : ["staff"];
+    const combinedPermissions = {};
+    const combinedActions = {};
+    MODULES.forEach(module => {
+      combinedPermissions[module] = { read: false, write: false };
+    });
+    combinedPermissions.admin = { auditRead: false };
+    selected.forEach(role => {
+      const permissions = makePermissions(role);
+      MODULES.forEach(module => {
+        combinedPermissions[module].read ||= !!permissions[module]?.read;
+        combinedPermissions[module].write ||= !!permissions[module]?.write;
+      });
+      combinedPermissions.admin.auditRead ||= !!permissions.admin?.auditRead;
+      Object.assign(combinedActions, makeActionPermissions(role));
+    });
     updateMember(id, {
-      role,
-      permissions: makePermissions(role),
-      actionPermissions: makeActionPermissions(role)
+      role: roleTemplates[selected[0]]?.legacyRole || "staff",
+      roleAssignments: selected,
+      permissions: combinedPermissions,
+      actionPermissions: combinedActions
     });
   }
 
@@ -191,6 +213,7 @@ export default function AdminSecurity({ initialTab = "roles" }) {
     try {
       await setDoc(doc(db, ...ROOT, "members", member.id), {
         role: member.role || "staff",
+        roleAssignments: member.roleAssignments || [member.role || "staff"],
         permissions: member.permissions || makePermissions(member.role),
         actionPermissions: member.actionPermissions || makeActionPermissions(member.role),
         updatedAt: serverTimestamp(),
