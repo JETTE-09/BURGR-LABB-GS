@@ -128,6 +128,11 @@ export default function SalesKitchen({ initialView = 'pos' }) {
     }, err => setError("Prep task access error: " + err.message));
   }, []);
 
+  const channelPrice = (product, orderType) => {
+    const key = orderType === "Takeaway" ? "Takeout" : orderType === "Delivery" ? "In-house Delivery" : orderType;
+    return Number(product.prices?.[key] ?? product.sellingPrice ?? product.price ?? 0);
+  };
+
   const total = useMemo(
     () => cart.reduce((sum, item) => sum + item.price * item.quantity, 0),
     [cart]
@@ -154,7 +159,7 @@ export default function SalesKitchen({ initialView = 'pos' }) {
         return current;
       }
       setError("");
-      if (!found && amount > 0) return [...current, { ...product, quantity: 1 }];
+      if (!found && amount > 0) return [...current, { ...product, price: channelPrice(product, service), quantity: 1 }];
       return current.map(item => item.id === product.id
         ? { ...item, quantity: item.quantity + amount } : item
       ).filter(item => item.quantity > 0);
@@ -210,10 +215,11 @@ export default function SalesKitchen({ initialView = 'pos' }) {
           if (!snap.exists()) throw new Error(`Menu product no longer exists (${id}).`);
           const data = snap.data();
           const name = data.name || data.productName || data.title;
-          const price = Number(data.sellingPrice ?? data.price);
+          const basePrice = Number(data.sellingPrice ?? data.price);
+          const price = channelPrice(data, service);
           if (data.isMenuItem !== true || data.active === false || data.outOfStock === true)
             throw new Error(`${name || id} is not currently available in the menu.`);
-          if (!name || !Number.isFinite(price) || price < 0)
+          if (!name || !Number.isFinite(price) || price < 0 || !Number.isFinite(basePrice))
             throw new Error(`${name || id} has an invalid selling price.`);
           const stockMode = data.stockMode === "stocked" ? "stocked" : "made_to_order";
           const recipe = Array.isArray(data.recipe) ? data.recipe.map(line => ({
@@ -841,7 +847,7 @@ export default function SalesKitchen({ initialView = 'pos' }) {
 
             <label>Order type</label>
             <select value={service} onChange={e => setService(e.target.value)}>
-              <option>Dine-in</option><option>Takeaway</option><option>Delivery</option>
+              <option>Dine-in</option><option>Takeaway</option><option>Delivery</option><option>GrabFood</option><option>Foodpanda</option>
             </select>
 
             <label>Guest profile</label>
