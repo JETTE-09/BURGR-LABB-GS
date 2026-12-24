@@ -403,7 +403,7 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
               <div className="ge-reservation-main"><strong>{r.guestName}</strong><small>{r.date} · {r.time} · {r.partySize} guest(s) · {r.duration || 75} min</small><small>{r.phone || "No phone"}{r.email ? ` · ${r.email}` : ""}</small><small>{r.zone || "Main Dining"}{r.table ? ` · Table ${r.table}` : ""} · {r.source || "walk-in"}</small>{Array.isArray(r.tags) && r.tags.length > 0 && <div className="ge-booking-tags">{r.tags.map(tag => <span key={tag}>{tag}</span>)}</div>}{r.notes && <small>{r.notes}</small>}{late && <span className="ge-late-flag">Late by {lateMins} min</span>}</div>
               <div className="ge-actions"><span className={`ge-status ${r.status || "booked"}`}>{r.status === "booked" ? "Confirmed" : (r.status || "booked").replace("_"," ")}</span>
                 <select aria-label="Reservation status" value={r.status || "booked"} onChange={e => reservationStatus(r,e.target.value)} disabled={busy}>{["booked","arrived","seated","completed","cancelled","no_show"].map(v => <option key={v} value={v}>{v === "booked" ? "Confirmed" : v.replace("_"," ")}</option>)}</select>
-                {canNoShow && <button type="button" className="ge-no-show" disabled={busy} onClick={() => reservationStatus(r,"no_show")}>Release table · No-show</button>}
+                {canNoShow && <button type="button" className="ge-no-show" disabled={busy} onClick={() => reservationStatus(r,"no_show")}>Mark no-show</button>}
               </div>
             </article>;
           })}
