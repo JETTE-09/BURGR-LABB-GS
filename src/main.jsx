@@ -17,6 +17,8 @@ import InventoryHub from "./modules/InventoryHub";
 import FinanceAnalytics from "./modules/FinanceAnalytics";
 import PeopleWorkforce from "./modules/PeopleWorkforce";
 import AdminSecurity from "./modules/AdminSecurity";
+import SettingsHardware from "./modules/SettingsHardware";
+import DataManagement from "./modules/DataManagement";
 import ExecutiveDashboard from "./modules/ExecutiveDashboard";
 
 const sections = [
@@ -290,7 +292,7 @@ function App() {
                 "Staff / Employees":"staff",
                 "Attendance & Timekeeping":"attendance",
                 "HR & Payroll":"payroll"
-              })[activeModule] || "staff"} /> : activeSection === "admin" ? <AdminSecurity initialTab={({ "Roles & Permissions (RBAC)":"roles", "Audit Log":"audit", "Settings & Hardware":"settings", "Data Management":"data" })[activeModule] || "roles"} /> : <>
+              })[activeModule] || "staff"} /> : activeSection === "admin" && activeModule === "Settings & Hardware" ? <SettingsHardware /> : activeSection === "admin" && activeModule === "Data Management" ? <DataManagement /> : activeSection === "admin" ? <AdminSecurity initialTab={({ "Roles & Permissions (RBAC)":"roles", "Audit Log":"audit", "Settings & Hardware":"settings", "Data Management":"data" })[activeModule] || "roles"} /> : <>
               <div className="module-heading">
                 <div className="eyebrow">{current?.subtitle.toUpperCase()}</div>
                 <h1>{current?.title}</h1>
