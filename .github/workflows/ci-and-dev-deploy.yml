@@ -44,8 +44,15 @@ jobs:
       - name: Dashboard tests
         run: npm run test:phase5
 
-      - name: Build PWA
-        run: npm run build
+      - name: Build PWA for development
+        run: npm run build -- --mode development
+        env:
+          VITE_FIREBASE_API_KEY: ${{ secrets.DEV_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: burgr-labb-gs.firebaseapp.com
+          VITE_FIREBASE_PROJECT_ID: burgr-labb-gs
+          VITE_FIREBASE_STORAGE_BUCKET: burgr-labb-gs.firebasestorage.app
+          VITE_FIREBASE_MESSAGING_SENDER_ID: "614556938784"
+          VITE_FIREBASE_APP_ID: "1:614556938784:web:08130edcab957eee6f0245"
 
       - name: Prepare Firebase credentials
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && env.FIREBASE_SERVICE_ACCOUNT != ''
