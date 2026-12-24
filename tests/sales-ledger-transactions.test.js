@@ -83,5 +83,5 @@ test("appends a linked correction without changing the original transaction",asy
   assert.equal(correction.transactionId,"sale-ledger-1");
   assert.equal(correction.amount,25);
   assert.equal(original.netSales,100);
-  await assert.rejects(()=>updateDoc(doc(db,`stores/${store}/finance/salesLedger/adjustments/records/${id}`),{amount:0}));
+  await assert.rejects(()=>updateDoc(doc(db,`stores/${store}/finance/salesLedger/adjustments/${id}`),{amount:0}));
 });
