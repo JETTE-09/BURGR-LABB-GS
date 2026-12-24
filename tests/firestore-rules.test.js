@@ -213,3 +213,26 @@ test('cashier can complete an order with a linked stock deduction and movement',
     });
   }));
 });
+
+
+test('audit log entries are append-only and actor identity cannot be spoofed', async () => {
+  const db = env.authenticatedContext('owner').firestore();
+  const ref = doc(db, `stores/${store}/auditLogs/owner-audit-test`);
+  await assertSucceeds(setDoc(ref, {
+    action: 'test_event', entityType: 'test', entityId: 'one',
+    summary: 'Owner audit test', actorUid: 'owner', createdAt: new Date()
+  }));
+  await assertFails(updateDoc(ref, { summary: 'tampered' }));
+  await assertFails(deleteDoc(ref));
+  const managerDb = env.authenticatedContext('manager').firestore();
+  await assertFails(setDoc(doc(managerDb, `stores/${store}/auditLogs/spoofed`), {
+    action: 'spoof', actorUid: 'owner'
+  }));
+});
+
+test('inactive members cannot append audit events', async () => {
+  const db = env.authenticatedContext('inactive').firestore();
+  await assertFails(setDoc(doc(db, `stores/${store}/auditLogs/inactive-audit-test`), {
+    action: 'blocked', actorUid: 'inactive'
+  }));
+});
