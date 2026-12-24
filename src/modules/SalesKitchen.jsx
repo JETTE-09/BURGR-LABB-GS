@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import "./sales-kitchen-layout.css";
 import { auth, db } from "../firebase";
+import { recordAuditEvent } from "../services/auditLog";
 import {
   collection, doc, onSnapshot, writeBatch, serverTimestamp, runTransaction, updateDoc
 } from "firebase/firestore";
@@ -328,6 +329,9 @@ export default function SalesKitchen({ initialView = 'pos' }) {
       setCustomer("");
       setSelectedGuestId("");
       setSelectedPromotionIds([]);
+      try {
+        await recordAuditEvent(db, { module: "POS", actionCode: "pos.order_fired", targetRecordId: salesRef.id, severity: "INFO", summary: "Order sent to sales and kitchen queues", newValue: { orderNumber: "BL-" + salesRef.id.slice(-7).toUpperCase(), items: cart, serviceType: service, tableNumber: table || null }, terminalId: "Counter-POS-1" });
+      } catch (auditError) { console.error("Audit event could not be saved:", auditError); }
       setVoucherCode("");
       setTable("");
       setNotes("");
@@ -584,6 +588,12 @@ export default function SalesKitchen({ initialView = 'pos' }) {
         transaction.update(kitchenRef, updates);
       });
 
+      if (status === "cancelled") {
+        try {
+          const afterFire = ["preparing", "ready"].includes(order.status);
+          await recordAuditEvent(db, { module: "POS", actionCode: afterFire ? "pos.void_after_fire" : "pos.void_before_fire", targetRecordId: order.id, severity: afterFire ? "CRITICAL" : "WARNING", summary: afterFire ? "Order cancelled after kitchen ticket fired" : "Order cancelled before kitchen preparation", oldValue: { status: order.status || "new" }, newValue: { status: "cancelled" }, terminalId: "Counter-POS-1", reasonCode: "NOT_CAPTURED", freeTextNote: "Void reason and manager PIN approval are not collected by this workflow." });
+        } catch (auditError) { console.error("Audit event could not be saved:", auditError); }
+      }
       setMessage(
         status === "completed"
           ? `${order.orderNumber} completed. Stock deductions recorded.`
