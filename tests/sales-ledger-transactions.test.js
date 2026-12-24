@@ -78,7 +78,7 @@ test("appends a linked correction without changing the original transaction",asy
     db,store,transactionId:"sale-ledger-1",type:"refund",amount:25,
     reason:"Customer returned one item",actorUid:"manager"
   });
-  const correction=(await getDoc(doc(db,`stores/${store}/finance/salesLedger/adjustments/records/${id}`))).data();
+  const correction=(await getDoc(doc(db,`stores/${store}/finance/salesLedger/adjustments/${id}`))).data();
   const original=(await getDoc(doc(db,`stores/${store}/finance/salesLedger/records/sale-ledger-1`))).data();
   assert.equal(correction.transactionId,"sale-ledger-1");
   assert.equal(correction.amount,25);
