@@ -47,7 +47,7 @@ function lineSnapshot(item) {
     const cost = Number(part.unitCost ?? part.costPerUnit ?? 0);
     return sum + (Number.isFinite(qty) && qty > 0 && Number.isFinite(cost) && cost >= 0 ? qty*cost : 0);
   }, 0);
-  const hasCost = Number.isFinite(Number(item.unitCogs)) || (Array.isArray(item.recipe) && item.recipe.length > 0 && item.recipe.every(p => Number.isFinite(Number(p.unitCost ?? p.costPerUnit)) && Number(p.unitCost ?? p.costPerUnit) >= 0));
+  const hasCost = (item.unitCogs !== undefined && item.unitCogs !== null && Number.isFinite(Number(item.unitCogs)) && Number(item.unitCogs) >= 0) || (Array.isArray(item.recipe) && item.recipe.length > 0 && item.recipe.every(p => { const cost=p.unitCost ?? p.costPerUnit; return cost !== undefined && cost !== null && Number.isFinite(Number(cost)) && Number(cost) >= 0; }));
   const unitCogs = hasCost ? money(item.unitCogs ?? recipeCost, "Unit COGS") : null;
   const modifiers = (Array.isArray(item.modifiers) ? item.modifiers : []).map(m => ({
     name: text(m.name), price: money(m.price || 0, "Modifier price")
