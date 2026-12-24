@@ -190,18 +190,22 @@ export async function createZReading({
   const r=refs(db,store),zRef=doc(r.readings),lockRef=doc(db,`stores/${store}/finance/zLocks/records/${businessDate}`);
   let zNumber;
   await runTransaction(db,async tx=>{
-    const [lock,sessions,counter]=await Promise.all([
-      tx.get(lockRef),tx.get(r.sessions),tx.get(r.counter)
+    const [lock,sessions,counter,sales]=await Promise.all([
+      tx.get(lockRef),tx.get(r.sessions),tx.get(r.counter),
+      tx.get(collection(db,`stores/${store}/sales`))
     ]);
     if(lock.exists()) throw new Error("A Z-Reading has already been issued for this business date.");
     const open=sessions.docs.filter(d=>d.data().businessDate===businessDate&&d.data().status==="open");
     if(open.length) throw new Error("Close every cashier shift before generating the Z-Reading.");
+    const openChecks=sales.docs.filter(d=>!["completed","cancelled","paid"].includes(String(d.data().status||"").toLowerCase()));
+    if(openChecks.length&&!allowRollover) throw new Error("Z-Reading is blocked while open or unpaid POS checks remain.");
+    if(openChecks.length&&!clean(rolloverNote)) throw new Error("A rollover note is required for open POS checks.");
     const previous=Number(counter.data()?.lastNumber)||0;
     zNumber=previous+1;
     const retained=assertMoney(retainedFloat,"Retained float"),deposit=assertMoney(safeDeposit,"Safe deposit");
     const netCash=round(Number(totals.cashTendered||0)-Number(totals.cashRefunds||0));
     if(retained+deposit>netCash+0.01) throw new Error("Retained float plus safe deposit cannot exceed net cash tendered.");
-    tx.set(zRef,{readingType:"Z",zNumber,zLabel:`Z-${String(zNumber).padStart(4,"0")}`,businessDate,totals,invoiceRange,retainedFloat:retained,safeDeposit:deposit,netCashDeposit:round(netCash-retained),openUnpaidChecks:Number(openUnpaidChecks)||0,rollover:!!allowRollover,rolloverNote:clean(rolloverNote),createdBy:actorUid,createdAt:serverTimestamp()});
+    tx.set(zRef,{readingType:"Z",zNumber,zLabel:`Z-${String(zNumber).padStart(4,"0")}`,businessDate,totals,invoiceRange,retainedFloat:retained,safeDeposit:deposit,netCashDeposit:round(netCash-retained),openUnpaidChecks:Math.max(Number(openUnpaidChecks)||0,openChecks.length),rollover:!!allowRollover,rolloverNote:clean(rolloverNote),createdBy:actorUid,createdAt:serverTimestamp()});
     tx.set(lockRef,{readingId:zRef.id,zNumber,locked:true,createdBy:actorUid,createdAt:serverTimestamp()});
     tx.set(r.counter,{lastNumber:zNumber,updatedAt:serverTimestamp(),updatedBy:actorUid});
     audit(tx,db,store,{action:"z_reading_issued",entityType:"cash_reading",entityId:zRef.id,actorUid,terminalId:null,shiftId:null,details:{zNumber,businessDate}});
