@@ -5,7 +5,7 @@ import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import {
   openCashDrawerTransaction, recordCashMovement, createXReading,
-  closeCashShiftTransaction, createZReading
+  closeCashShiftTransaction, createZReading, recordCashTender
 } from "../src/services/financeTransactions.js";
 
 const projectId="burgr-labb-gs",store="burgr-labb";
@@ -48,4 +48,15 @@ test("blind close computes shortage and blocks Z while a shift is open",async()=
   await assert.rejects(()=>createZReading({db,store,businessDate:"2026-12-26",actorUid:"manager",totals:{cashTendered:1000},retainedFloat:1000}),/Close every cashier shift/);
   const close=await closeCashShiftTransaction({db,store,sessionId:shiftId,closingCounts:{500:1,100:4},actualCash:900,actorUid:"manager",terminalId:"terminal-c"});
   assert.equal(close.cashVariance,-100);
+});
+
+test("POS cash tender is idempotent and updates the active drawer once",async()=>{
+  const shiftId=await openCashDrawerTransaction({db,store,drawerName:"POS",cashierName:"Manager",terminalId:"terminal-pos",actorUid:"manager",openingFloat:500,businessDate:"2026-12-27"});
+  const first=await recordCashTender({db,store,shiftId,orderId:"order-100",cashTendered:150,actorUid:"manager",terminalId:"terminal-pos"});
+  const second=await recordCashTender({db,store,shiftId,orderId:"order-100",cashTendered:150,actorUid:"manager",terminalId:"terminal-pos"});
+  assert.equal(first,second);
+  const session=(await getDoc(doc(db,`stores/${store}/finance/cashSessions/records/${shiftId}`))).data();
+  assert.equal(session.cashSales,150);
+  const close=await closeCashShiftTransaction({db,store,sessionId:shiftId,actualCash:650,actorUid:"manager",terminalId:"terminal-pos"});
+  assert.equal(close.expectedCash,650);
 });
