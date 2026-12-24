@@ -64,16 +64,16 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
 
   useEffect(() => {
     const listeners = [
-      [profiles(), setGuests],
-      [path("reservations"), setReservations],
-      [path("tables"), setTables],
-      [path("loyalty"), setLoyalty],
-      [path("promotions"), setPromotions],
-      [waitPath(), setWaitlist]
+      ["guest profiles", profiles(), setGuests],
+      ["reservations", path("reservations"), setReservations],
+      ["tables", path("tables"), setTables],
+      ["guest loyalty ledger", path("loyalty"), setLoyalty],
+      ["guest promotions", path("promotions"), setPromotions],
+      ["waitlist", waitPath(), setWaitlist]
     ];
-    const stops = listeners.map(([ref, setter]) => onSnapshot(ref,
+    const stops = listeners.map(([label, ref, setter]) => onSnapshot(ref,
       snap => setter(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
-      err => setError("Guest Experience access error: " + err.message)
+      err => setError(`Guest Experience access error [${label}]: ${err.code || "unknown"} — ${err.message}`)
     ));
     return () => stops.forEach(stop => stop());
   }, []);
