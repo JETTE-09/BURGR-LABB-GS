@@ -13,7 +13,8 @@ const productPrice = (p, channel) => {
   const scheduled = (p.priceSchedules || []).filter(x => x.channel === key && x.effectiveDate && x.effectiveDate <= today).sort((a,b) => String(b.effectiveDate).localeCompare(String(a.effectiveDate)))[0];
   return Number(scheduled?.price ?? p.prices?.[key] ?? p.sellingPrice ?? p.price ?? 0);
 };
-const groupsFor = p => Array.isArray(p.modifierGroups) ? p.modifierGroups : Array.isArray(p.modifiers) ? p.modifiers : [];\nconst addOnGroupsFor = p => Array.isArray(p.addOnGroups) ? p.addOnGroups : Array.isArray(p.addOns) ? p.addOns : [];
+const groupsFor = p => Array.isArray(p.modifierGroups) ? p.modifierGroups : Array.isArray(p.modifiers) ? p.modifiers : [];
+const addOnGroupsFor = p => Array.isArray(p.addOnGroups) ? p.addOnGroups : Array.isArray(p.addOns) ? p.addOns : [];
 const optionsFor = g => Array.isArray(g.options) ? g.options : Array.isArray(g.choices) ? g.choices : [];
 
 export default function PointOfSale() {
