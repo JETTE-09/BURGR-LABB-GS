@@ -7,6 +7,7 @@ import {
   recordCashMovement, createXReading
 } from "../services/financeTransactions";
 import { auth, db } from "../firebase";
+import { recordAuditEvent } from "../services/auditLog";
 import SupplierPayables from "./SupplierPayables";
 import FinanceReports from "./FinanceReports";
 import AccountingTax from "./AccountingTax";
@@ -236,6 +237,7 @@ export default function FinanceAnalytics({initialTab = "cash"}) {
     setBusy(true); setError(""); setMessage("");
     try {
       await recordCashMovement({db,store:STORE,shiftId:activeSession.id,type:movementType,amount:value,reason:movementReason,category:movementCategory,receiptUrl:movementReceipt,actorUid:auth.currentUser.uid,terminalId:activeSession.terminalId||"default",businessDate:activeSession.businessDate});
+      try { await recordAuditEvent(db, { module: "CASH", actionCode: movementType === "no_sale" ? "cash.open_no_sale_drawer" : "cash.record_movement", targetRecordId: activeSession.id, severity: movementType === "no_sale" ? "WARNING" : "INFO", summary: movementType === "no_sale" ? "No-sale drawer open recorded" : "Cash movement recorded", newValue: { amount: value, category: movementCategory, receiptUrl: movementReceipt || null }, reasonCode: movementType, freeTextNote: movementReason, terminalId: activeSession.terminalId || "Counter-POS-1", businessDate: activeSession.businessDate }); } catch (auditError) { console.error("Audit event could not be saved:", auditError); }
       setMovementAmount(""); setMovementReason(""); setMovementCategory(""); setMovementReceipt("");
       setMessage("Drawer movement recorded with an audit entry.");
     } catch(err) { setError("Could not record drawer movement: "+err.message); }
@@ -247,6 +249,7 @@ export default function FinanceAnalytics({initialTab = "cash"}) {
     setBusy(true); setError(""); setMessage("");
     try {
       await createXReading({db,store:STORE,shiftId:activeSession.id,actorUid:auth.currentUser.uid,terminalId:activeSession.terminalId||"default"});
+      try { await recordAuditEvent(db, { module: "CASH", actionCode: "cash.x_reading_created", targetRecordId: activeSession.id, severity: "INFO", summary: "X-Reading created", terminalId: activeSession.terminalId || "Counter-POS-1" }); } catch (auditError) { console.error("Audit event could not be saved:", auditError); }
       setMessage("Non-resetting X-Reading created.");
     } catch(err) { setError("Could not create X-Reading: "+err.message); }
     finally { setBusy(false); }
