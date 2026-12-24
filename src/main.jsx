@@ -14,6 +14,7 @@ import AuthGate from "./auth/AuthGate";
 import SalesKitchen from "./modules/SalesKitchen";
 import OrderQueueRequests from "./modules/OrderQueueRequests";
 import KitchenDisplay from "./modules/KitchenDisplay";
+import PrepBatchLists from "./modules/PrepBatchLists";
 import GuestExperience from "./modules/GuestExperience";
 import InventoryHub from "./modules/InventoryHub";
 import FinanceAnalytics from "./modules/FinanceAnalytics";
@@ -273,7 +274,7 @@ function App() {
             <ExecutiveDashboard onNavigate={(id) => { const section = sections.find(x => x.id === id); if (section) chooseModule(section, section.groups[0][0]); }} />
           ) : (
             <>
-              {activeSection === "sales" ? (activeModule === "Order Queue & Requests" ? <OrderQueueRequests /> : activeModule === "Kitchen Display (KDS)" ? <KitchenDisplay /> : <SalesKitchen initialView={({ "Point of Sale":"pos", "Order Queue & Requests":"queue", "Kitchen Display (KDS)":"kitchen", "Prep & Batch Lists":"prep", "Recent Orders & Receipts":"history" })[activeModule] || "pos"} />) : activeSection === "guests" ? <GuestExperience initialTab={({ "Tables & Floor Plan":"tables", "Reservations & Waitlist":"reservations", "Customers & House Accounts":"guests", "Loyalty & Rewards":"loyalty", "Promotions & Discounts":"promotions" })[activeModule] || "reservations"} /> : activeSection === "inventory" ? <InventoryHub initialTab={({
+              {activeSection === "sales" ? (activeModule === "Order Queue & Requests" ? <OrderQueueRequests /> : activeModule === "Kitchen Display (KDS)" ? <KitchenDisplay /> : activeModule === "Prep & Batch Lists" ? <PrepBatchLists /> : <SalesKitchen initialView={({ "Point of Sale":"pos", "Order Queue & Requests":"queue", "Kitchen Display (KDS)":"kitchen", "Prep & Batch Lists":"prep", "Recent Orders & Receipts":"history" })[activeModule] || "pos"} />) : activeSection === "guests" ? <GuestExperience initialTab={({ "Tables & Floor Plan":"tables", "Reservations & Waitlist":"reservations", "Customers & House Accounts":"guests", "Loyalty & Rewards":"loyalty", "Promotions & Discounts":"promotions" })[activeModule] || "reservations"} /> : activeSection === "inventory" ? <InventoryHub initialTab={({
                 "Products & Menu Catalog":"catalog",
                 "Recipes & Costing (BOM)":"recipes",
                 "Inventory & Stocktakes":"stock",
