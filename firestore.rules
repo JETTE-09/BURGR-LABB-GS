@@ -314,7 +314,7 @@ service cloud.firestore {
       allow update: if permitted(storeId, 'finance', 'write')
         && resource.data.status == 'open'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'payIns', 'cashDrops', 'payouts', 'cashRefunds', 'updatedAt',
+          'payIns', 'cashDrops', 'payouts', 'cashRefunds', 'cashSales', 'updatedAt',
           'closingCounts', 'actualCash', 'expectedCash', 'cashVariance',
           'nonCashReconciliation', 'status', 'closedAt', 'closedBy'
         ])
