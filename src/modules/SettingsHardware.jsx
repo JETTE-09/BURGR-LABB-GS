@@ -24,6 +24,16 @@ const labels = { dine_in: "Dine-In", takeout: "Takeout", delivery: "Delivery", p
 const stations = ["Grill","Fryer","Drinks/Shakes","Expediter"];
 const safeJson = value => JSON.stringify(value, null, 2);
 
+function Field({ label, value, onChange, type = "text", ...props }) {
+  return <label className="as-field"><span>{label}</span><input type={type} value={value ?? ""} onChange={e => onChange(type === "number" ? Number(e.target.value) : e.target.value)} {...props}/></label>;
+}
+function Select({ label, value, onChange, options }) {
+  return <label className="as-field"><span>{label}</span><select value={value} onChange={e => onChange(e.target.value)}>{options.map(([v,l]) => <option key={v} value={v}>{l}</option>)}</select></label>;
+}
+function Check({ label, checked, onChange }) {
+  return <label className="as-check"><input type="checkbox" checked={!!checked} onChange={e => onChange(e.target.checked)}/>{label}</label>;
+}
+
 export default function SettingsHardware() {
   const user = auth.currentUser;
   const [settings, setSettings] = useState(DEFAULTS);
@@ -135,9 +145,6 @@ export default function SettingsHardware() {
       setMessage("Device marked revoked. Re-authentication and remote wipe are not provided by this PWA.");
     } catch (e) { setMessage("Could not revoke device: " + e.message); }
   }
-  const Field = ({ label, value, onChange, type = "text", ...props }) => <label className="as-field"><span>{label}</span><input type={type} value={value ?? ""} onChange={e => onChange(type === "number" ? Number(e.target.value) : e.target.value)} {...props}/></label>;
-  const Select = ({ label, value, onChange, options }) => <label className="as-field"><span>{label}</span><select value={value} onChange={e => onChange(e.target.value)}>{options.map(([v,l]) => <option key={v} value={v}>{l}</option>)}</select></label>;
-  const Check = ({ label, checked, onChange }) => <label className="as-check"><input type="checkbox" checked={!!checked} onChange={e => onChange(e.target.checked)}/>{label}</label>;
   const tabs = [["store","Store profile"],["tax","Tax & compliance"],["printers","Printers & drawer"],["kds","KDS screens"],["devices","Devices & offline"],["backup","Backup / restore"]];
   return <div className="as-workspace as-admin">
     <header className="as-heading"><div><h2>Settings & Hardware</h2><p>Store operations, tax configuration, print routing, kitchen screens and device readiness.</p></div><span className="as-live"><Building2 size={16}/> Owner access</span></header>
