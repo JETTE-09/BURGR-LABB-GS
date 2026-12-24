@@ -134,8 +134,9 @@ export default function InventoryCatalog() {
       await setDoc(ref,{...payload,createdAt:serverTimestamp(),createdBy:auth.currentUser?.uid||null});
       if(type==="price_book"){
         const product=products.find(p=>p.id===priceForm.productId);
+        const isFuture=!!priceForm.effectiveDate && priceForm.effectiveDate>new Date().toISOString().slice(0,10);
         await updateDoc(doc(db,"stores",STORE,"inventory",priceForm.productId),{
-          prices:{...(product?.prices||{}),[priceForm.channel]:Number(priceForm.price)},
+          ...(isFuture ? {priceSchedules:[...(product?.priceSchedules||[]),{channel:priceForm.channel,price:Number(priceForm.price),effectiveDate:priceForm.effectiveDate}]} : {prices:{...(product?.prices||{}),[priceForm.channel]:Number(priceForm.price)}}),
           updatedAt:serverTimestamp(),updatedBy:auth.currentUser?.uid||null
         });
       }
