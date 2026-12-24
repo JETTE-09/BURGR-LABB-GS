@@ -28,9 +28,9 @@ export default function LoyaltyRewards({ guests = [], sales = [], loyalty = [] }
   useEffect(() => {
     const stops = [
       onSnapshot(doc(db,...ROOT,"loyalty","settings"),s=>setConfig({...DEFAULT_LOYALTY_CONFIG,...(s.exists()?s.data():{})}),e=>setError(e.message)),
-      onSnapshot(collection(db,...ROOT,"loyalty","stampCampaigns"),s=>setStampCards(s.docs.map(d=>({id:d.id,...d.data()})))),
-      onSnapshot(collection(db,...ROOT,"loyalty","vouchers"),s=>setVouchers(s.docs.map(d=>({id:d.id,...d.data()})))),
-      onSnapshot(collection(db,...ROOT,"loyalty","offers"),s=>setOffers(s.docs.map(d=>({id:d.id,...d.data()}))))
+      onSnapshot(collection(db,...ROOT,"loyalty","settings","stampCampaigns"),s=>setStampCards(s.docs.map(d=>({id:d.id,...d.data()})))),
+      onSnapshot(collection(db,...ROOT,"loyalty","settings","vouchers"),s=>setVouchers(s.docs.map(d=>({id:d.id,...d.data()})))),
+      onSnapshot(collection(db,...ROOT,"loyalty","settings","offers"),s=>setOffers(s.docs.map(d=>({id:d.id,...d.data()}))))
     ];
     return ()=>stops.forEach(stop=>stop());
   },[]);
@@ -58,13 +58,13 @@ export default function LoyaltyRewards({ guests = [], sales = [], loyalty = [] }
     e.preventDefault();
     if(!stampForm.name.trim() || Number(stampForm.target)<2 || Number(stampForm.maxPerOrder)<1) return setError("Enter a campaign name, target of at least 2 stamps and a valid order cap.");
     const payload={...stampForm,target:Number(stampForm.target),minimumSpend:Number(stampForm.minimumSpend),productIds:stampForm.productIds.split(",").map(x=>x.trim()).filter(Boolean),categories:stampForm.categories.split(",").map(x=>x.trim()).filter(Boolean),maxPerOrder:Number(stampForm.maxPerOrder),voucherDays:Number(stampForm.voucherDays),createdAt:serverTimestamp(),createdBy:auth.currentUser?.uid||""};
-    await run(()=>addDoc(collection(db,...ROOT,"loyalty","stampCampaigns"),payload),"Stamp campaign created.");
+    await run(()=>addDoc(collection(db,...ROOT,"loyalty","settings","stampCampaigns"),payload),"Stamp campaign created.");
     setStampForm(blankStamp);
   }
   async function saveOffer(e) {
     e.preventDefault();
     if(!offerForm.name.trim() || Number(offerForm.days)<1 || Number(offerForm.validityDays)<1) return setError("Enter an offer name and valid trigger/expiry days.");
-    await run(()=>addDoc(collection(db,...ROOT,"loyalty","offers"),{...offerForm,days:Number(offerForm.days),validityDays:Number(offerForm.validityDays),status:"draft",createdAt:serverTimestamp(),createdBy:auth.currentUser?.uid||""}),"Lifecycle offer saved as a draft. Delivery requires a connected messaging provider and scheduled worker.");
+    await run(()=>addDoc(collection(db,...ROOT,"loyalty","settings","offers"),{...offerForm,days:Number(offerForm.days),validityDays:Number(offerForm.validityDays),status:"draft",createdAt:serverTimestamp(),createdBy:auth.currentUser?.uid||""}),"Lifecycle offer saved as a draft. Delivery requires a connected messaging provider and scheduled worker.");
     setOfferForm(blankOffer);
   }
   async function adjustPoints(e) {
@@ -134,7 +134,7 @@ export default function LoyaltyRewards({ guests = [], sales = [], loyalty = [] }
         <label>Reward voucher validity (days)<input type="number" min="1" value={stampForm.voucherDays} onChange={e=>setStampForm({...stampForm,voucherDays:e.target.value})}/></label>
         <button className="ge-primary" disabled={busy}>Save stamp campaign</button>
       </form>
-      <div className="ge-panel"><h3>Active stamp campaigns</h3>{stampCards.length===0?<p className="ge-empty">No stamp campaigns yet.</p>:stampCards.map(c=><article className="ge-record" key={c.id}><div><strong>{c.name}</strong><small>{c.target} stamps · {c.categories?.join(", ")||"All categories"} · max {c.maxPerOrder}/order</small><small>{c.status}</small></div><button type="button" onClick={()=>toggleStatus(doc(db,...ROOT,"loyalty","stampCampaigns",c.id),c)}>{c.status==="active"?"Pause":"Activate"}</button></article>)}</div>
+      <div className="ge-panel"><h3>Active stamp campaigns</h3>{stampCards.length===0?<p className="ge-empty">No stamp campaigns yet.</p>:stampCards.map(c=><article className="ge-record" key={c.id}><div><strong>{c.name}</strong><small>{c.target} stamps · {c.categories?.join(", ")||"All categories"} · max {c.maxPerOrder}/order</small><small>{c.status}</small></div><button type="button" onClick={()=>toggleStatus(doc(db,...ROOT,"loyalty","settings","stampCampaigns",c.id),c)}>{c.status==="active"?"Pause":"Activate"}</button></article>)}</div>
     </div>}
     {tab==="offers"&&<div className="ge-grid">
       <form className="ge-panel" onSubmit={saveOffer}><h3>Lifecycle / win-back offer</h3>
