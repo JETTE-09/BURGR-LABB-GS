@@ -60,6 +60,28 @@ export default function PeopleWorkforce({ initialTab = "staff" }) {
   const [station,setStation] = useState("Front of House");
   const [payType,setPayType] = useState("hourly");
   const [baseRate,setBaseRate] = useState("");
+  const [employeeId,setEmployeeId] = useState("");
+  const [photoUrl,setPhotoUrl] = useState("");
+  const [emergencyName,setEmergencyName] = useState("");
+  const [emergencyPhone,setEmergencyPhone] = useState("");
+  const [sss,setSss] = useState("");
+  const [philHealth,setPhilHealth] = useState("");
+  const [pagibig,setPagibig] = useState("");
+  const [tin,setTin] = useState("");
+  const [payoutMethod,setPayoutMethod] = useState("GCash");
+  const [payoutAccountName,setPayoutAccountName] = useState("");
+  const [payoutAccountNumber,setPayoutAccountNumber] = useState("");
+  const [otMultiplier,setOtMultiplier] = useState("1.25");
+  const [nightMultiplier,setNightMultiplier] = useState("1.10");
+  const [restMultiplier,setRestMultiplier] = useState("1.30");
+  const [regularHolidayMultiplier,setRegularHolidayMultiplier] = useState("2");
+  const [specialHolidayMultiplier,setSpecialHolidayMultiplier] = useState("1.30");
+  const [mealEntitlement,setMealEntitlement] = useState("1");
+  const [mealShiftHours,setMealShiftHours] = useState("8");
+  const [healthCertExpiry,setHealthCertExpiry] = useState("");
+  const [foodPermitExpiry,setFoodPermitExpiry] = useState("");
+  const [clearanceExpiry,setClearanceExpiry] = useState("");
+  const [stationTags,setStationTags] = useState("Grill, Fryer, Prep, Cashier");
 
   const [shiftUid,setShiftUid] = useState("");
   const [shiftDate,setShiftDate] = useState(today());
@@ -252,7 +274,8 @@ export default function PeopleWorkforce({ initialTab = "staff" }) {
     const [sh,sm] = (s.startTime || "00:00").split(":").map(Number);
     const [eh,em] = (s.endTime || "00:00").split(":").map(Number);
     const hours = Math.max(0, (eh*60+em)-(sh*60+sm))/60;
-    return sum + (Number(s.payRate) > 0 ? hours * Number(s.payRate) : 0);
+    const employee = members.find(m => m.uid === s.employeeUid);
+    return sum + (Number(s.payRate) > 0 ? hours * Number(s.payRate) : hours * Number(employee?.baseRate || 0));
   }, 0);
 
   async function addStaff(e) {
@@ -263,7 +286,7 @@ export default function PeopleWorkforce({ initialTab = "staff" }) {
     if (baseRate !== "" && (!Number.isFinite(Number(baseRate)) || Number(baseRate) < 0)) return setError("Enter a valid non-negative pay rate.");
     setBusy(true); setError(""); setMessage("");
     try {
-      await saveEmployeeProfileTransaction({ db, store:STORE, employeeUid:cleanUid, actorUid:user.uid, profile:{ displayName:name.trim(), email:email.trim().toLowerCase(), mobile:mobile.trim(), homeAddress:address.trim(), emergencyContact:emergency.trim(), hireDate, employmentStatus, branch:branch.trim(), role, roleAssignments:roleAssignments.split(",").map(x=>x.trim()).filter(Boolean), station, payType, baseRate:baseRate === "" ? null : Number(baseRate), permissions:rolePermissions(role) } });
+      await saveEmployeeProfileTransaction({ db, store:STORE, employeeUid:cleanUid, actorUid:user.uid, profile:{ employeeId:employeeId.trim(), displayName:name.trim(), photoUrl:photoUrl.trim(), email:email.trim().toLowerCase(), mobile:mobile.trim(), homeAddress:address.trim(), emergencyContact:emergency.trim(), emergencyName:emergencyName.trim(), emergencyPhone:emergencyPhone.trim(), hireDate, employmentStatus, branch:branch.trim(), role, roleAssignments:roleAssignments.split(",").map(x=>x.trim()).filter(Boolean), station, stationTags:stationTags.split(",").map(x=>x.trim()).filter(Boolean), payType, baseRate:baseRate === "" ? null : Number(baseRate), payMultipliers:{ overtime:Number(otMultiplier), nightDifferential:Number(nightMultiplier), restDay:Number(restMultiplier), regularHoliday:Number(regularHolidayMultiplier), specialHoliday:Number(specialHolidayMultiplier) }, governmentIds:{ sss:sss.trim(), philHealth:philHealth.trim(), pagibig:pagibig.trim(), tin:tin.trim() }, payout:{ method:payoutMethod, accountName:payoutAccountName.trim(), accountNumber:payoutAccountNumber.trim() }, shiftMeal:{ quantity:Number(mealEntitlement), requiredHours:Number(mealShiftHours), linkedLog:"inventory/waste/records" }, compliance:{ healthCertificateExpiry:healthCertExpiry || null, foodHandlerPermitExpiry:foodPermitExpiry || null, clearanceExpiry:clearanceExpiry || null }, permissions:rolePermissions(role) } });
       setUid(""); setEmail(""); setName(""); setMobile(""); setAddress(""); setEmergency(""); setBaseRate("");
       setMessage("Employee profile saved. Existing profile fields and permissions were merged, not replaced.");
     } catch(err) { setError("Could not save employee profile: " + err.message); }
@@ -286,6 +309,9 @@ export default function PeopleWorkforce({ initialTab = "staff" }) {
     if (!shiftDate || !start || !end || end <= start) return setError("Enter a valid date and end time later than start time.");
     const rate = shiftRate === "" ? Number(employee.baseRate || 0) : Number(shiftRate);
     if (!Number.isFinite(rate) || rate < 0) return setError("Enter a valid shift pay rate.");
+    if (employee.stationTags?.length && !employee.stationTags.includes(shiftStation)) return setError("This employee is not certified for the selected station.");
+    const overlap = shifts.some(s => s.employeeUid === employee.uid && s.date === shiftDate && s.status !== "cancelled" && start < s.endTime && end > s.startTime);
+    if (overlap) return setError("This employee already has an overlapping shift.");
     setBusy(true); setError(""); setMessage("");
     try {
       await addDoc(shiftsRef(), {
@@ -386,14 +412,27 @@ export default function PeopleWorkforce({ initialTab = "staff" }) {
             <div><label>Pay structure</label><select value={payType} onChange={e=>setPayType(e.target.value)}><option value="hourly">Hourly</option><option value="daily">Daily</option><option value="monthly">Monthly</option></select></div>
           </div>
           <label>Base pay rate (PHP; optional)</label><input type="number" min="0" step="0.01" value={baseRate} onChange={e=>setBaseRate(e.target.value)} placeholder="Enter rate for the selected pay structure"/>
-          <p className="pw-hint">This profile stores ordinary contact and employment details only. Do not enter TIN, SSS, PhilHealth, Pag-IBIG, bank/e-wallet details, POS PINs or medical documents here.</p>
+                    <div className="pw-panel-title"><div><h2>HR, statutory & payout details</h2><p>Restricted employee information. Limit access to authorized owners/managers.</p></div></div>
+          <div className="pw-form-row"><div><label>Employee ID</label><input value={employeeId} onChange={e=>setEmployeeId(e.target.value)} placeholder="e.g. BL-0001"/></div><div><label>Profile photo URL</label><input type="url" value={photoUrl} onChange={e=>setPhotoUrl(e.target.value)} placeholder="HTTPS image URL"/></div></div>
+          <div className="pw-form-row"><div><label>Emergency contact name</label><input value={emergencyName} onChange={e=>setEmergencyName(e.target.value)}/></div><div><label>Emergency contact mobile</label><input value={emergencyPhone} onChange={e=>setEmergencyPhone(e.target.value)}/></div></div>
+          <div className="pw-form-row"><div><label>SSS number</label><input value={sss} onChange={e=>setSss(e.target.value)} autoComplete="off"/></div><div><label>PhilHealth number</label><input value={philHealth} onChange={e=>setPhilHealth(e.target.value)} autoComplete="off"/></div></div>
+          <div className="pw-form-row"><div><label>Pag-IBIG number</label><input value={pagibig} onChange={e=>setPagibig(e.target.value)} autoComplete="off"/></div><div><label>TIN</label><input value={tin} onChange={e=>setTin(e.target.value)} autoComplete="off"/></div></div>
+          <div className="pw-form-row"><div><label>Payout channel</label><select value={payoutMethod} onChange={e=>setPayoutMethod(e.target.value)}><option>GCash</option><option>Maya</option><option>Bank transfer</option></select></div><div><label>Account name</label><input value={payoutAccountName} onChange={e=>setPayoutAccountName(e.target.value)}/></div></div>
+          <label>Bank / e-wallet account number</label><input value={payoutAccountNumber} onChange={e=>setPayoutAccountNumber(e.target.value)} autoComplete="off"/>
+          <div className="pw-form-row"><div><label>Overtime multiplier</label><input type="number" min="1" step=".01" value={otMultiplier} onChange={e=>setOtMultiplier(e.target.value)}/></div><div><label>Night differential multiplier</label><input type="number" min="1" step=".01" value={nightMultiplier} onChange={e=>setNightMultiplier(e.target.value)}/></div></div>
+          <div className="pw-form-row"><div><label>Rest day multiplier</label><input type="number" min="1" step=".01" value={restMultiplier} onChange={e=>setRestMultiplier(e.target.value)}/></div><div><label>Regular holiday multiplier</label><input type="number" min="1" step=".01" value={regularHolidayMultiplier} onChange={e=>setRegularHolidayMultiplier(e.target.value)}/></div></div>
+          <div className="pw-form-row"><div><label>Special holiday multiplier</label><input type="number" min="1" step=".01" value={specialHolidayMultiplier} onChange={e=>setSpecialHolidayMultiplier(e.target.value)}/></div><div><label>Certified stations (comma-separated)</label><input value={stationTags} onChange={e=>setStationTags(e.target.value)} placeholder="Grill, Fryer, Prep, Cashier"/></div></div>
+          <div className="pw-form-row"><div><label>Free shift meals (quantity)</label><input type="number" min="0" step="1" value={mealEntitlement} onChange={e=>setMealEntitlement(e.target.value)}/></div><div><label>Eligible shift length (hours)</label><input type="number" min="1" step=".5" value={mealShiftHours} onChange={e=>setMealShiftHours(e.target.value)}/></div></div>
+          <div className="pw-form-row"><div><label>Health certificate expiry</label><input type="date" value={healthCertExpiry} onChange={e=>setHealthCertExpiry(e.target.value)}/></div><div><label>Food handler permit expiry</label><input type="date" value={foodPermitExpiry} onChange={e=>setFoodPermitExpiry(e.target.value)}/></div></div>
+          <label>NBI / Police clearance expiry</label><input type="date" value={clearanceExpiry} onChange={e=>setClearanceExpiry(e.target.value)}/>
+<p className="pw-hint">Sensitive government IDs and payout details are stored in the employee record. Configure strict owner-only access before entering real values; never store a PIN in this profile.</p>
           <button className="pw-primary" disabled={busy}>Save employee profile</button>
         </form>
       </section>}
       {isOwner && <section className="pw-panel">
         <div className="pw-panel-title"><div><h2><Users size={18}/> Employee directory</h2><p>Existing employee records are retained. Profile status is shown below.</p></div></div>
         {!members.length ? <p className="pw-empty">No staff profiles found.</p> : <div className="pw-list">{members.map(m=><div className="pw-row" key={m.uid}>
-          <div><strong>{m.displayName || "Unnamed employee"}</strong><small>{m.email} · {m.role || "staff"} · {m.branch || "Branch not set"}</small><small>{m.employmentStatus || (m.active ? "Active" : "Inactive")} · {(m.roleAssignments || []).join(", ") || "No additional roles"} · {m.station || "Station not set"}</small></div>
+          <div><strong>{m.displayName || "Unnamed employee"}</strong><small>{m.employeeId || m.uid} · {m.email} · {m.role || "staff"} · {m.branch || "Branch not set"}</small><small>{m.employmentStatus || (m.active ? "Active" : "Inactive")} · {(m.roleAssignments || []).join(", ") || "No additional roles"} · {(m.stationTags || [m.station]).filter(Boolean).join(", ") || "Station not set"}</small></div>
           <div className="pw-row-actions"><span className={`pw-status ${m.active ? "active" : "inactive"}`}>{m.active ? "Active" : "Inactive"}</span>{m.role !== "owner" && <button disabled={busy} onClick={()=>toggleStaff(m)}>{m.active ? "Deactivate" : "Reactivate"}</button>}</div>
         </div>)}</div>}
       </section>}
