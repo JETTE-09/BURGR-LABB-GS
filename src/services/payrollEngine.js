@@ -21,7 +21,7 @@ export function buildApprovedTimecards({ attendance = [], reviews = [], members 
       const day = days.get(event._day) || { employeeUid, date:event._day, minutes:0, sessions:0, complete:true };
       if (event.type === "clock_in") clockIn = event._date;
       else if (event.type === "break_start" && clockIn) { day.minutes += Math.max(0, (event._date - clockIn) / 60000); clockIn = null; breakStart = event._date; }
-      else if (event.type === "break_end" && breakStart && clockIn) {
+      else if (event.type === "break_end" && breakStart && !clockIn) {
         if (event.breakKind !== "unpaid_meal") day.minutes += Math.max(0, (event._date - breakStart) / 60000);
         clockIn = event._date;
         breakStart = null;
