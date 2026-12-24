@@ -274,9 +274,11 @@ service cloud.firestore {
             'status', 'approvedBy', 'approvedAt', 'updatedAt', 'updatedBy'
           ])
           && (request.resource.data.status != 'sent'
-            || (request.resource.data.total >= 10000
-              ? ownerOrAdmin(storeId)
-              : managerOrOwner(storeId)))
+            || (request.resource.data.approvedBy == request.auth.uid
+              && request.resource.data.approvedAt == request.time
+              && (request.resource.data.total >= 10000
+                ? ownerOrAdmin(storeId)
+                : managerOrOwner(storeId))))
           && (request.resource.data.status != 'cancelled' || ownerOrAdmin(storeId)))
         || (resource.data.status in ['sent', 'ordered', 'partially_received']
           && permitted(storeId, 'inventory', 'write')
