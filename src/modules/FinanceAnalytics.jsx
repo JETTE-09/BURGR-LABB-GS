@@ -386,7 +386,7 @@ export default function FinanceAnalytics({initialTab = "cash"}) {
           </div>
           <section className="fa-panel fa-sales-panel"><div className="fa-panel-title"><div><h2><Receipt size={18}/> Immutable settled-sales ledger</h2><p>Only posted financial transactions appear here. Kitchen completion alone is not payment.</p></div></div>
             {!rows.length?<p className="fa-empty">No settled ledger transactions for this period. Existing POS orders are not backfilled as paid transactions.</p>:<div className="fa-record-list">
-              {rows.map(o=><div className="fa-record" key={o.id}><div><strong>{o.officialDocumentNumber||o.transactionId}</strong>
+              {rows.map(o=><div className="fa-record" key={o.id}><div><strong>{o.ledgerDocumentNumber||o.transactionId}</strong>
                 <small>{o.channel||"POS"} · Paid {dateLabel(o.paidAt)} · {o.tenders?.map(t=>t.type).join(" + ")||"Tender unavailable"} · {(o.lines||[]).length} lines</small></div><b>{money(o.netSales)}</b></div>)}
             </div>}
           </section>
