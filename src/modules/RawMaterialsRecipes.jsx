@@ -108,7 +108,7 @@ export default function RawMaterialsRecipes() {
   function addRecipeLine() {
     const material = recipeComponents.find(x => x.id === ingredientId);
     const qty = Number(recipeQty);
-    if (!material) return setError("Select a raw material.");
+    if (!material) return setError("Select a raw material or prepared sub-recipe.");
     if (!Number.isFinite(qty) || qty <= 0) return setError("Enter a recipe quantity greater than zero.");
     if (lines.some(x => x.ingredientId === ingredientId))
       return setError("That ingredient is already in this recipe.");
@@ -196,7 +196,7 @@ export default function RawMaterialsRecipes() {
   }
 
   const recipeCost = lines.reduce((sum, line) => {
-    const material = materials.find(x => x.id === line.ingredientId);
+    const material = recipeComponents.find(x => x.id === line.ingredientId);
     if (!material || material.costPrice == null) return sum;
     return sum + Number(line.quantity) * Number(material.costPrice);
   }, 0);
@@ -265,7 +265,7 @@ export default function RawMaterialsRecipes() {
         {lines.length > 0 && <div className="ic-table-wrap"><table className="ic-table">
           <thead><tr><th>Ingredient</th><th>Quantity per item</th><th>Unit</th><th>Cost</th><th></th></tr></thead>
           <tbody>{lines.map((line,i) => {
-            const material = materials.find(m => m.id === line.ingredientId);
+            const material = recipeComponents.find(m => m.id === line.ingredientId);
             return <tr key={line.ingredientId}><td>{material?.name || "Missing ingredient"}</td>
               <td><input type="number" min="0.0001" step="any" value={line.quantity} onChange={e => setLines(lines.map((x,j) => j === i ? {...x, quantity:e.target.value} : x))}/></td>
               <td>{material?.unit || "—"}</td>
