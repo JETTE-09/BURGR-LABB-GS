@@ -203,7 +203,10 @@ service cloud.firestore {
         && getAfter(inventoryPath).data.stockOnHand == request.resource.data.quantityAfter;
     }
 
-    match /stores/{storeId}/catalog/{doc=**} {\n      allow read: if permitted(storeId, 'inventory', 'read');\n      allow create, update, delete: if permitted(storeId, 'inventory', 'write');\n    }\n\n    match /stores/{storeId}/inventory/{itemId} {
+    match /stores/{storeId}/catalog/{doc=**} {
+      allow read: if permitted(storeId, 'inventory', 'read');
+      allow create, update, delete: if permitted(storeId, 'inventory', 'write');
+    }\n\n    match /stores/{storeId}/inventory/{itemId} {
       allow read: if permitted(storeId, 'inventory', 'read');
       allow create, delete: if permitted(storeId, 'inventory', 'write');
       allow update: if permitted(storeId, 'inventory', 'write')
