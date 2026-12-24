@@ -142,10 +142,23 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
     e.preventDefault();
     if (!booking.guestName.trim() || !booking.date || !booking.time)
       return setError("Enter the guest name, date and time.");
+    const duration = Math.max(30, Number(booking.duration) || 75);
+    const start = new Date(`${booking.date}T${booking.time}`).getTime();
+    const end = start + duration * 60000;
+    if (!Number.isFinite(start)) return setError("Enter a valid reservation date and time.");
+    if (booking.table.trim()) {
+      const conflict = reservations.find(r => {
+        if (r.date !== booking.date || r.table !== booking.table.trim() ||
+            ["cancelled", "no_show", "completed"].includes(r.status)) return false;
+        const otherStart = new Date(`${r.date}T${r.time || "00:00"}`).getTime();
+        const otherEnd = otherStart + Math.max(30, Number(r.duration) || 75) * 60000;
+        return start < otherEnd && end > otherStart;
+      });
+      if (conflict) return setError(`That table is already reserved for ${conflict.guestName} during this time.`);
+    }
     await submit(() => addDoc(path("reservations"), {
       ...booking, partySize: Math.max(1, Number(booking.partySize) || 1),
-      duration: Math.max(30, Number(booking.duration) || 75),
-      guestName: booking.guestName.trim(), phone: booking.phone.trim(),
+      duration, guestName: booking.guestName.trim(), phone: booking.phone.trim(),
       email: booking.email.trim(), table: booking.table.trim(),
       zone: booking.zone, source: booking.source,
       tags: booking.tags.split(",").map(v => v.trim()).filter(Boolean),
@@ -177,15 +190,23 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
   }
 
   function estimateWait(entry) {
+    const zone = entry.zone || "Main Dining";
+    const party = Number(entry.partySize || 2);
+    const joined = entry.joinedAt?.toMillis?.() || 0;
     const ahead = waitlist.filter(w => w.status === "waiting" &&
-      (w.joinedAt?.toMillis?.() || 0) < (entry.joinedAt?.toMillis?.() || 0)).length;
-    const occupied = tables.filter(t => ["occupied","food_in_progress","served","awaiting_payment"].includes(t.status) &&
-      (t.zoneId || "Main Dining") === (entry.zone || "Main Dining")).length;
-    const available = tables.filter(t => (t.status || "available") === "available" &&
-      (t.zoneId || "Main Dining") === (entry.zone || "Main Dining") &&
-      Number(t.seats || 2) >= Number(entry.partySize || 2)).length;
-    if (available) return ahead ? Math.ceil(ahead / Math.max(1, available)) * 10 : 0;
-    return Math.max(10, Math.ceil((occupied + ahead + 1) / Math.max(1, tables.filter(t => (t.zoneId || "Main Dining") === (entry.zone || "Main Dining")).length || 1)) * 25);
+      (w.zone || "Main Dining") === zone &&
+      ((w.joinedAt?.toMillis?.() || 0) < joined ||
+        ((w.joinedAt?.toMillis?.() || 0) === joined && w.id < entry.id))).length;
+    const zoneTables = tables.filter(t => (t.zoneId || "Main Dining") === zone);
+    const compatible = zoneTables.filter(t => Number(t.seats || 2) >= party);
+    const free = compatible.filter(t => (t.status || "available") === "available").length;
+    const occupied = compatible.filter(t =>
+      ["occupied", "food_in_progress", "served", "awaiting_payment", "reserved", "dirty"].includes(t.status)
+    ).length;
+    if (free > ahead) return 0;
+    const capacity = Math.max(1, compatible.length);
+    // A conservative 25-minute turnover estimate; awaiting-payment tables remain occupied.
+    return Math.max(10, Math.ceil((ahead + 1 + Math.max(0, occupied - free)) / capacity) * 25);
   }
 
   async function updateWaitlist(item, status, table = null) {
@@ -210,7 +231,7 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
       } else {
         await updateDoc(doc(waitPath(), item.id), { status, updatedAt: serverTimestamp() });
       }
-    }, status === "seated" ? `${item.guestName} seated at ${table.name}. Open POS to start the check.` : `Waitlist entry marked ${status.replace("_"," ")}.`);
+    }, status === "seated" ? `${item.guestName} seated at ${table.name}. Open POS to start the check.` : `Waitlist entry marked ${status.replaceAll("_"," ")}.`);
   }
 
   async function addTable(e) {
@@ -485,10 +506,10 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
         <label>Notes<input value={waitForm.notes} onChange={e => setWaitForm({...waitForm,notes:e.target.value})}/></label>
         <button className="ge-primary" disabled={busy}><Plus size={16}/> Add to queue</button>
       </form>
-      <div className="ge-records">{waitlist.filter(w => ["waiting","hold"].includes(w.status)).slice().sort((a,b)=>(a.joinedAt?.toMillis?.()||0)-(b.joinedAt?.toMillis?.()||0)).map((w,i)=>{
+      <div className="ge-records">{waitlist.filter(w => ["waiting","held"].includes(w.status)).slice().sort((a,b)=>(a.joinedAt?.toMillis?.()||0)-(b.joinedAt?.toMillis?.()||0)).map((w,i)=>{
         const candidates=tables.filter(t=>(t.status||"available")==="available"&&(t.zoneId||"Main Dining")===(w.zone||"Main Dining")&&Number(t.seats||2)>=Number(w.partySize||2)).sort((a,b)=>Number(a.seats||2)-Number(b.seats||2));
         const eta=estimateWait(w);
-        return <article className="ge-record ge-wait-record" key={w.id}><div><strong>{i+1}. {w.guestName}</strong><small>{w.partySize} guest(s) · {w.zone} · {w.phone||"No phone"}</small><small>{eta===0?"Table available":`Estimated wait: ${eta} min`}{w.notes?` · ${w.notes}`:""}</small><span className={`ge-status ${w.status}`}>{w.status}</span></div><div className="ge-actions">{w.status==="waiting"&&<><select aria-label="Available table" id={`wait-table-${w.id}`} defaultValue={candidates[0]?.id||""}><option value="">Choose table</option>{candidates.map(t=><option key={t.id} value={t.id}>{t.name} · {t.seats||2} seats</option>)}</select><button type="button" disabled={busy||!candidates.length} onClick={()=>{const id=document.getElementById(`wait-table-${w.id}`)?.value;const chosen=candidates.find(t=>t.id===id);if(chosen)updateWaitlist(w,"seated",chosen);}}>Seat</button><button type="button" disabled={busy} onClick={()=>updateWaitlist(w,"hold")}>Hold</button></>}{w.status==="hold"&&<button type="button" disabled={busy} onClick={()=>updateWaitlist(w,"waiting")}>Re-queue</button>}<button type="button" disabled={busy} onClick={()=>updateWaitlist(w,"left")}>Walked away</button></div></article>;
+        return <article className="ge-record ge-wait-record" key={w.id}><div><strong>{i+1}. {w.guestName}</strong><small>{w.partySize} guest(s) · {w.zone} · {w.phone||"No phone"}</small><small>{eta===0?"Table available":`Estimated wait: ${eta} min`}{w.notes?` · ${w.notes}`:""}</small><span className={`ge-status ${w.status}`}>{w.status}</span></div><div className="ge-actions">{w.status==="waiting"&&<><select aria-label="Available table" id={`wait-table-${w.id}`} defaultValue={candidates[0]?.id||""}><option value="">Choose table</option>{candidates.map(t=><option key={t.id} value={t.id}>{t.name} · {t.seats||2} seats</option>)}</select><button type="button" disabled={busy||!candidates.length} onClick={()=>{const id=document.getElementById(`wait-table-${w.id}`)?.value;const chosen=candidates.find(t=>t.id===id);if(chosen)updateWaitlist(w,"seated",chosen);}}>Seat</button><button type="button" disabled={busy} onClick={()=>updateWaitlist(w,"held")}>Hold</button></>}{w.status==="held"&&<button type="button" disabled={busy} onClick={()=>updateWaitlist(w,"waiting")}>Re-queue</button>}<button type="button" disabled={busy} onClick={()=>updateWaitlist(w,"walked_away")}>Walked away</button></div></article>;
       })}{!waitlist.some(w=>["waiting","hold"].includes(w.status))&&<p className="ge-empty">The waitlist is clear.</p>}</div>
     </div>}
 
