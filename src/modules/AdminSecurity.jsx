@@ -4,6 +4,7 @@ import {
   query, serverTimestamp, setDoc
 } from "firebase/firestore";
 import { auth, db } from "../firebase";
+import { recordAuditEvent, AUDIT_RETENTION_NOTE } from "../services/auditLog";
 import {
   ShieldCheck, ClipboardList, Settings, FileDown, Save,
   Search, RefreshCw, Lock, Printer, Database, Users
@@ -118,6 +119,10 @@ export default function AdminSecurity({ initialTab = "roles" }) {
   const [message, setMessage] = useState("");
   const [auditSearch, setAuditSearch] = useState("");
   const [auditType, setAuditType] = useState("all");
+  const [auditSeverity, setAuditSeverity] = useState("all");
+  const [auditAction, setAuditAction] = useState("all");
+  const [auditFrom, setAuditFrom] = useState("");
+  const [auditTo, setAuditTo] = useState("");
 
   useEffect(() => { setTab(initialTab); }, [initialTab]);
 
@@ -165,12 +170,14 @@ export default function AdminSecurity({ initialTab = "roles" }) {
   }, [user]);
 
   async function writeAudit(action, entityType, entityId, summary, extra = {}) {
-    await setDoc(doc(collection(db, ...ROOT, "auditLogs")), {
-      action, entityType, entityId, summary,
-      ...extra,
-      actorUid: user.uid,
-      actorEmail: user.email || "",
-      createdAt: serverTimestamp()
+    return recordAuditEvent(db, {
+      module: extra.module || (entityType === "member" ? "SECURITY" : String(entityType || "SYSTEM").toUpperCase()),
+      actionCode: action.includes(".") ? action : "admin." + action,
+      targetRecordId: entityId, entityType, summary,
+      severity: extra.severity || "INFO",
+      oldValue: extra.oldValue, newValue: extra.newValue,
+      reasonCode: extra.reasonCode, freeTextNote: extra.freeTextNote,
+      metadata: extra
     });
   }
 
@@ -280,12 +287,30 @@ export default function AdminSecurity({ initialTab = "roles" }) {
   }
 
   const filteredLogs = useMemo(() => logs.filter(log => {
-    const text = [log.action, log.entityType, log.entityId, log.summary, log.actorEmail, log.actorUid]
+    const text = [log.actionCode, log.action, log.entityType, log.entityId, log.targetRecordId,
+      log.summary, log.actorEmail, log.actorUid, log.terminalId, log.reasonCode]
       .join(" ").toLowerCase();
-    const matchesText = text.includes(auditSearch.toLowerCase());
-    const matchesType = auditType === "all" || log.entityType === auditType;
-    return matchesText && matchesType;
-  }), [logs, auditSearch, auditType]);
+    const d = log.createdAt?.toDate ? log.createdAt.toDate() : new Date(log.clientTimestamp || 0);
+    const day = Number.isNaN(d.getTime()) ? "" : d.toISOString().slice(0,10);
+    return text.includes(auditSearch.toLowerCase())
+      && (auditType === "all" || log.entityType === auditType || log.module === auditType)
+      && (auditSeverity === "all" || log.severity === auditSeverity)
+      && (auditAction === "all" || String(log.actionCode || "").includes(auditAction))
+      && (!auditFrom || day >= auditFrom) && (!auditTo || day <= auditTo);
+  }), [logs, auditSearch, auditType, auditSeverity, auditAction, auditFrom, auditTo]);
+
+  function exportAuditCSV() {
+    const rows = [["server_timestamp","business_date","actor_user_id","actor_role_at_time","approver_manager_id","branch_id","terminal_id","module","action_code","severity","target_record_id","old_value","new_value","reason_code","free_text_note"]];
+    filteredLogs.forEach(log => rows.push([
+      log.createdAt?.toDate ? log.createdAt.toDate().toISOString() : "",
+      log.businessDate || "", log.actorUid || "", log.actorRoleAtTime || "",
+      log.approverManagerId || "", log.branchId || "", log.terminalId || "",
+      log.module || "", log.actionCode || log.action || "", log.severity || "",
+      log.targetRecordId || log.entityId || "", log.oldValue, log.newValue,
+      log.reasonCode || "", log.freeTextNote || log.summary || ""
+    ]));
+    downloadCSV("burgr-labb-audit-" + new Date().toISOString().replace(/[:.]/g,"-") + ".csv", rows);
+  }
 
   function field(key, label, type = "text") {
     return <label className="as-field" key={key}>
@@ -393,20 +418,30 @@ export default function AdminSecurity({ initialTab = "roles" }) {
     {tab === "audit" && <section className="as-panel">
       <div className="as-audit-tools">
         <label className="as-search"><Search size={16}/><input value={auditSearch}
-          onChange={e => setAuditSearch(e.target.value)} placeholder="Search action, employee or event…"/></label>
+          onChange={e => setAuditSearch(e.target.value)} placeholder="Search employee, terminal, order or receipt…"/></label>
+        <select value={auditSeverity} onChange={e => setAuditSeverity(e.target.value)}>
+          <option value="all">All severity</option><option value="CRITICAL">Critical only</option><option value="WARNING">Warning</option><option value="INFO">Info</option>
+        </select>
+        <select value={auditAction} onChange={e => setAuditAction(e.target.value)}>
+          <option value="all">All actions</option><option value="void">Voids</option><option value="refund">Refunds</option><option value="no_sale">No-sale opens</option><option value="price">Price edits</option><option value="stock">Stock changes</option>
+        </select>
+        <label className="as-field"><span>From</span><input type="date" value={auditFrom} onChange={e=>setAuditFrom(e.target.value)}/></label>
+        <label className="as-field"><span>To</span><input type="date" value={auditTo} onChange={e=>setAuditTo(e.target.value)}/></label>
         <select value={auditType} onChange={e => setAuditType(e.target.value)}>
-          <option value="all">All event types</option>
-          {["member","settings","data","sale","inventory","finance","workforce","purchase_order"].map(t =>
+          <option value="all">All modules</option>
+          {["POS","CASH","INVENTORY","CATALOG","HR","FINANCE","SECURITY","sale","inventory","finance","workforce","member","settings"].map(t =>
             <option value={t} key={t}>{t}</option>)}
         </select>
+        <button className="as-primary" onClick={exportAuditCSV}><FileDown size={15}/> Export filtered CSV</button>
       </div>
-      <p className="as-note">Showing up to the latest 100 recorded events. Entries in this collection are append-only; full POS, refund, cash-drawer and stock event coverage depends on each module recording its events.</p>
+      <p className="as-note">Showing the latest 100 events. Audit entries are append-only under Firestore client rules. {AUDIT_RETENTION_NOTE}</p>
       <div className="as-log-list">
         {filteredLogs.map(log => <article className="as-log" key={log.id}>
-          <div><strong>{String(log.action || "event").replaceAll("_", " ")}</strong>
-            <small>{log.entityType || "event"} · {log.entityId || "—"}</small></div>
+          <div><strong>{String(log.actionCode || log.action || "event").replaceAll("_", " ")}</strong>
+            <small>{log.module || log.entityType || "event"} · {log.targetRecordId || log.entityId || "—"} · {log.severity || "INFO"}</small></div>
           <p>{log.summary || "No event summary supplied."}</p>
-          <small>{log.actorEmail || log.actorUid || "Unknown actor"} · {dateLabel(log.createdAt)}</small>
+          <small>{log.actorEmail || log.actorUid || "Unknown actor"} ({log.actorRoleAtTime || "role unavailable"}) · {log.terminalId || "terminal unknown"} · {dateLabel(log.createdAt)}</small>
+          {(log.reasonCode || log.freeTextNote) && <small>Reason: {log.reasonCode || "—"} {log.freeTextNote || ""}</small>}
         </article>)}
         {!filteredLogs.length && <p>No matching audit events.</p>}
       </div>
