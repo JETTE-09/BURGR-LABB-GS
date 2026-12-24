@@ -12,7 +12,7 @@ const productPrice = (p, channel) => {
   const key = channelKey(channel), today = new Date().toISOString().slice(0, 10);
   const schedules = Array.isArray(p.priceSchedules) ? p.priceSchedules : [];
   const scheduled = schedules.filter(x => x.channel === key && x.effectiveDate && x.effectiveDate <= today).sort((a,b) => String(b.effectiveDate).localeCompare(String(a.effectiveDate)))[0];
-  return Number(scheduled?.price ?? p.prices?.[key] ?? p.sellingPrice ?? p.price ?? 0);
+  const amount = Number(scheduled?.price ?? p.prices?.[key] ?? p.sellingPrice ?? p.price ?? 0);\n  return Number.isFinite(amount) && amount >= 0 ? amount : 0;
 };
 const groupsFor = p => Array.isArray(p.modifierGroups) ? p.modifierGroups : Array.isArray(p.modifiers) ? p.modifiers : [];
 const addOnGroupsFor = p => Array.isArray(p.addOnGroups) ? p.addOnGroups : Array.isArray(p.addOns) ? p.addOns : [];
