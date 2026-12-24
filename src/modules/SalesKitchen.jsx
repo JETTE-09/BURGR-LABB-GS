@@ -245,7 +245,7 @@ export default function SalesKitchen({ initialView = 'pos' }) {
           (sum, item) => sum + item.price * item.quantity, 0
         );
         const promotionIndex = menuRefs.length + (guestRef ? 1 : 0);
-        const verifiedPromotionDocs = reads.slice(promotionIndex);
+        const verifiedPromotionDocs = reads.slice(promotionIndex, promotionIndex + promotionRefs.length);
         const verifiedPromotions = calculateOrderPromotions(
           verifiedTotal,
           verifiedPromotionDocs
