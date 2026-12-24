@@ -2,7 +2,7 @@ name: BURGR LABB CI and Environment Deploy
 
 on:
   push:
-    branches: [main, feature/cash-management-upgrade]
+    branches: [main, feature/cash-management-upgrade, feature/staff-workforce-upgrade]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -53,7 +53,7 @@ jobs:
           VITE_FIREBASE_APP_ID: "1:614556938784:web:08130edcab957eee6f0245"
 
   deploy-development:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/cash-management-upgrade'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/cash-management-upgrade', 'refs/heads/feature/staff-workforce-upgrade'
     needs: verify
     runs-on: ubuntu-latest
     steps:
