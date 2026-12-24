@@ -15,42 +15,35 @@ const MODULES = ["sales", "kitchen", "guests", "inventory", "purchasing", "finan
 const ACTIONS = ["view", "create", "edit", "delete", "approve", "export"];
 
 const roleTemplates = {
-  manager: {
-    label: "Manager",
-    permissions: ["sales","kitchen","guests","inventory","purchasing","finance","workforce"],
-    write: ["sales","kitchen","guests","inventory","purchasing","finance","workforce"],
-    auditRead: true
-  },
-  shift_lead: {
-    label: "Shift Lead",
-    permissions: ["sales","kitchen","guests","inventory","purchasing","workforce"],
-    write: ["sales","kitchen","guests","workforce"],
-    auditRead: false
-  },
-  cashier: {
-    label: "Cashier / FOH",
-    permissions: ["sales","guests","kitchen","inventory"],
-    write: ["sales","guests","kitchen"],
-    auditRead: false
-  },
-  kitchen: {
-    label: "Kitchen",
-    permissions: ["kitchen","inventory"],
-    write: ["kitchen"],
-    auditRead: false
-  },
-  accountant: {
-    label: "Accountant",
-    permissions: ["finance","sales","purchasing","inventory"],
-    write: [],
-    auditRead: true
-  },
-  staff: {
-    label: "Staff",
-    permissions: ["sales","kitchen"],
-    write: [],
-    auditRead: false
-  }
+  owner: { label: "Owner / Super Admin", legacyRole: "owner", permissions: MODULES, write: MODULES, auditRead: true },
+  general_manager: { label: "General Manager / Operations Manager", legacyRole: "manager", permissions: MODULES, write: MODULES, auditRead: false },
+  shift_supervisor: { label: "Shift Supervisor / Assistant Manager", legacyRole: "shift_lead", permissions: ["sales","kitchen","guests","inventory","purchasing","workforce","finance"], write: ["sales","kitchen","guests","workforce","finance"], auditRead: false },
+  cashier: { label: "Cashier / Front of House", legacyRole: "cashier", permissions: ["sales","guests","kitchen"], write: ["sales","guests","kitchen"], auditRead: false },
+  kitchen: { label: "Kitchen / Line Cook", legacyRole: "kitchen", permissions: ["kitchen","inventory"], write: ["kitchen"], auditRead: false },
+  inventory_clerk: { label: "Inventory / Purchasing Clerk", legacyRole: "staff", permissions: ["inventory","purchasing"], write: ["inventory","purchasing"], auditRead: false },
+  accountant: { label: "Accountant / Bookkeeper (Read Only)", legacyRole: "accountant", permissions: ["finance","sales","purchasing","inventory","workforce"], write: [], auditRead: false },
+  staff: { label: "Staff (Restricted)", legacyRole: "staff", permissions: ["sales","kitchen"], write: [], auditRead: false }
+};
+
+const ACTION_CODES = [
+  "pos.void_before_fire","pos.void_after_fire","pos.refund_completed_sale","pos.reprint_receipt",
+  "cash.open_no_sale_drawer","cash.record_payout","cash.blind_count_close","cash.run_z_reading",
+  "catalog.toggle_86_out_of_stock","catalog.edit_price","catalog.edit_bom_recipe",
+  "promo.apply_manual_discount","loyalty.adjust_points_balance","customer.raise_house_account_limit",
+  "customer.override_credit_hold","inventory.submit_blind_count","inventory.view_variance_and_approve",
+  "po.create_draft","po.approve_over_threshold","supplier.edit_bank_payout_details",
+  "hr.view_pay_rates","hr.approve_timesheet_edits","hr.run_payroll",
+  "accounting.view_net_profit","accounting.export_bir_reports","accounting.lock_period"
+];
+
+const ROLE_ACTION_DEFAULTS = {
+  owner: ACTION_CODES,
+  general_manager: ACTION_CODES.filter(x => !["supplier.edit_bank_payout_details","hr.run_payroll","accounting.lock_period"].includes(x)),
+  shift_supervisor: ["pos.void_before_fire","pos.void_after_fire","pos.refund_completed_sale","pos.reprint_receipt","cash.open_no_sale_drawer","cash.record_payout","cash.blind_count_close","cash.run_z_reading","catalog.toggle_86_out_of_stock","promo.apply_manual_discount","inventory.submit_blind_count","inventory.view_variance_and_approve","hr.approve_timesheet_edits"],
+  cashier: ["pos.void_before_fire","pos.reprint_receipt","promo.apply_manual_discount"],
+  kitchen: ["catalog.toggle_86_out_of_stock","inventory.submit_blind_count"],
+  inventory_clerk: ["po.create_draft","inventory.submit_blind_count"],
+  accountant: ["accounting.export_bir_reports"]
 };
 
 function makePermissions(role) {
@@ -301,7 +294,7 @@ export default function AdminSecurity({ initialTab = "roles" }) {
     {tab === "roles" && <>
       <section className="as-panel">
         <h3><Users size={18}/> Role templates</h3>
-        <p className="as-note">Choose a starting template for each employee. The existing module-level View/Edit permissions remain the permissions enforced by current Firestore rules.</p>
+        <p className="as-note">Role templates can be combined per employee. The module permissions remain active for existing workflows; the named action policies are saved for staged enforcement as each workflow is connected.</p>
         <div className="as-template-grid">
           {Object.entries(roleTemplates).map(([key, value]) =>
             <div className="as-template" key={key}><strong>{value.label}</strong>
@@ -326,7 +319,7 @@ export default function AdminSecurity({ initialTab = "roles" }) {
               </select>
             </div>
             {role === "owner" ? <p className="as-note">Owner permissions are controlled by the owner role.</p> : <>
-              <div className="as-permissions as-permissions-wide">
+              <label className="as-field"><span>Additional roles (multi-role assignment)</span><select multiple value={(member.roleAssignments || [role]).filter(x => x !== "owner")} onChange={e => applyRoles(member.id, Array.from(e.target.selectedOptions).map(o => o.value))}>{Object.entries(roleTemplates).filter(([key]) => key !== "owner").map(([key,value]) => <option value={key} key={key}>{value.label}</option>)}</select><small>Use Ctrl/Command or touch multi-select to assign more than one role.</small></label>\n              <div className="as-permissions as-permissions-wide">
                 {MODULES.map(mod => <div className="as-permission" key={mod}>
                   <strong>{mod}</strong>
                   <label><input type="checkbox" checked={!!permissions[mod]?.read}
