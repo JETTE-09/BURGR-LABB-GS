@@ -50,6 +50,15 @@ export default function OrderQueueRequests() {
   const ready = active.filter(o=>["ready","packed"].includes(o.status));
   const waiting = waitlist.filter(w=>w.status==="waiting");
   const readyStale = o => stampMs(o.readyAt || o.updatedAt || o.createdAt)>0 && now-stampMs(o.readyAt || o.updatedAt || o.createdAt)>=6*60000;
+  function estimateWait(entry) {
+    const zone=entry.zone||"Main Dining", party=Number(entry.partySize||2), joined=stampMs(entry.joinedAt);
+    const ahead=waiting.filter(w=>(w.zone||"Main Dining")===zone && (stampMs(w.joinedAt)<joined || (stampMs(w.joinedAt)===joined && w.id<entry.id))).length;
+    const compatible=tables.filter(t=>(t.zoneId||"Main Dining")===zone && Number(t.seats||2)>=party);
+    const free=compatible.filter(t=>(t.status||"available")==="available").length;
+    const occupied=compatible.filter(t=>["occupied","food_in_progress","served","awaiting_payment","reserved","dirty"].includes(t.status)).length;
+    if(free>ahead) return 0;
+    return Math.max(10,Math.ceil((ahead+1+Math.max(0,occupied-free))/Math.max(1,compatible.length))*25);
+  }
 
   async function advance(order, next) {
     setBusyId(order.id); setError("");
@@ -120,11 +129,11 @@ export default function OrderQueueRequests() {
       <div className="oq-section-head"><div><h2><Users size={18}/> Walk-in Waitlist</h2><p>Parties from Reservations & Waitlist · table availability is checked again before seating.</p></div><span>{waiting.length} waiting</span></div>
       {waitError&&!waiting.length?<p className="oq-empty">Waitlist data requires Guest Experience access.</p>:!waiting.length?<p className="oq-empty">No parties waiting.</p>:waiting.map(entry=>{
         const mins=stampMs(entry.joinedAt)?Math.max(0,Math.floor((now-stampMs(entry.joinedAt))/60000)):0;
-        const quote=Number(entry.quotedWaitMinutes??entry.estimatedWaitMinutes??0);
+        const quote=Number(entry.quotedWaitMinutes??entry.estimatedWaitMinutes??estimateWait(entry));
         const overdue=quote>0&&mins>quote;
         return <article className="oq-wait-card" key={entry.id}>
           <div><strong>{entry.guestName||"Walk-in party"}</strong><small>{entry.partySize||1} guests · {entry.zone||"Main Dining"} · {elapsed(entry.joinedAt)}</small></div>
-          <div className={"oq-wait-time "+(overdue?"overdue":quote&&mins>=quote*.75?"warning":"")}>{quote?quote+" min quoted":"Quote pending"}{overdue?" · overdue":""}</div>
+          <div className={"oq-wait-time "+(overdue?"overdue":quote&&mins>=quote*.75?"warning":"")}>{quote===0?"Table available now":quote+" min estimated"}{overdue?" · overdue":""}</div>
           <div className="oq-wait-actions"><button disabled={busyId===entry.id} onClick={()=>notifyParty(entry)}><Bell size={14}/> {entry.notifiedAt?"Mark notified again":"Mark notified"}</button><button disabled={busyId===entry.id} onClick={()=>seatParty(entry)}>Seat at available table</button></div>
         </article>;
       })}
