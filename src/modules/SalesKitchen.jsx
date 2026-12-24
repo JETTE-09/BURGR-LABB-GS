@@ -449,7 +449,8 @@ export default function SalesKitchen({ initialView = 'pos' }) {
           const ingredientRequirements = new Map();
           const legacyDeductions = [];
 
-          menuSnaps.forEach((snap, index) => {
+          for (let index = 0; index < menuSnaps.length; index += 1) {
+            const snap = menuSnaps[index];
             const [menuId, snapshot] = menuEntries[index];
             if (!snap.exists()) throw new Error(`Menu product no longer exists (${menuId}).`);
 
@@ -505,7 +506,7 @@ export default function SalesKitchen({ initialView = 'pos' }) {
                 `${menu.name || menuId} has no recipe. Add a valid recipe before completing this order.`
               );
             }
-          });
+          }
 
           const ingredientEntries = [...ingredientRequirements.entries()];
           const ingredientRefs = ingredientEntries.map(([id]) => doc(db, "stores", STORE, "inventory", id));
