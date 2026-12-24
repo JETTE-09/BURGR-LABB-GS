@@ -219,7 +219,24 @@ service cloud.firestore {
       allow read: if permitted(storeId, 'inventory', 'read');
       allow create: if permitted(storeId, 'inventory', 'write')
         || cashierSaleMovementCreate(storeId, itemId, movementId);
-      allow update, delete: if permitted(storeId, 'inventory', 'write');
+      allow update, delete: if false;
+    }
+
+    match /stores/{storeId}/stocktakes/{countId} {
+      allow read: if permitted(storeId, 'inventory', 'read');
+      allow create: if permitted(storeId, 'inventory', 'write');
+      allow update: if permitted(storeId, 'inventory', 'write')
+        && resource.data.status in ['pending', 'recount_requested']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'approvedBy', 'approvedAt', 'recountRequestedBy', 'recountRequestedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /stores/{storeId}/stockTransfers/{transferId} {
+      allow read: if permitted(storeId, 'inventory', 'read');
+      allow create: if permitted(storeId, 'inventory', 'write');
+      allow update, delete: if false;
     }
 
     match /stores/{storeId}/inventory/waste/records/{recordId} {
