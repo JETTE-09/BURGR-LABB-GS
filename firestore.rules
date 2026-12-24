@@ -257,9 +257,51 @@ service cloud.firestore {
       allow read: if permitted(storeId, 'inventory', 'read');
       allow write: if permitted(storeId, 'inventory', 'write');
     }
+    function ownerOrAdmin(storeId) {
+      return activeMember(storeId)
+        && get(memberPath(storeId)).data.role in ['owner', 'admin'];
+    }
+
+    match /stores/{storeId}/purchasing/orders/records/{orderId} {
+      allow read: if permitted(storeId, 'purchasing', 'read');
+      allow create: if permitted(storeId, 'purchasing', 'write')
+        && request.resource.data.status == 'draft'
+        && request.resource.data.createdBy == request.auth.uid;
+      allow update: if permitted(storeId, 'purchasing', 'write') && (
+        (resource.data.status == 'draft'
+          && request.resource.data.status in ['draft', 'pending_approval', 'sent', 'cancelled']
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'approvedBy', 'approvedAt', 'updatedAt', 'updatedBy'
+          ])
+          && (request.resource.data.status != 'sent'
+            || (request.resource.data.total >= 10000
+              ? ownerOrAdmin(storeId)
+              : managerOrOwner(storeId)))
+          && (request.resource.data.status != 'cancelled' || ownerOrAdmin(storeId)))
+        || (resource.data.status in ['sent', 'ordered', 'partially_received']
+          && permitted(storeId, 'inventory', 'write')
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'lines', 'status', 'updatedAt', 'updatedBy', 'lastGrnId'
+          ])
+          && request.resource.data.status in ['partially_received', 'fully_received'])
+      );
+      allow delete: if false;
+    }
+
+    match /stores/{storeId}/purchasing/receipts/records/{receiptId} {
+      allow read: if permitted(storeId, 'purchasing', 'read');
+      allow create: if permitted(storeId, 'purchasing', 'write')
+        && permitted(storeId, 'inventory', 'write')
+        && request.resource.data.receivedBy == request.auth.uid
+        && request.resource.data.status == 'confirmed';
+      allow update, delete: if false;
+    }
+
     match /stores/{storeId}/purchasing/{doc=**} {
       allow read: if permitted(storeId, 'purchasing', 'read');
-      allow write: if permitted(storeId, 'purchasing', 'write');
+      allow write: if permitted(storeId, 'purchasing', 'write')
+        && !doc.matches('orders/records/.*')
+        && !doc.matches('receipts/records/.*');
     }
     match /stores/{storeId}/finance/{doc=**} {
       allow read: if permitted(storeId, 'finance', 'read');
