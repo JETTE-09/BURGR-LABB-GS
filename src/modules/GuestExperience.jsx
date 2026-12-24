@@ -33,7 +33,10 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
   const [message, setMessage] = useState("");
 
   const [guestForm, setGuestForm] = useState({ name: "", phone: "", email: "", notes: "" });
-  const [booking, setBooking] = useState({ guestName: "", phone: "", date: "", time: "", partySize: "2", table: "", notes: "" });
+  const [booking, setBooking] = useState({ guestName: "", phone: "", email: "", date: "", time: "", duration: "75", partySize: "2", table: "", zone: "Main Dining", source: "walk-in", tags: "", notes: "" });
+  const [reservationFilter, setReservationFilter] = useState("all");
+  const [reservationView, setReservationView] = useState("agenda");
+  const [timelineDate, setTimelineDate] = useState(new Date().toLocaleDateString("en-CA"));
   const [tableForm, setTableForm] = useState({ name: "", seats: "2", shape: "round" });
   const floorZones = ["Main Dining", "Counter / Bar", "Al Fresco / Outdoor", "Takeout Waiting", "Delivery Staging"];
   const [floorZone, setFloorZone] = useState("Main Dining");
@@ -47,6 +50,10 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
     status: "draft", applicationMode: "manual", stackable: false, priority: "0"
   });
   const [editingPromotionId, setEditingPromotionId] = useState("");
+  const [waitlist, setWaitlist] = useState([]);
+  const [waitForm, setWaitForm] = useState({ guestName: "", phone: "", partySize: "2", zone: "Main Dining", notes: "" });
+  const waitPath = () => collection(db, ...base, "waitlist", "records");
+
 
   useEffect(() => {
     const listeners = [
@@ -54,7 +61,8 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
       [path("reservations"), setReservations],
       [path("tables"), setTables],
       [path("loyalty"), setLoyalty],
-      [path("promotions"), setPromotions]
+      [path("promotions"), setPromotions],
+      [waitPath(), setWaitlist]
     ];
     const stops = listeners.map(([ref, setter]) => onSnapshot(ref,
       snap => setter(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
@@ -134,20 +142,96 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
     e.preventDefault();
     if (!booking.guestName.trim() || !booking.date || !booking.time)
       return setError("Enter the guest name, date and time.");
+    const duration = Math.max(30, Number(booking.duration) || 75);
+    const start = new Date(`${booking.date}T${booking.time}`).getTime();
+    const end = start + duration * 60000;
+    if (!Number.isFinite(start)) return setError("Enter a valid reservation date and time.");
+    if (booking.table.trim()) {
+      const conflict = reservations.find(r => {
+        if (r.date !== booking.date || r.table !== booking.table.trim() ||
+            ["cancelled", "no_show", "completed"].includes(r.status)) return false;
+        const otherStart = new Date(`${r.date}T${r.time || "00:00"}`).getTime();
+        const otherEnd = otherStart + Math.max(30, Number(r.duration) || 75) * 60000;
+        return start < otherEnd && end > otherStart;
+      });
+      if (conflict) return setError(`That table is already reserved for ${conflict.guestName} during this time.`);
+    }
     await submit(() => addDoc(path("reservations"), {
       ...booking, partySize: Math.max(1, Number(booking.partySize) || 1),
-      guestName: booking.guestName.trim(), phone: booking.phone.trim(),
-      table: booking.table.trim(), notes: booking.notes.trim(),
+      duration, guestName: booking.guestName.trim(), phone: booking.phone.trim(),
+      email: booking.email.trim(), table: booking.table.trim(),
+      zone: booking.zone, source: booking.source,
+      tags: booking.tags.split(",").map(v => v.trim()).filter(Boolean),
+      notes: booking.notes.trim(),
       status: "booked", createdAt: serverTimestamp(),
       createdBy: auth.currentUser?.uid || ""
     }), "Reservation saved.");
-    setBooking({ guestName: "", phone: "", date: "", time: "", partySize: "2", table: "", notes: "" });
+    setBooking({ guestName: "", phone: "", email: "", date: "", time: "", duration: "75", partySize: "2", table: "", zone: "Main Dining", source: "walk-in", tags: "", notes: "" });
   }
 
   async function reservationStatus(item, status) {
     await submit(() => updateDoc(doc(path("reservations"), item.id), {
       status, updatedAt: serverTimestamp(), updatedBy: auth.currentUser?.uid || ""
     }), `Reservation marked ${status}.`);
+  }
+
+
+  async function addToWaitlist(e) {
+    e.preventDefault();
+    if (!waitForm.guestName.trim()) return setError("Enter the guest name for the waitlist.");
+    const partySize = Math.max(1, Number(waitForm.partySize) || 1);
+    await submit(() => addDoc(waitPath(), {
+      guestName: waitForm.guestName.trim(), phone: waitForm.phone.trim(),
+      partySize, zone: waitForm.zone, notes: waitForm.notes.trim(),
+      status: "waiting", joinedAt: serverTimestamp(),
+      createdBy: auth.currentUser?.uid || ""
+    }), "Guest added to the waitlist.");
+    setWaitForm({ guestName: "", phone: "", partySize: "2", zone: "Main Dining", notes: "" });
+  }
+
+  function estimateWait(entry) {
+    const zone = entry.zone || "Main Dining";
+    const party = Number(entry.partySize || 2);
+    const joined = entry.joinedAt?.toMillis?.() || 0;
+    const ahead = waitlist.filter(w => w.status === "waiting" &&
+      (w.zone || "Main Dining") === zone &&
+      ((w.joinedAt?.toMillis?.() || 0) < joined ||
+        ((w.joinedAt?.toMillis?.() || 0) === joined && w.id < entry.id))).length;
+    const zoneTables = tables.filter(t => (t.zoneId || "Main Dining") === zone);
+    const compatible = zoneTables.filter(t => Number(t.seats || 2) >= party);
+    const free = compatible.filter(t => (t.status || "available") === "available").length;
+    const occupied = compatible.filter(t =>
+      ["occupied", "food_in_progress", "served", "awaiting_payment", "reserved", "dirty"].includes(t.status)
+    ).length;
+    if (free > ahead) return 0;
+    const capacity = Math.max(1, compatible.length);
+    // A conservative 25-minute turnover estimate; awaiting-payment tables remain occupied.
+    return Math.max(10, Math.ceil((ahead + 1 + Math.max(0, occupied - free)) / capacity) * 25);
+  }
+
+  async function updateWaitlist(item, status, table = null) {
+    await submit(async () => {
+      if (status === "seated") {
+        if (!table) throw new Error("Choose an available table before seating this party.");
+        const tableRef = doc(path("tables"), table.id);
+        const waitRef = doc(waitPath(), item.id);
+        await runTransaction(db, async tx => {
+          const [tableSnap, waitSnap] = await Promise.all([tx.get(tableRef), tx.get(waitRef)]);
+          if (!tableSnap.exists() || tableSnap.data().status !== "available")
+            throw new Error("That table is no longer available. Refresh and choose another.");
+          if (!waitSnap.exists() || waitSnap.data().status !== "waiting")
+            throw new Error("This waitlist entry is no longer waiting.");
+          if (Number(tableSnap.data().seats || 2) < Number(item.partySize || 2))
+            throw new Error("Selected table is too small for this party.");
+          tx.update(tableRef, { status: "occupied", currentGuestName: item.guestName,
+            currentGuestCount: Number(item.partySize || 1), seatedAt: serverTimestamp() });
+          tx.update(waitRef, { status: "seated", table: table.name, seatedAt: serverTimestamp(),
+            updatedAt: serverTimestamp() });
+        });
+      } else {
+        await updateDoc(doc(waitPath(), item.id), { status, updatedAt: serverTimestamp() });
+      }
+    }, status === "seated" ? `${item.guestName} seated at ${table.name}. Open POS to start the check.` : `Waitlist entry marked ${status.replaceAll("_"," ")}.`);
   }
 
   async function addTable(e) {
@@ -351,35 +435,82 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
     {error && <div className="ge-alert error">{error}</div>}
     {message && <div className="ge-alert success">{message}</div>}
 
-    {tab === "reservations" && <div className="ge-grid">
-      <form className="ge-panel" onSubmit={addReservation}>
+    {tab === "reservations" && <div className="ge-reservations">
+      <form className="ge-panel ge-booking-form" onSubmit={addReservation}>
         <h2><CalendarDays size={18}/> New reservation</h2>
         <label>Guest name<input required value={booking.guestName} onChange={e => setBooking({...booking, guestName:e.target.value})}/></label>
-        <label>Phone<input value={booking.phone} onChange={e => setBooking({...booking, phone:e.target.value})}/></label>
+        <div className="ge-row">
+          <label>Phone<input value={booking.phone} onChange={e => setBooking({...booking, phone:e.target.value})}/></label>
+          <label>Email (optional)<input type="email" value={booking.email} onChange={e => setBooking({...booking, email:e.target.value})}/></label>
+        </div>
         <div className="ge-row">
           <label>Date<input type="date" required value={booking.date} onChange={e => setBooking({...booking, date:e.target.value})}/></label>
           <label>Time<input type="time" required value={booking.time} onChange={e => setBooking({...booking, time:e.target.value})}/></label>
         </div>
         <div className="ge-row">
           <label>Party size<input type="number" min="1" value={booking.partySize} onChange={e => setBooking({...booking, partySize:e.target.value})}/></label>
-          <label>Table (optional)<input value={booking.table} onChange={e => setBooking({...booking, table:e.target.value})}/></label>
+          <label>Duration<select value={booking.duration} onChange={e => setBooking({...booking,duration:e.target.value})}><option value="60">60 minutes</option><option value="75">75 minutes</option><option value="90">90 minutes</option><option value="120">120 minutes</option></select></label>
         </div>
+        <div className="ge-row">
+          <label>Preferred area<select value={booking.zone} onChange={e => setBooking({...booking,zone:e.target.value})}>{floorZones.map(z => <option key={z}>{z}</option>)}</select></label>
+          <label>Table (optional)<input value={booking.table} onChange={e => setBooking({...booking,table:e.target.value})} placeholder="Table name / number"/></label>
+        </div>
+        <label>Booking source<select value={booking.source} onChange={e => setBooking({...booking,source:e.target.value})}><option value="walk-in">Walk-in</option><option value="phone">Phone</option><option value="facebook">Facebook / Messenger</option><option value="website">Website / Online</option></select></label>
+        <label>Tags (comma-separated)<input value={booking.tags} onChange={e => setBooking({...booking,tags:e.target.value})} placeholder="Birthday, high chair, allergy alert"/></label>
         <label>Notes<textarea value={booking.notes} onChange={e => setBooking({...booking, notes:e.target.value})}/></label>
         <button className="ge-primary" disabled={busy}><Plus size={16}/> Save reservation</button>
       </form>
-      <div className="ge-panel">
-        <h2>Reservation list</h2>
-        {!reservations.length && <p className="ge-empty">No reservations recorded yet.</p>}
-        <div className="ge-records">{reservations.slice().sort((a,b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`)).map(r =>
-          <article className="ge-record" key={r.id}>
-            <div><strong>{r.guestName}</strong><small>{r.date} · {r.time} · {r.partySize} guest(s){r.table ? ` · Table ${r.table}` : ""}</small><small>{r.phone}</small></div>
-            <div className="ge-actions"><span className={`ge-status ${r.status}`}>{r.status}</span>
-              <select aria-label="Reservation status" value={r.status || "booked"} onChange={e => reservationStatus(r,e.target.value)} disabled={busy}>
-                {["booked","arrived","seated","completed","cancelled","no_show"].map(s => <option key={s} value={s}>{s.replace("_"," ")}</option>)}
-              </select>
-            </div>
-          </article>)}</div>
+      <div className="ge-panel ge-booking-board">
+        <div className="ge-reservation-toolbar">
+          <div><h2>Upcoming bookings</h2><p className="ge-note">Chronological service view with arrival alerts.</p></div>
+          <div className="ge-view-switch"><button type="button" className={reservationView === "agenda" ? "active" : ""} onClick={() => setReservationView("agenda")}>Agenda</button><button type="button" className={reservationView === "timeline" ? "active" : ""} onClick={() => setReservationView("timeline")}>Table timeline</button></div>
+        </div>
+        <div className="ge-reservation-filters">
+          {[
+            ["all","All"],["booked","Confirmed"],["seated","Seated"],["completed","Completed"],["no_show","No-show"],["cancelled","Cancelled"]
+          ].map(([value,label]) => <button type="button" key={value} className={reservationFilter === value ? "active" : ""} onClick={() => setReservationFilter(value)}>{label}</button>)}
+        </div>
+        {reservationView === "agenda" ? <div className="ge-records">
+          {reservations.filter(r => reservationFilter === "all" || (reservationFilter === "seated" ? ["arrived","seated"].includes(r.status) : (r.status || "booked") === reservationFilter)).slice().sort((a,b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`)).map(r => {
+            const start = new Date(`${r.date}T${r.time || "00:00"}`);
+            const lateMins = Math.floor((Date.now() - start.getTime()) / 60000);
+            const late = ["booked","arrived"].includes(r.status || "booked") && r.date === new Date().toLocaleDateString("en-CA") && lateMins >= 10;
+            const canNoShow = late && lateMins >= 15;
+            return <article className="ge-record ge-reservation-record" key={r.id}>
+              <div className="ge-reservation-main"><strong>{r.guestName}</strong><small>{r.date} · {r.time} · {r.partySize} guest(s) · {r.duration || 75} min</small><small>{r.phone || "No phone"}{r.email ? ` · ${r.email}` : ""}</small><small>{r.zone || "Main Dining"}{r.table ? ` · Table ${r.table}` : ""} · {r.source || "walk-in"}</small>{Array.isArray(r.tags) && r.tags.length > 0 && <div className="ge-booking-tags">{r.tags.map(tag => <span key={tag}>{tag}</span>)}</div>}{r.notes && <small>{r.notes}</small>}{late && <span className="ge-late-flag">Late by {lateMins} min</span>}</div>
+              <div className="ge-actions"><span className={`ge-status ${r.status || "booked"}`}>{r.status === "booked" ? "Confirmed" : (r.status || "booked").replace("_"," ")}</span>
+                <select aria-label="Reservation status" value={r.status || "booked"} onChange={e => reservationStatus(r,e.target.value)} disabled={busy}>{["booked","arrived","seated","completed","cancelled","no_show"].map(v => <option key={v} value={v}>{v === "booked" ? "Confirmed" : v.replace("_"," ")}</option>)}</select>
+                {canNoShow && <button type="button" className="ge-no-show" disabled={busy} onClick={() => reservationStatus(r,"no_show")}>Mark no-show</button>}
+              </div>
+            </article>;
+          })}
+          {!reservations.some(r => reservationFilter === "all" || (reservationFilter === "seated" ? ["arrived","seated"].includes(r.status) : (r.status || "booked") === reservationFilter)) && <p className="ge-empty">No bookings in this filter.</p>}
+        </div> : <div className="ge-timeline-wrap">
+          <label className="ge-timeline-date">Service date<input type="date" value={timelineDate} onChange={e => setTimelineDate(e.target.value)}/></label>
+          <div className="ge-timeline"><div className="ge-timeline-head"><span>Table</span>{Array.from({length:13},(_,i) => <span key={i}>{String(i+9).padStart(2,"0")}:00</span>)}</div>
+            {tables.slice().sort((a,b) => String(a.name).localeCompare(String(b.name),undefined,{numeric:true})).map(t => <div className="ge-timeline-row" key={t.id}><strong>{t.name}<small>{t.seats || 2} seats</small></strong><div className="ge-timeline-track">{reservations.filter(r => r.date === timelineDate && (r.table === t.name || r.table === t.id) && !["cancelled","no_show"].includes(r.status)).map(r => {const [hh,mm]=String(r.time || "09:00").split(":").map(Number);const left=Math.max(0,Math.min(100,((hh*60+mm-540)/780)*100));const width=Math.max(2,Math.min(100-left,((Number(r.duration)||75)/780)*100));return <div key={r.id} className={`ge-timeline-booking ${r.status || "booked"}`} style={{left:`${left}%`,width:`${width}%`}} title={`${r.guestName} · ${r.time} · ${r.partySize} guests`}>{r.guestName}</div>;})}</div></div>)}
+          </div>
+          <p className="ge-note">Empty track space indicates unbooked table time. Timeline covers 09:00–22:00; assign a table to place a booking.</p>
+        </div>}
       </div>
+    </div>}
+
+
+    {tab === "reservations" && <div className="ge-panel ge-waitlist-panel">
+      <div className="ge-reservation-toolbar"><div><h2>Walk-in waitlist</h2><p className="ge-note">Live queue estimates include tables awaiting payment as still occupied.</p></div><strong>{waitlist.filter(w => w.status === "waiting").length} waiting</strong></div>
+      <form className="ge-waitlist-form" onSubmit={addToWaitlist}>
+        <label>Guest name<input required value={waitForm.guestName} onChange={e => setWaitForm({...waitForm,guestName:e.target.value})}/></label>
+        <label>Phone<input value={waitForm.phone} onChange={e => setWaitForm({...waitForm,phone:e.target.value})}/></label>
+        <label>Party size<input type="number" min="1" value={waitForm.partySize} onChange={e => setWaitForm({...waitForm,partySize:e.target.value})}/></label>
+        <label>Preferred area<select value={waitForm.zone} onChange={e => setWaitForm({...waitForm,zone:e.target.value})}>{floorZones.map(z=><option key={z}>{z}</option>)}</select></label>
+        <label>Notes<input value={waitForm.notes} onChange={e => setWaitForm({...waitForm,notes:e.target.value})}/></label>
+        <button className="ge-primary" disabled={busy}><Plus size={16}/> Add to queue</button>
+      </form>
+      <div className="ge-records">{waitlist.filter(w => ["waiting","held"].includes(w.status)).slice().sort((a,b)=>(a.joinedAt?.toMillis?.()||0)-(b.joinedAt?.toMillis?.()||0)).map((w,i)=>{
+        const candidates=tables.filter(t=>(t.status||"available")==="available"&&(t.zoneId||"Main Dining")===(w.zone||"Main Dining")&&Number(t.seats||2)>=Number(w.partySize||2)).sort((a,b)=>Number(a.seats||2)-Number(b.seats||2));
+        const eta=estimateWait(w);
+        return <article className="ge-record ge-wait-record" key={w.id}><div><strong>{i+1}. {w.guestName}</strong><small>{w.partySize} guest(s) · {w.zone} · {w.phone||"No phone"}</small><small>{eta===0?"Table available":`Estimated wait: ${eta} min`}{w.notes?` · ${w.notes}`:""}</small><span className={`ge-status ${w.status}`}>{w.status}</span></div><div className="ge-actions">{w.status==="waiting"&&<><select aria-label="Available table" id={`wait-table-${w.id}`} defaultValue={candidates[0]?.id||""}><option value="">Choose table</option>{candidates.map(t=><option key={t.id} value={t.id}>{t.name} · {t.seats||2} seats</option>)}</select><button type="button" disabled={busy||!candidates.length} onClick={()=>{const id=document.getElementById(`wait-table-${w.id}`)?.value;const chosen=candidates.find(t=>t.id===id);if(chosen)updateWaitlist(w,"seated",chosen);}}>Seat</button><button type="button" disabled={busy} onClick={()=>updateWaitlist(w,"held")}>Hold</button></>}{w.status==="held"&&<button type="button" disabled={busy} onClick={()=>updateWaitlist(w,"waiting")}>Re-queue</button>}<button type="button" disabled={busy} onClick={()=>updateWaitlist(w,"walked_away")}>Walked away</button></div></article>;
+      })}{!waitlist.some(w=>["waiting","hold"].includes(w.status))&&<p className="ge-empty">The waitlist is clear.</p>}</div>
     </div>}
 
     {tab === "guests" && <div className="ge-grid">

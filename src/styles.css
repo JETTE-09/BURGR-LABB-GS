@@ -701,3 +701,49 @@
 .ge-floor-status-row select{padding:7px;border:1px solid #d1d5db;border-radius:8px;background:#fff;color:#202124;font-size:11px;text-transform:capitalize}
 @media(max-width:850px){.ge-floor-layout{grid-template-columns:1fr}.ge-floor-toolbar{flex-direction:column}.ge-zone-tabs{width:100%}}
 @media(max-width:520px){.ge-floor-status-row{grid-template-columns:1fr auto}.ge-floor-status-row select{grid-column:1/-1;width:100%}.ge-floor-canvas{min-height:190px}}
+
+
+/* Reservations upgrade: agenda and service timeline */
+.ge-reservations{display:grid;grid-template-columns:minmax(280px,.78fr) minmax(0,1.7fr);gap:14px;align-items:start}
+.ge-booking-form,.ge-booking-board{min-width:0}
+.ge-reservation-toolbar{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.ge-reservation-toolbar h2{margin:0 0 5px}
+.ge-view-switch,.ge-reservation-filters{display:flex;gap:6px;flex-wrap:wrap}
+.ge-view-switch button,.ge-reservation-filters button{border:1px solid #d7dce3;background:#fff;color:#273244;border-radius:8px;padding:7px 10px;font:inherit;font-size:12px;cursor:pointer}
+.ge-view-switch button.active,.ge-reservation-filters button.active{background:#202b3b;color:#fff;border-color:#202b3b}
+.ge-reservation-filters{margin:14px 0;border-bottom:1px solid #e8ebef;padding-bottom:12px}
+.ge-reservation-record{align-items:flex-start}
+.ge-reservation-main{display:flex;flex-direction:column;gap:4px;min-width:0}
+.ge-booking-tags{display:flex;gap:5px;flex-wrap:wrap}
+.ge-booking-tags span{font-size:10px;padding:3px 7px;border-radius:20px;background:#fff1d9;color:#80520b}
+.ge-late-flag{font-size:11px;color:#a34a17;font-weight:700}
+.ge-no-show{font-size:11px;border:1px solid #d45a4e;color:#a52b22;background:#fff;border-radius:7px;padding:6px 8px;cursor:pointer}
+.ge-timeline-wrap{overflow-x:auto}
+.ge-timeline-date{display:flex;align-items:center;gap:10px;margin:8px 0 14px;font-size:12px}
+.ge-timeline{min-width:760px}
+.ge-timeline-head,.ge-timeline-row{display:grid;grid-template-columns:90px repeat(13,minmax(0,1fr));gap:0}
+.ge-timeline-head{font-size:10px;color:#687386;padding:8px 0;border-bottom:1px solid #dfe4eb}
+.ge-timeline-head span:not(:first-child){text-align:center}
+.ge-timeline-row{min-height:52px;align-items:center;border-bottom:1px solid #edf0f4}
+.ge-timeline-row>strong{font-size:12px;display:flex;flex-direction:column;gap:2px}
+.ge-timeline-row>strong small{font-size:10px;color:#788294;font-weight:400}
+.ge-timeline-track{grid-column:2/-1;position:relative;height:34px;background:repeating-linear-gradient(to right,transparent 0,transparent calc(7.6923% - 1px),#e8ebef calc(7.6923% - 1px),#e8ebef 7.6923%);border-left:1px solid #e8ebef}
+.ge-timeline-booking{position:absolute;top:4px;height:26px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border-radius:5px;padding:5px 6px;font-size:10px;background:#dcebe1;color:#205a36;border-left:3px solid #26965b}
+.ge-timeline-booking.arrived,.ge-timeline-booking.seated{background:#e3edff;color:#244b86;border-color:#477bd1}
+.ge-timeline-booking.completed{background:#e6e8eb;color:#555}
+.ge-timeline-booking.no_show{background:#ffebe9;color:#a52b22;border-color:#d45a4e}
+@media(max-width:1050px){.ge-reservations{grid-template-columns:1fr}}
+@media(max-width:520px){.ge-reservation-record{flex-direction:column}.ge-reservation-record .ge-actions{width:100%;align-items:stretch}.ge-reservation-toolbar{flex-direction:column}}
+
+.ge-waitlist-panel{margin-top:14px}
+.ge-waitlist-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:end;margin:14px 0}
+.ge-waitlist-form label{display:flex;flex-direction:column;gap:5px;font-size:12px}
+.ge-waitlist-form input,.ge-waitlist-form select{min-width:0;width:100%}
+.ge-wait-record{align-items:flex-start}
+.ge-wait-record>div:first-child{display:flex;flex-direction:column;gap:5px}
+.ge-wait-record .ge-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.ge-wait-record .ge-actions button,.ge-wait-record .ge-actions select{font-size:11px;padding:6px 8px}
+.ge-status.waiting{background:#e4f4e9;color:#21633a}
+.ge-status.hold{background:#fff1d9;color:#80520b}
+@media(max-width:760px){.ge-waitlist-form{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.ge-waitlist-form{grid-template-columns:1fr}.ge-wait-record{flex-direction:column}}
