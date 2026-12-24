@@ -33,6 +33,7 @@ export function buildApprovedTimecards({ attendance = [], reviews = [], members 
       days.set(event._day, day);
     }
     for (const day of days.values()) {
+      if (day.sessions < 1) continue;
       const key = employeeUid + "_" + day.date;
       const review = reviewByKey.get(key);
       day.reviewStatus = review?.status || "Pending";
