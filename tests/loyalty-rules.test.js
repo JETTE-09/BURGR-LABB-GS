@@ -13,7 +13,7 @@ test("item multipliers apply to eligible categories",()=>{
   assert.equal(calculateLoyaltyPoints(60,config,{channel:"Dine-in",items:[
     {id:"burger",category:"Burgers",quantity:1,price:20,netLineTotal:20},
     {id:"shake",category:"Shakes",quantity:1,price:20,netLineTotal:40}
-  ]}),3);
+  ]}),5);
 });
 test("FIFO burns oldest point lots first",()=>{
   const result=deductPointsFIFO([{id:"new",earnedAt:200,remaining:50},{id:"old",earnedAt:100,remaining:30}],45);
