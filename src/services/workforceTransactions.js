@@ -23,7 +23,7 @@ export const payrollTransitions = {
 };
 
 export async function recordAttendanceTransaction({
-  db, store, employeeUid, employeeName, type, note = "", actorUid
+  db, store, employeeUid, employeeName, type, note = "", actorUid, metadata = {}
 }) {
   if (!employeeUid || !actorUid || employeeUid !== actorUid) {
     throw new Error("Attendance can only be recorded by the signed-in employee.");
@@ -49,7 +49,9 @@ export async function recordAttendanceTransaction({
     const next = attendanceStatus[type];
     tx.set(eventRef, {
       employeeUid, employeeName: employeeName || employeeUid,
-      type, note: String(note).trim(),
+      type, note: String(note).trim(), ...metadata,
+      clientTimestamp: metadata.clientTimestamp || new Date().toISOString(),
+      sourceDevice: metadata.sourceDevice || "EMPLOYEE_APP",
       createdAt: serverTimestamp()
     });
 
@@ -58,6 +60,8 @@ export async function recordAttendanceTransaction({
       status: next,
       lastEventId: eventRef.id,
       lastEventType: type,
+      ...(type === "break_start" ? { breakStartedAt: metadata.clientTimestamp || new Date().toISOString(), breakKind: metadata.breakKind || "unpaid_meal", breakAllowedMinutes: Number(metadata.breakAllowedMinutes || 60) } : {}),
+      ...(type === "break_end" ? { lastBreakEndedAt: metadata.clientTimestamp || new Date().toISOString(), lastBreakKind: metadata.breakKind || "unpaid_meal", lastBreakMinutes: Number(metadata.breakMinutes || 0) } : {}),
       updatedAt: serverTimestamp()
     });
 
