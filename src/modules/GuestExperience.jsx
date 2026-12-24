@@ -49,7 +49,10 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
   const [promotionForm, setPromotionForm] = useState({
     name: "", description: "", discountType: "fixed", discountValue: "",
     minimumSpend: "0", maximumDiscount: "", startDate: "", endDate: "",
-    status: "draft", applicationMode: "manual", stackable: false, priority: "0"
+    status: "draft", applicationMode: "manual", stackable: false, priority: "0",
+    channels: "Dine-in,Takeaway,Delivery", days: [1,2,3,4,5,6,0], startHour: "0", endHour: "23",
+    productIds: "", categories: "", excludedProductIds: "", excludedCategories: "",
+    buyQuantity: "2", getQuantity: "1", scheduleEnabled: false, governingTimestamp: "opened"
   });
   const [editingPromotionId, setEditingPromotionId] = useState("");
   const [waitlist, setWaitlist] = useState([]);
@@ -355,6 +358,7 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
       name: promotionForm.name.trim(),
       description: promotionForm.description.trim(),
       discountType: promotionForm.discountType,
+      mechanic: promotionForm.discountType,
       discountValue: value,
       minimumSpend: minimum,
       maximumDiscount: maximum,
@@ -364,6 +368,14 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
       applicationMode: promotionForm.applicationMode,
       stackable: promotionForm.stackable === true,
       priority,
+      channels: promotionForm.channels.split(",").map(v => v.trim()).filter(Boolean),
+      productIds: promotionForm.productIds.split(",").map(v => v.trim()).filter(Boolean),
+      categories: promotionForm.categories.split(",").map(v => v.trim()).filter(Boolean),
+      excludedProductIds: promotionForm.excludedProductIds.split(",").map(v => v.trim()).filter(Boolean),
+      excludedCategories: promotionForm.excludedCategories.split(",").map(v => v.trim()).filter(Boolean),
+      buyQuantity: Number(promotionForm.buyQuantity), getQuantity: Number(promotionForm.getQuantity),
+      schedule: { enabled: promotionForm.scheduleEnabled, days: promotionForm.days, startHour: Number(promotionForm.startHour), endHour: Number(promotionForm.endHour) },
+      governingTimestamp: promotionForm.governingTimestamp,
       updatedAt: serverTimestamp(),
       updatedBy: user.uid
     };
@@ -392,7 +404,13 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
       maximumDiscount: p.maximumDiscount == null ? "" : String(p.maximumDiscount),
       startDate: p.startDate || "", endDate: p.endDate || "",
       status: p.status || "draft", applicationMode: p.applicationMode || "manual",
-      stackable: p.stackable === true, priority: String(p.priority ?? 0)
+      stackable: p.stackable === true, priority: String(p.priority ?? 0),
+      channels: (p.channels || []).join(","), days: p.schedule?.days || [1,2,3,4,5,6,0],
+      startHour: String(p.schedule?.startHour ?? 0), endHour: String(p.schedule?.endHour ?? 23),
+      productIds: (p.productIds || []).join(","), categories: (p.categories || []).join(","),
+      excludedProductIds: (p.excludedProductIds || []).join(","), excludedCategories: (p.excludedCategories || []).join(","),
+      buyQuantity: String(p.buyQuantity ?? 2), getQuantity: String(p.getQuantity ?? 1),
+      scheduleEnabled: p.schedule?.enabled === true, governingTimestamp: p.governingTimestamp || "opened"
     });
   }
 
@@ -610,7 +628,7 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
         <label>Promotion name<input required value={promotionForm.name} onChange={e => setPromotionForm({...promotionForm,name:e.target.value})}/></label>
         <label>Description<textarea value={promotionForm.description} onChange={e => setPromotionForm({...promotionForm,description:e.target.value})}/></label>
         <div className="ge-row">
-          <label>Discount type<select value={promotionForm.discountType} onChange={e => setPromotionForm({...promotionForm,discountType:e.target.value})}><option value="fixed">Fixed amount (₱)</option><option value="percentage">Percentage (%)</option></select></label>
+          <label>Discount type<select value={promotionForm.discountType} onChange={e => setPromotionForm({...promotionForm,discountType:e.target.value})}><option value="fixed">Fixed amount (₱)</option><option value="percentage">Percentage (%)</option><option value="fixed_price">Fixed final price (₱)</option><option value="bogo">Buy X Get Y</option></select></label>
           <label>Discount value<input type="number" min="0.01" step="0.01" required value={promotionForm.discountValue} onChange={e => setPromotionForm({...promotionForm,discountValue:e.target.value})}/></label>
         </div>
         <div className="ge-row">
@@ -625,6 +643,24 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
           <label>Application mode<select value={promotionForm.applicationMode} onChange={e => setPromotionForm({...promotionForm,applicationMode:e.target.value})}><option value="manual">Manual</option><option value="automatic">Automatic</option><option value="both">Both</option></select></label>
           <label>Priority<input type="number" step="1" value={promotionForm.priority} onChange={e => setPromotionForm({...promotionForm,priority:e.target.value})}/></label>
         </div>
+        {promotionForm.discountType === "bogo" && <div className="ge-row">
+          <label>Buy quantity<input type="number" min="1" value={promotionForm.buyQuantity} onChange={e => setPromotionForm({...promotionForm,buyQuantity:e.target.value})}/></label>
+          <label>Get quantity<input type="number" min="1" value={promotionForm.getQuantity} onChange={e => setPromotionForm({...promotionForm,getQuantity:e.target.value})}/></label>
+        </div>}
+        <label>Allowed channels (comma-separated)<input value={promotionForm.channels} onChange={e => setPromotionForm({...promotionForm,channels:e.target.value})} placeholder="Dine-in,Takeaway"/></label>
+        <label>Included product IDs<input value={promotionForm.productIds} onChange={e => setPromotionForm({...promotionForm,productIds:e.target.value})} placeholder="SKU IDs; blank = all"/></label>
+        <label>Included categories<input value={promotionForm.categories} onChange={e => setPromotionForm({...promotionForm,categories:e.target.value})} placeholder="Burgers,Shakes"/></label>
+        <label>Excluded product IDs<input value={promotionForm.excludedProductIds} onChange={e => setPromotionForm({...promotionForm,excludedProductIds:e.target.value})}/></label>
+        <label>Excluded categories<input value={promotionForm.excludedCategories} onChange={e => setPromotionForm({...promotionForm,excludedCategories:e.target.value})}/></label>
+        <label><input type="checkbox" checked={promotionForm.scheduleEnabled} onChange={e => setPromotionForm({...promotionForm,scheduleEnabled:e.target.checked})}/> Enable weekly happy-hour schedule</label>
+        {promotionForm.scheduleEnabled && <>
+          <div className="ge-row">
+            <label>Start hour (0–23)<input type="number" min="0" max="23" value={promotionForm.startHour} onChange={e => setPromotionForm({...promotionForm,startHour:e.target.value})}/></label>
+            <label>End hour (1–24)<input type="number" min="1" max="24" value={promotionForm.endHour} onChange={e => setPromotionForm({...promotionForm,endHour:e.target.value})}/></label>
+          </div>
+          <label>Days of week<select multiple value={promotionForm.days.map(String)} onChange={e => setPromotionForm({...promotionForm,days:Array.from(e.target.selectedOptions).map(o=>Number(o.value))})}><option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option><option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option><option value="0">Sunday</option></select></label>
+          <label>Time rule uses<select value={promotionForm.governingTimestamp} onChange={e => setPromotionForm({...promotionForm,governingTimestamp:e.target.value})}><option value="opened">Order opened time</option><option value="paid">Payment time (future checkout integration)</option></select></label>
+        </>}
         <label>Status<select value={promotionForm.status} onChange={e => setPromotionForm({...promotionForm,status:e.target.value})}><option value="draft">Draft</option><option value="active">Active</option></select></label>
         <label><input type="checkbox" checked={promotionForm.stackable} onChange={e => setPromotionForm({...promotionForm,stackable:e.target.checked})}/> Can combine with other promotions</label>
         <button className="ge-primary" disabled={busy}>{editingPromotionId ? "Update promotion" : "Save promotion"}</button>
