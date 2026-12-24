@@ -92,6 +92,8 @@ export default function PeopleWorkforce({ initialTab = "staff" }) {
   const [shiftNote,setShiftNote] = useState("");
 
   const [attendanceNote,setAttendanceNote] = useState("");
+  const [breakKind,setBreakKind] = useState("unpaid_meal");
+  const [breakAllowedMinutes,setBreakAllowedMinutes] = useState("60");
   const [periodStart,setPeriodStart] = useState(today());
   const [periodEnd,setPeriodEnd] = useState(today());
   const [payrollLabel,setPayrollLabel] = useState("Weekly");
@@ -327,11 +329,28 @@ export default function PeopleWorkforce({ initialTab = "staff" }) {
 
   async function attendanceEvent(type) {
     if (!user || !profile?.active) return setError("An active staff profile is required.");
+    const now = new Date();
+    const shift = shifts.find(s => s.employeeUid === user.uid && s.date === today() && s.status === "scheduled");
+    const scheduledStart = shift ? new Date(`${shift.date}T${shift.startTime}:00`) : null;
+    const lateMinutes = type === "clock_in" && scheduledStart && now > scheduledStart
+      ? Math.floor((now.getTime() - scheduledStart.getTime()) / 60000) : 0;
+    const currentBreakStart = attendanceState?.breakStartedAt ? new Date(attendanceState.breakStartedAt) : null;
+    const breakMinutes = type === "break_end" && currentBreakStart
+      ? Math.max(0, Math.round((now.getTime() - currentBreakStart.getTime()) / 60000)) : 0;
+    const metadata = {
+      clientTimestamp: now.toISOString(),
+      sourceDevice: "EMPLOYEE_APP",
+      shiftScheduleId: shift?.id || null,
+      scheduledStart: shift?.startTime || null,
+      lateMinutes,
+      ...(type === "break_start" ? { breakKind, breakAllowedMinutes: Number(breakAllowedMinutes) } : {}),
+      ...(type === "break_end" ? { breakKind: attendanceState?.breakKind || "unpaid_meal", breakMinutes } : {})
+    };
     setBusy(true); setError(""); setMessage("");
     try {
-      await recordAttendanceTransaction({ db, store:STORE, employeeUid:user.uid, employeeName:profile.displayName || user.displayName || user.email, type, note:attendanceNote.trim(), actorUid:user.uid });
+      await recordAttendanceTransaction({ db, store:STORE, employeeUid:user.uid, employeeName:profile.displayName || user.displayName || user.email, type, note:attendanceNote.trim(), actorUid:user.uid, metadata });
       setAttendanceNote("");
-      setMessage(`${type.replace("_"," ")} recorded.`);
+      setMessage(`${type.replaceAll("_"," ")} recorded.${type === "clock_in" && lateMinutes ? ` Late by ${lateMinutes} minute(s).` : ""}`);
     } catch(err) { setError("Could not record attendance: " + err.message); }
     finally { setBusy(false); }
   }
@@ -462,36 +481,38 @@ export default function PeopleWorkforce({ initialTab = "staff" }) {
         <div><Users/><span>Staff visible</span><strong>{isOwner ? members.length : "1"}</strong></div>
       </div>
       {isOwner && <section className="pw-panel">
-        <div className="pw-panel-title"><div><h2><ClipboardList size={18}/> Read-only attendance migration audit</h2><p>No records are created, changed or deleted by this audit.</p></div></div>
-        <div className="pw-summary">
-          <div><span>Safe candidates</span><strong>{attendanceAudit.filter(a=>a.classification==="Safe candidate").length}</strong></div>
-          <div><span>Needs review</span><strong>{attendanceAudit.filter(a=>a.classification==="Needs review").length}</strong></div>
-          <div><span>Initialized</span><strong>{attendanceAudit.filter(a=>a.classification==="Already initialized").length}</strong></div>
-        </div>
-        {!attendanceAudit.length ? <p className="pw-empty">Waiting for employee and attendance records.</p> : <div className="pw-list">{attendanceAudit.map(a=><div className="pw-row" key={a.uid}>
-          <div><strong>{a.name}</strong><small>{a.detail}</small></div>
-          <span className={`pw-status ${a.classification==="Safe candidate" || a.classification==="Already initialized" ? "active" : "inactive"}`}>{a.classification}</span>
-        </div>)}</div>}
-        <p className="pw-hint">Safe candidates are based on a complete, valid event sequence replayed from clocked out. This is an audit result only, not approval to migrate. Review every result before any state initialization.</p>
+        <div className="pw-panel-title"><div><h2><ClipboardList size={18}/> Attendance exceptions & review</h2><p>Flags for manager follow-up. Original punch events remain unchanged.</p></div></div>
+        {members.filter(m => attendanceStates.find(s=>s.id===m.uid && ["working","break"].includes(s.status))).map(m => {
+          const state = attendanceStates.find(s=>s.id===m.uid);
+          const started = state?.breakStartedAt ? new Date(state.breakStartedAt) : null;
+          const elapsed = started ? Math.floor((Date.now()-started.getTime())/60000) : 0;
+          const over = state?.status === "break" && state?.breakKind === "unpaid_meal" && elapsed > Number(state?.breakAllowedMinutes || 60);
+          return <div className="pw-row" key={m.uid}><div><strong>{m.displayName || m.email}</strong><small>{state.status === "break" ? `On ${state.breakKind === "paid_short" ? "paid short break" : "unpaid meal break"} · ${elapsed} min` : "Working"}</small></div><span className={`pw-status ${over ? "inactive" : "active"}`}>{over ? "Over-break alert" : state.status}</span></div>;
+        })}
+        <p className="pw-hint">Continuous-work and statutory break compliance requires manager review; this client-side view is an operational alert, not a legal compliance determination.</p>
       </section>}
       <section className="pw-panel">
-        <div className="pw-panel-title"><div><h2><Clock3 size={18}/> My time clock</h2><p>Each action creates a new attendance event. Existing events cannot be edited or deleted.</p></div></div>
+        <div className="pw-panel-title"><div><h2><Clock3 size={18}/> My time clock</h2><p>Append-only punches with server and client timestamps. Existing events cannot be edited or deleted.</p></div></div>
         <div className="pw-clock-state">{onBreak ? "Currently on break" : isClockedIn ? "Currently clocked in" : "Currently clocked out"}</div>
         <label className="pw-label">Note (optional)</label><input className="pw-input" value={attendanceNote} onChange={e=>setAttendanceNote(e.target.value)} placeholder="Add an attendance note"/>
+        {isClockedIn && !onBreak && <>
+          <label className="pw-label">Break type</label>
+          <select className="pw-input" value={breakKind} onChange={e=>setBreakKind(e.target.value)}><option value="paid_short">Paid short break</option><option value="unpaid_meal">Unpaid meal break</option></select>
+          {breakKind === "unpaid_meal" && <><label className="pw-label">Allowed meal break (minutes)</label><input className="pw-input" type="number" min="1" max="180" value={breakAllowedMinutes} onChange={e=>setBreakAllowedMinutes(e.target.value)}/></>}
+        </>}
         <div className="pw-actions">
           {!isClockedIn ? <button className="pw-primary" disabled={busy} onClick={()=>attendanceEvent("clock_in")}>Clock in</button> : <>
             {!onBreak ? <button className="pw-primary" disabled={busy} onClick={()=>attendanceEvent("break_start")}>Start break</button> : <button className="pw-primary" disabled={busy} onClick={()=>attendanceEvent("break_end")}>End break</button>}
             <button className="pw-secondary" disabled={busy || onBreak} onClick={()=>attendanceEvent("clock_out")}>Clock out</button>
           </>}
         </div>
-        <p className="pw-hint">This records self-reported events only. Device locking, geofence/Wi-Fi checks, selfie verification, schedule grace periods and manager-approved punch corrections are not enabled.</p>
+        <p className="pw-hint">Free-plan mode: punches are recorded from the signed-in app. Terminal binding, trusted PIN verification, geofence/Wi-Fi attestation, selfie verification, offline terminal sync and manager PIN overrides are not enforced. Do not treat client device labels or phone timestamps as proof of physical presence.</p>
       </section>
       <section className="pw-panel">
         <div className="pw-panel-title"><div><h2><ClipboardList size={18}/> Attendance history</h2><p>{isOwner ? "Store attendance events." : "Your attendance events."}</p></div></div>
-        {!attendance.length ? <p className="pw-empty">No attendance events recorded yet.</p> : <div className="pw-list">{attendance.slice(0,100).map(a=><div className="pw-row" key={a.id}><div><strong>{a.employeeName || a.employeeUid}</strong><small>{dateTime(a.createdAt)}{a.note ? ` · ${a.note}` : ""}</small></div><span className={`pw-status ${a.type === "clock_out" ? "inactive" : "active"}`}>{(a.type || "event").replaceAll("_"," ")}</span></div>)}</div>}
+        {!attendance.length ? <p className="pw-empty">No attendance events recorded yet.</p> : <div className="pw-list">{attendance.slice(0,100).map(a=><div className="pw-row" key={a.id}><div><strong>{a.employeeName || a.employeeUid}</strong><small>{dateTime(a.createdAt)} · Client: {a.clientTimestamp ? new Date(a.clientTimestamp).toLocaleString() : "not recorded"}{a.note ? ` · ${a.note}` : ""}{a.type === "break_start" ? ` · ${a.breakKind || "break"}` : ""}{a.type === "break_end" ? ` · ${a.breakMinutes || 0} min` : ""}{a.lateMinutes ? ` · ${a.lateMinutes} min late` : ""}</small></div><span className={`pw-status ${a.type === "clock_out" ? "inactive" : "active"}`}>{(a.type || "event").replaceAll("_"," ")}</span></div>)}</div>}
       </section>
     </>}
-
     {tab === "payroll" && <>
       {!isOwner ? <section className="pw-panel"><h2>Payroll access restricted</h2><p className="pw-hint">Payroll runs and pay details are visible to the store owner only. Contact the owner for your payslip.</p></section> : <>
         <div className="pw-summary">
