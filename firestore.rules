@@ -360,7 +360,7 @@ service cloud.firestore {
         && request.resource.data.activeShiftCount >= 0;
       allow delete: if false;
     }
-    match /stores/{storeId}/finance/zCounters/current {
+    match /stores/{storeId}/finance/zCounters {
       allow read: if permitted(storeId, 'finance', 'read');
       allow create, update: if permitted(storeId, 'finance', 'write')
         && request.resource.data.updatedBy == request.auth.uid
