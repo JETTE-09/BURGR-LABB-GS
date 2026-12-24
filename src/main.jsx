@@ -262,6 +262,7 @@ function App() {
         </div>
       </aside>
 
+      {!sidebarOpen && <button className="mobile-sidebar-reopen" type="button" onClick={() => setSidebarOpen(true)} aria-label="Open navigation menu"><Menu size={19} /><span>Menu</span></button>}
       <main className="main-area">
 <div className="content">
           {activeSection === "overview" ? (
