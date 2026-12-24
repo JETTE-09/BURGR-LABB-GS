@@ -389,6 +389,40 @@ service cloud.firestore {
         && request.resource.data.createdBy == request.auth.uid;
       allow update, delete: if false;
     }
+    // Posted sales ledger headers and corrections are append-only.
+    match /stores/{storeId}/finance/salesLedger/records/{transactionId} {
+      allow read: if permitted(storeId, 'finance', 'read');
+      allow create: if permitted(storeId, 'finance', 'write')
+        && request.resource.data.transactionId == transactionId
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.status == 'completed'
+        && request.resource.data.documentSequence is int
+        && request.resource.data.documentSequence > 0
+        && request.resource.data.tenderTotal is number
+        && request.resource.data.netSales is number
+        && request.resource.data.lines is list
+        && request.resource.data.tenders is list;
+      allow update, delete: if false;
+    }
+    match /stores/{storeId}/finance/salesLedger/adjustments/records/{adjustmentId} {
+      allow read: if permitted(storeId, 'finance', 'read');
+      allow create: if permitted(storeId, 'finance', 'write')
+        && request.resource.data.correctionId == adjustmentId
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.transactionId is string
+        && request.resource.data.amount is number
+        && request.resource.data.amount > 0
+        && request.resource.data.reason is string;
+      allow update, delete: if false;
+    }
+    match /stores/{storeId}/finance/documentCounters/{counterId} {
+      allow read: if permitted(storeId, 'finance', 'read');
+      allow create, update: if permitted(storeId, 'finance', 'write')
+        && request.resource.data.lastNumber is int
+        && request.resource.data.lastNumber > 0
+        && request.resource.data.updatedBy == request.auth.uid;
+      allow delete: if false;
+    }
     match /stores/{storeId}/finance/{doc=**} {
       allow read: if permitted(storeId, 'finance', 'read');
       allow write: if false;
