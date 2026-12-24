@@ -53,7 +53,7 @@ export function buildApprovedTimecards({ attendance = [], reviews = [], members 
 export function summarizePayrollTimecards(rows) {
   const byEmployee = new Map();
   for (const row of rows.filter(item => item.reviewStatus === "Approved")) {
-    const rate = Number(row.employee.baseRate || 0);
+    const rate = row.employee.payType === "hourly" ? Number(row.employee.baseRate || 0) : 0;
     const current = byEmployee.get(row.employeeUid) || {
       employeeUid:row.employeeUid, employeeName:row.employee.displayName || row.employee.email || row.employeeUid,
       regularHours:0, approvedOvertimeHours:0, unapprovedOvertimeHours:0, regularPay:0, overtimePay:0
