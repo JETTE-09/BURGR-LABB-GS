@@ -37,6 +37,8 @@ export default function StockControl() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
+  const manager = ["owner","manager"].includes(role);
+
   useEffect(() => onSnapshot(collection(db, "stores", STORE, "inventory"), snap => {
     const rows = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a,b) => (a.zone || zones[0]).localeCompare(b.zone || zones[0]) || (a.name || "").localeCompare(b.name || ""));
     setProducts(rows); setLoading(false);
@@ -61,7 +63,6 @@ export default function StockControl() {
   const filtered = useMemo(() => products.filter(p => [p.name,p.sku,p.category].some(v=>String(v||"").toLowerCase().includes(query.toLowerCase()))), [products,query]);
   const counted = products.filter(p => typeof p.stockOnHand === "number");
   const lowStock = getInventoryAlerts(products);
-  const manager = ["owner","manager"].includes(role);
   const pendingCounts = counts.filter(c=>c.status==="pending");
 
   useEffect(() => {
