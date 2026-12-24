@@ -44,7 +44,7 @@ export default function StockControl() {
   }, err => { setError("Could not load inventory: " + err.message); setLoading(false); }), []);
 
   useEffect(() => onSnapshot(doc(db, "stores", STORE, "members", auth.currentUser?.uid || "_"), snap => setRole(snap.exists() ? snap.data().role || "" : ""), () => setRole("")), []);
-  useEffect(() => onSnapshot(collection(db, "stores", STORE, "stocktakes"), snap => setCounts(snap.docs.map(d => ({ id:d.id, ...d.data() })).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0))), err => setError("Stocktake access error: " + err.message)), []);
+  useEffect(() => {\n    if (!manager) { setCounts([]); return; }\n    return onSnapshot(collection(db, "stores", STORE, "stocktakes"), snap => setCounts(snap.docs.map(d => ({ id:d.id, ...d.data() })).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0))), err => setError("Stocktake access error: " + err.message));\n  }, [manager]);
   useEffect(() => {
     if (!selected) { setMovements([]); return; }
     return onSnapshot(collection(db, "stores", STORE, "inventory", selected, "movements"), snap => setMovements(snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0))), err=>setError("Movement history error: "+err.message));
