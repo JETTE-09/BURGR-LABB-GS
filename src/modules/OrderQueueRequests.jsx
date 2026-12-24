@@ -32,7 +32,7 @@ const itemsSummary = order => (order.items||[]).map(x => (Number(x.quantity)||1)
 const ts = value => value?.toDate ? value.toDate().toLocaleString() : "Not recorded";
 
 export default function OrderQueueRequests() {
-  const [orders,setOrders]=useState([]);
+  const [orders,setOrders]=useState([]);\n  const [kitchenDocs,setKitchenDocs]=useState({});
   const [waitlist,setWaitlist]=useState([]);
   const [tables,setTables]=useState([]);
   const [inventory,setInventory]=useState([]);
@@ -57,7 +57,7 @@ export default function OrderQueueRequests() {
   useEffect(()=>{
     const stops=[
       onSnapshot(collection(db,...root,"sales"),snap=>{setOrders(snap.docs.map(d=>({id:d.id,...d.data()})));setError("");},e=>setError("Sales feed: "+e.message)),
-      onSnapshot(collection(db,...root,"kitchen"),snap=>{setOrders(prev=>prev.map(o=>{const k=snap.docs.find(d=>d.id===o.id);return k?{...o,kitchen:k.data()}:o;}));},e=>setError("Kitchen feed: "+e.message)),
+      onSnapshot(collection(db,...root,"kitchen"),snap=>setKitchenDocs(Object.fromEntries(snap.docs.map(d=>[d.id,d.data()]))),e=>setError("Kitchen feed: "+e.message)),
       onSnapshot(collection(db,...root,"guests","waitlist","records"),snap=>{setWaitlist(snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>ms(a.joinedAt)-ms(b.joinedAt)));setWaitError("");},e=>setWaitError("Waitlist access unavailable: "+e.message)),
       onSnapshot(collection(db,...root,"guests","tables","records"),snap=>setTables(snap.docs.map(d=>({id:d.id,...d.data()}))),e=>setWaitError("Floor plan access unavailable: "+e.message)),
       onSnapshot(collection(db,...root,"inventory"),snap=>setInventory(snap.docs.map(d=>({id:d.id,...d.data()}))),()=>{})
@@ -65,13 +65,13 @@ export default function OrderQueueRequests() {
     return()=>stops.forEach(stop=>stop());
   },[]);
 
-  const active=useMemo(()=>orders.filter(o=>!["completed","cancelled","rejected","voided"].includes(String(o.status||"").toLowerCase())),[orders]);
+  const liveOrders=useMemo(()=>orders.map(o=>({...o,kitchen:kitchenDocs[o.id]||o.kitchen})),[orders,kitchenDocs]);\n  const active=useMemo(()=>liveOrders.filter(o=>!["completed","cancelled","rejected","voided"].includes(String(o.status||"").toLowerCase())),[liveOrders]);
   const incoming=active.filter(o=>["new","pending_acceptance","pending"].includes(String(o.status||"").toLowerCase()));
   const preparing=active.filter(o=>["preparing","cooking","in_progress"].includes(String(o.status||"").toLowerCase()));
   const ready=active.filter(o=>["ready","packed"].includes(String(o.status||"").toLowerCase()));
   const waiting=waitlist.filter(w=>w.status==="waiting");
-  const cleared=useMemo(()=>orders.filter(o=>["completed","cancelled","rejected","voided"].includes(String(o.status||"").toLowerCase())).sort((a,b)=>ms(b.completedAt||b.updatedAt||b.createdAt)-ms(a.completedAt||a.updatedAt||a.createdAt)).slice(0,10),[orders]);
-  const kdsTimes=orders.filter(o=>ms(o.createdAt)&&ms(o.readyAt)).map(o=>Math.max(0,(ms(o.readyAt)-ms(o.createdAt))/60000));
+  const cleared=useMemo(()=>liveOrders.filter(o=>["completed","cancelled","rejected","voided"].includes(String(o.status||"").toLowerCase())).sort((a,b)=>ms(b.completedAt||b.updatedAt||b.createdAt)-ms(a.completedAt||a.updatedAt||a.createdAt)).slice(0,10),[liveOrders]);
+  const kdsTimes=liveOrders.filter(o=>ms(o.createdAt)&&ms(o.readyAt)).map(o=>Math.max(0,(ms(o.readyAt)-ms(o.createdAt))/60000));
   const avgPrep=kdsTimes.length?Math.round(kdsTimes.reduce((a,b)=>a+b,0)/kdsTimes.length):null;
   const query=search.trim().toLowerCase();
   const filtered=items=>items.filter(o=>(channel==="all"||channelGroup(o)===channel)&&(!query||[o.orderNumber,o.queueNumber,o.buzzerNumber,o.customerName,o.phone,o.externalReference,o.externalRef,o.riderName,o.tableNumber].some(v=>String(v||"").toLowerCase().includes(query)))).sort((a,b)=>sort==="arrival"?ms(a.createdAt)-ms(b.createdAt):sort==="channel"?labelChannel(a).localeCompare(labelChannel(b)):mins(b.createdAt,now)-mins(a.createdAt));
@@ -90,7 +90,7 @@ export default function OrderQueueRequests() {
         if(!s.exists())throw new Error("Order no longer exists.");
         const payload={status:next,updatedAt:serverTimestamp(),...extra};
         tx.update(salesRef,payload);
-        if(k.exists())tx.update(kitchenRef,payload);
+        if(k.exists())tx.update(kitchenRef,payload);\n        else tx.set(kitchenRef,{orderNumber:s.data().orderNumber||s.data().queueNumber||order.orderNumber||order.id.slice(-7),items:s.data().items||order.items||[],serviceType:s.data().serviceType||order.serviceType||"",channel:s.data().channel||order.channel||"",customerName:s.data().customerName||order.customerName||"",tableNumber:s.data().tableNumber||order.tableNumber||"",total:Number(s.data().total??order.total??0),createdAt:s.data().createdAt||order.createdAt||serverTimestamp(),createdBy:s.data().createdBy||auth.currentUser?.uid||"",...payload});
       });
       setSelected(current=>current?.id===order.id?{...order,status:next,...extra}:current);
       setRejecting(null);
@@ -137,7 +137,7 @@ export default function OrderQueueRequests() {
       <div className="oq-ticket-top"><strong>{title}</strong><span className={"oq-state "+String(order.status||"new")}>{String(order.status||"new").replaceAll("_"," ")}</span></div>
       <div className="oq-ticket-meta"><span>{labelChannel(order)}</span><span>{order.tableNumber?"Table "+order.tableNumber:order.customerName||"Walk-in"}</span></div>
       <div className="oq-ticket-items"><strong>{lines} items</strong><span>{itemsSummary(order)||"Item details unavailable"}</span></div>
-      <div className="oq-ticket-bottom"><span><Clock3 size={13}/>{age(order.createdAt,now)} · {time(order.createdAt)}</span><b>{money(order.total)}</b></div>
+      <div className="oq-ticket-bottom"><span><Clock3 size={13}/>{age(order.createdAt,now)} · {time(order.createdAt)}</span><b>{money(order.total)}</b></div>{(order.quotedReadyMinutes||order.quotedPrepMinutes)&&<div className="oq-eta">Quoted handoff ETA: {eta(order)} min including buffer</div>}
       {stale&&<div className="oq-stale"><AlertTriangle size={13}/> Ready for {age(order.readyAt||order.updatedAt,now)} — check handoff</div>}
       <div className="oq-ticket-actions" onClick={e=>e.stopPropagation()}>
         {lane==="incoming"&&<><button className="oq-action-primary" disabled={busyId===order.id} onClick={()=>accept(order)}>Accept & send to KDS</button><button className="oq-action-quiet" disabled={busyId===order.id} onClick={()=>{setRejecting(order);setSelected(order);}}>Reject</button></>}
