@@ -186,7 +186,7 @@ export default function SettingsHardware() {
     </section>}
     {tab==="tax" && <section className="as-panel">
       <h3>Tax regime & display</h3><div className="as-form-grid">
-        <Select label="Tax regime" value={settings.taxRegime} onChange={v=>patch("taxRegime",v)} options={[["vat","VAT-registered (12%)"],["non_vat","Non-VAT / percentage tax (3%)"],["exempt","VAT-exempt"]]}/>
+        <Select label="Tax regime" value={settings.taxRegime} onChange={v=>{patch("taxRegime",v);patch("taxRate",v==="vat"?12:v==="non_vat"?3:0)}} options={[["vat","VAT-registered (12%)"],["non_vat","Non-VAT / percentage tax (3%)"],["exempt","VAT-exempt"]]}/>
         <Select label="Tax rate" value={String(settings.taxRate)} onChange={v=>patch("taxRate",Number(v))} options={[["12","12%"],["3","3%"],["0","0%"]]}/>
         <Select label="Tax display" value={settings.taxDisplay} onChange={v=>patch("taxDisplay",v)} options={[["inclusive","Tax-inclusive"],["exclusive","Tax-exclusive"]]}/>
         <Field label="Invoice prefix" value={settings.invoicePrefix} onChange={v=>patch("invoicePrefix",v)}/>
