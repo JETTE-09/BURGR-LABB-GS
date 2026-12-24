@@ -84,6 +84,15 @@ export default function FinanceAnalytics({initialTab = "cash"}) {
   const [category,setCategory] = useState("Operating expense");
   const [amount,setAmount] = useState("");
   const [expenseDate,setExpenseDate] = useState(localDate);
+  const [expenseDueDate,setExpenseDueDate] = useState("");
+  const [expenseFunding,setExpenseFunding] = useState("back_office_safe");
+  const [expenseReceipt,setExpenseReceipt] = useState("");
+  const [expenseTaxStatus,setExpenseTaxStatus] = useState("non_vat");
+  const [expenseInputVat,setExpenseInputVat] = useState("");
+  const [expenseEwt,setExpenseEwt] = useState("");
+  const [expenseVendor,setExpenseVendor] = useState("");
+  const [expenseReference,setExpenseReference] = useState("");
+  const [expenseRecurring,setExpenseRecurring] = useState(false);
 
   useEffect(() => setTab(initialTab),[initialTab]);
 
@@ -260,12 +269,30 @@ export default function FinanceAnalytics({initialTab = "cash"}) {
     if (!auth.currentUser) return setError("Your session has expired. Sign in again.");
     setBusy(true);
     try {
+      const owner = financeAccess.write && (await (async()=> {
+        const member = await import("firebase/firestore").then(({getDoc})=>getDoc(doc(db,"stores",STORE,"members",auth.currentUser.uid)));
+        return member.exists() && member.data().role === "owner";
+      })());
+      if (value >= 500 && !owner) return setError("Expenses of ₱500 or more require Owner approval. Save this expense after an Owner reviews it.");
+      if (expenseFunding === "register_cash_drawer") return setError("Register cash drawer expenses must be posted through Cash Management as a petty-cash payout so the active shift balance stays reconciled.");
+      if (expenseTaxStatus === "vat_registered" && expenseInputVat !== "" && Number(expenseInputVat) < 0) return setError("Input VAT cannot be negative.");
+      if (expenseEwt !== "" && (Number(expenseEwt) < 0 || Number(expenseEwt) > value)) return setError("Withholding tax must be between zero and the expense amount.");
       await addDoc(collection(db,"stores",STORE,"finance","expenses","records"),{
-        description:description.trim(),category,amount:value,
-        incurredAt:Timestamp.fromDate(new Date(expenseDate+"T12:00:00")),
-        createdAt:serverTimestamp(),createdBy:auth.currentUser.uid
+        description:description.trim(),category,accountCode:category,
+        amount:value,expenseDate,incurredAt:Timestamp.fromDate(new Date(expenseDate+"T12:00:00")),
+        dueDate:expenseDueDate||null,fundingSource:expenseFunding,
+        receiptUrl:expenseReceipt.trim()||null,supplierName:expenseVendor.trim()||null,
+        supplierReference:expenseReference.trim()||null,
+        supplierTaxStatus:expenseTaxStatus,
+        inputVat:expenseTaxStatus==="vat_registered"?Number(expenseInputVat||0):0,
+        ewtAmount:Number(expenseEwt||0),recurringTemplate:expenseRecurring,
+        approvalStatus:"approved",approvedBy:auth.currentUser.uid,approvedAt:serverTimestamp(),
+        createdAt:serverTimestamp(),createdBy:auth.currentUser.uid,
+        audit:{created_by:auth.currentUser.uid,approved_by:auth.currentUser.uid,created_at:serverTimestamp()}
       });
-      setDescription(""); setAmount(""); setMessage("Expense recorded.");
+      setDescription(""); setAmount(""); setExpenseReceipt(""); setExpenseVendor(""); setExpenseReference("");
+      setExpenseDueDate(""); setExpenseInputVat(""); setExpenseEwt(""); setExpenseRecurring(false);
+      setMessage("Expense recorded with supporting details and audit metadata.");
     } catch(err) { setError("Could not save expense: "+err.message); }
     finally { setBusy(false); }
   }
@@ -405,7 +432,21 @@ export default function FinanceAnalytics({initialTab = "cash"}) {
           <div className="fa-form-row"><div><label>Category</label><select value={category} onChange={e=>setCategory(e.target.value)}>
             {["Operating expense","Rent","Utilities","LPG / fuel","Internet","Payroll","Marketing","Repairs & maintenance","Permits & licenses","Packaging & supplies","Delivery & transport","Other"].map(v=><option key={v}>{v}</option>)}
           </select></div><div><label>Amount (₱)</label><input type="number" min="0.01" step="0.01" value={amount} onChange={e=>setAmount(e.target.value)} placeholder="0.00"/></div></div>
-          <label>Expense date</label><input type="date" value={expenseDate} onChange={e=>setExpenseDate(e.target.value)}/>
+          <label>Expense / recognition date</label><input type="date" value={expenseDate} onChange={e=>setExpenseDate(e.target.value)}/>
+          <div className="fa-form-row"><div><label>Payment / funding source</label><select value={expenseFunding} onChange={e=>setExpenseFunding(e.target.value)}>
+            <option value="back_office_safe">Back-office safe / petty cash</option>
+            <option value="business_bank">Business bank account</option>
+            <option value="gcash">Business GCash</option><option value="maya">Business Maya</option>
+            <option value="corporate_card">Corporate card</option><option value="owner_reimbursable">Owner personal pocket (Due to Owner)</option>
+          </select></div><div><label>Bill due date (optional)</label><input type="date" value={expenseDueDate} onChange={e=>setExpenseDueDate(e.target.value)}/></div></div>
+          <div className="fa-form-row"><div><label>Supplier / payee</label><input value={expenseVendor} onChange={e=>setExpenseVendor(e.target.value)} placeholder="Payee name"/></div>
+          <div><label>OR / invoice / bill reference</label><input value={expenseReference} onChange={e=>setExpenseReference(e.target.value)} placeholder="Document number"/></div></div>
+          <label>Receipt / bill image URL</label><input type="url" value={expenseReceipt} onChange={e=>setExpenseReceipt(e.target.value)} placeholder="Paste secure document URL (upload integration pending)"/>
+          <div className="fa-form-row"><div><label>Supplier tax registration</label><select value={expenseTaxStatus} onChange={e=>setExpenseTaxStatus(e.target.value)}><option value="non_vat">Non-VAT</option><option value="vat_registered">VAT-registered</option></select></div>
+          <div><label>Input VAT (₱, if supported by receipt)</label><input type="number" min="0" step="0.01" value={expenseInputVat} onChange={e=>setExpenseInputVat(e.target.value)} disabled={expenseTaxStatus!=="vat_registered"}/></div></div>
+          <div className="fa-form-row"><div><label>Expanded withholding tax (₱)</label><input type="number" min="0" step="0.01" value={expenseEwt} onChange={e=>setExpenseEwt(e.target.value)}/></div>
+          <div><label>Recurring bill template</label><select value={expenseRecurring?"yes":"no"} onChange={e=>setExpenseRecurring(e.target.value==="yes")}><option value="no">One-time expense</option><option value="yes">Mark as recurring template</option></select></div></div>
+          <p className="fa-disclaimer">Expenses of ₱500 or more require Owner approval. Register-drawer payouts must be recorded in Cash Management to preserve shift reconciliation. Receipt URL is a reference only; direct photo upload and automated reminders are not enabled yet.</p>
           <button className="fa-primary" disabled={busy || !financeAccess.write}>{busy?"Saving…":"Save expense"}</button>
         </form>
       </section>
