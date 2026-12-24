@@ -12,3 +12,6 @@
 @media(max-width:1100px){.oq-controlbar{align-items:stretch}.oq-channel-pills{width:100%}.oq-tools{margin-left:auto}.oq-lanes{grid-template-columns:repeat(3,minmax(220px,1fr));overflow-x:auto}.oq-lane{min-width:220px}.oq-dock{grid-template-columns:1fr}}
 @media(max-width:760px){.oq-heading{align-items:flex-start;flex-direction:column}.oq-lanes{grid-template-columns:1fr;overflow:visible}.oq-lane-body{max-height:none;min-height:120px}.oq-controlbar{display:grid;grid-template-columns:1fr}.oq-channel-pills{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.oq-channel-pills button{min-width:0}.oq-search{width:100%;min-height:40px}.oq-sort{max-width:none}.oq-tools{margin:0}.oq-loadbar{gap:9px}.oq-wait-row{grid-template-columns:1fr auto}.oq-wait-row>div:last-child{grid-column:1/-1}.oq-wait-row button{flex:1;justify-content:center;min-height:38px}}
 @media(max-width:430px){.oq-ticket-actions{flex-wrap:wrap}.oq-ticket-actions button{flex:1}.oq-recall-item{grid-template-columns:auto 1fr}.oq-recall-item small{grid-column:2}.oq-shift{width:100%}}
+
+.oq-payment-flag,.oq-station-progress{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin:7px 0;padding:6px 7px;border-radius:7px;background:var(--panel2);color:var(--muted);font-size:8px}
+.oq-station-progress span{border:1px solid var(--line);border-radius:20px;padding:3px 6px;text-transform:capitalize}
