@@ -404,7 +404,7 @@ service cloud.firestore {
         && request.resource.data.tenders is list;
       allow update, delete: if false;
     }
-    match /stores/{storeId}/finance/salesLedger/adjustments/records/{adjustmentId} {
+    match /stores/{storeId}/finance/salesLedger/adjustments/{adjustmentId} {
       allow read: if permitted(storeId, 'finance', 'read');
       allow create: if permitted(storeId, 'finance', 'write')
         && request.resource.data.correctionId == adjustmentId
@@ -415,7 +415,7 @@ service cloud.firestore {
         && request.resource.data.reason is string;
       allow update, delete: if false;
     }
-    match /stores/{storeId}/finance/documentCounters/{counterId} {
+    match /stores/{storeId}/finance/documentCounters/records/{counterId} {
       allow read: if permitted(storeId, 'finance', 'read');
       allow create, update: if permitted(storeId, 'finance', 'write')
         && request.resource.data.lastNumber is int
