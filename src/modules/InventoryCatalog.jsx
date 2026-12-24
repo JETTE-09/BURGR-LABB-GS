@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { auth, db } from "../firebase";
+import "./catalog-pro.css";
 import {
   addDoc, collection, doc, onSnapshot, serverTimestamp, updateDoc, writeBatch
 } from "firebase/firestore";
