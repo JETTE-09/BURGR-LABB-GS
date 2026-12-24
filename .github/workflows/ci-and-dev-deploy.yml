@@ -41,6 +41,8 @@ jobs:
         run: npm run test:sales-ledger
       - name: Cash management tests
         run: npm run test:cash-management
+      - name: Payroll calculation tests
+        run: npm run test:payroll-engine
       - name: Build PWA for development
         if: github.event_name != 'pull_request'
         run: npm run build -- --mode development
