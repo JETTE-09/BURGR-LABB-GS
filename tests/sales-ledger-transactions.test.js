@@ -23,6 +23,11 @@ before(async()=>{
         recipe:[{ingredientId:"patty",ingredientName:"Beef patty",quantity:1,unitCost:18,unit:"piece"}]}],
       subtotal:100,discountAmount:0,total:100
     });
+    await setDoc(doc(admin,`stores/${store}/sales/sale-ledger-2`),{
+      orderNumber:"BL-LEDGER2",status:"completed",createdBy:"manager",createdAt:new Date(),
+      items:[{id:"classic-burger",name:"Classic Burger",price:50,quantity:2,recipe:[]}],
+      subtotal:100,discountAmount:0,total:100
+    });
     await setDoc(doc(admin,`stores/${store}/finance/cashSessions/records/shift-ledger-1`),{
       status:"open",terminalId:"terminal-1",cashSales:0,businessDate:"2026-12-25"
     });
@@ -59,11 +64,11 @@ test("posts immutable split-tender sale with price and recipe-cost snapshots",as
 
 test("requires e-wallet references and exact tender reconciliation",async()=>{
   await assert.rejects(()=>postSaleToLedger({
-    db,store,saleId:"sale-ledger-1",actorUid:"manager",terminalId:"terminal-1",
+    db,store,saleId:"sale-ledger-2",actorUid:"manager",terminalId:"terminal-1",
     tenders:[{type:"gcash",amount:100}]
   }),/reference number is required/);
   await assert.rejects(()=>postSaleToLedger({
-    db,store,saleId:"sale-ledger-1",actorUid:"manager",terminalId:"terminal-1",
+    db,store,saleId:"sale-ledger-2",actorUid:"manager",terminalId:"terminal-1",
     tenders:[{type:"cash",amount:99}]
   }),/exactly match/);
 });
