@@ -8,6 +8,7 @@ import {
   Users, CalendarDays, Armchair, Award, Megaphone, Plus, Search, RefreshCw
 } from "lucide-react";
 import { buildGuestPurchaseHistory } from "../services/guestPurchaseHistory.js";
+import CustomersHouseAccounts from "./CustomersHouseAccounts";
 
 const STORE = "burgr-labb";
 const base = ["stores", STORE, "guests"];
@@ -513,47 +514,8 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
       })}{!waitlist.some(w=>["waiting","hold"].includes(w.status))&&<p className="ge-empty">The waitlist is clear.</p>}</div>
     </div>}
 
-    {tab === "guests" && <div className="ge-grid">
-      <form className="ge-panel" onSubmit={addGuest}>
-        <h2><Users size={18}/> Add guest profile</h2>
-        <label>Full name<input required value={guestForm.name} onChange={e => setGuestForm({...guestForm,name:e.target.value})}/></label>
-        <label>Phone<input value={guestForm.phone} onChange={e => setGuestForm({...guestForm,phone:e.target.value})}/></label>
-        <label>Email<input type="email" value={guestForm.email} onChange={e => setGuestForm({...guestForm,email:e.target.value})}/></label>
-        <label>Notes<textarea value={guestForm.notes} onChange={e => setGuestForm({...guestForm,notes:e.target.value})}/></label>
-        <button className="ge-primary" disabled={busy}><Plus size={16}/> Create profile</button>
-      </form>
-      <div className="ge-panel">
-        <h2>Guest directory</h2>
-        <div className="ge-search"><Search size={16}/><input placeholder="Search name, phone or email" value={search} onChange={e => setSearch(e.target.value)}/></div>
-        {salesHistoryLoading && <p className="ge-history-note">Loading purchase history…</p>}
-        {salesHistoryError && <p className="ge-history-note">{salesHistoryError}</p>}
-        {!filteredGuests.length && <p className="ge-empty">No matching guest profiles. Add a real guest profile to begin.</p>}
-        <div className="ge-records">{filteredGuests.map(g => <article className="ge-record" key={g.id}>
-          <div className="ge-guest-info">
-            <strong>{g.name}</strong>
-            <small>{g.phone || "No phone"} · {g.email || "No email"}</small>
-            {g.notes && <small>{g.notes}</small>}
-            {!salesHistoryError && !salesHistoryLoading && (() => {
-              const history = guestPurchaseHistory[g.id] || { orderCount: 0, totalSpend: 0, latestOrders: [] };
-              return <div className="ge-purchase-history">
-                <div className="ge-purchase-stats">
-                  <span><strong>{history.orderCount}</strong> completed orders</span>
-                  <span><strong>{money(history.totalSpend)}</strong> lifetime spend</span>
-                </div>
-                {history.latestOrders.length > 0 && <div className="ge-recent-orders">
-                  <small>Recent purchases</small>
-                  {history.latestOrders.map(order => <div key={order.id}>
-                    <small>{order.orderNumber || "Order"} · {order.completedAt?.toDate ? order.completedAt.toDate().toLocaleDateString() : "Date unavailable"}</small>
-                    <small>{money(order.total)}</small>
-                  </div>)}
-                </div>}
-              </div>;
-            })()}
-          </div>
-          <span className="ge-points">{Number(g.loyaltyPoints || 0)} pts</span>
-        </article>)}</div>
-      </div>
-    </div>}
+    {tab === "guests" && <CustomersHouseAccounts sales={sales} />}
+
 
     {tab === "tables" && <div className="ge-floor">
       <div className="ge-panel ge-floor-toolbar">
