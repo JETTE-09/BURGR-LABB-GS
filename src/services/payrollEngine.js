@@ -20,13 +20,13 @@ export function buildApprovedTimecards({ attendance = [], reviews = [], members 
       const key = employeeUid + "_" + event._day;
       const day = days.get(event._day) || { employeeUid, date:event._day, minutes:0, sessions:0, complete:true };
       if (event.type === "clock_in") clockIn = event._date;
-      else if (event.type === "break_start" && clockIn) breakStart = event._date;
+      else if (event.type === "break_start" && clockIn) { day.minutes += Math.max(0, (event._date - clockIn) / 60000); clockIn = null; breakStart = event._date; }
       else if (event.type === "break_end" && breakStart && clockIn) {
         if (event.breakKind !== "unpaid_meal") day.minutes += Math.max(0, (event._date - breakStart) / 60000);
+        clockIn = event._date;
         breakStart = null;
       } else if (event.type === "clock_out" && clockIn) {
-        const end = breakStart || event._date;
-        day.minutes += Math.max(0, (end - clockIn) / 60000);
+        day.minutes += Math.max(0, (event._date - clockIn) / 60000);
         day.sessions += 1;
         clockIn = null; breakStart = null;
       }
