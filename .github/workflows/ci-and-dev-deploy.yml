@@ -44,6 +44,9 @@ jobs:
       - name: Loyalty rule unit tests
         run: npm run test:loyalty-rules
 
+      - name: Promotions and discounts tests
+        run: npm run test:promotions-discounts
+
       - name: Dashboard tests
         run: npm run test:phase5
 
