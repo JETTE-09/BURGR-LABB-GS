@@ -28,9 +28,9 @@ export default function LoyaltyRewards({ guests = [], sales = [], loyalty = [] }
   useEffect(() => {
     const stops = [
       onSnapshot(doc(db,...ROOT,"loyalty","settings"),s=>setConfig({...DEFAULT_LOYALTY_CONFIG,...(s.exists()?s.data():{})}),e=>setError(e.message)),
-      onSnapshot(collection(db,...ROOT,"loyalty","settings","stampCampaigns"),s=>setStampCards(s.docs.map(d=>({id:d.id,...d.data()})))),
-      onSnapshot(collection(db,...ROOT,"loyalty","settings","vouchers"),s=>setVouchers(s.docs.map(d=>({id:d.id,...d.data()})))),
-      onSnapshot(collection(db,...ROOT,"loyalty","settings","offers"),s=>setOffers(s.docs.map(d=>({id:d.id,...d.data()}))))
+      onSnapshot(collection(db,...ROOT,"loyalty","settings","stampCampaigns"),s=>setStampCards(s.docs.map(d=>({id:d.id,...d.data()}))),e=>setError("Stamp campaigns: "+e.code+" — "+e.message)),
+      onSnapshot(collection(db,...ROOT,"loyalty","settings","vouchers"),s=>setVouchers(s.docs.map(d=>({id:d.id,...d.data()}))),e=>setError("Loyalty vouchers: "+e.code+" — "+e.message)),
+      onSnapshot(collection(db,...ROOT,"loyalty","settings","offers"),s=>setOffers(s.docs.map(d=>({id:d.id,...d.data()}))),e=>setError("Loyalty offers: "+e.code+" — "+e.message))
     ];
     return ()=>stops.forEach(stop=>stop());
   },[]);
@@ -147,7 +147,7 @@ export default function LoyaltyRewards({ guests = [], sales = [], loyalty = [] }
         <button className="ge-primary" disabled={busy}>Save offer draft</button>
         <p className="ge-note">Draft triggers are stored for the scheduled automation phase. Messaging and scheduled execution are not active without a server-side scheduler and connected channel.</p>
       </form>
-      <div className="ge-panel"><h3>Configured offers</h3>{offers.length===0?<p className="ge-empty">No lifecycle offers yet.</p>:offers.map(o=><article className="ge-record" key={o.id}><div><strong>{o.name}</strong><small>{o.trigger} · {o.channel} · {o.status}</small></div><button type="button" onClick={()=>toggleStatus(doc(db,...ROOT,"loyalty","offers",o.id),o)}>{o.status==="active"?"Pause":"Activate"}</button></article>)}</div>
+      <div className="ge-panel"><h3>Configured offers</h3>{offers.length===0?<p className="ge-empty">No lifecycle offers yet.</p>:offers.map(o=><article className="ge-record" key={o.id}><div><strong>{o.name}</strong><small>{o.trigger} · {o.channel} · {o.status}</small></div><button type="button" onClick={()=>toggleStatus(doc(db,...ROOT,"loyalty","settings","offers",o.id),o)}>{o.status==="active"?"Pause":"Activate"}</button></article>)}</div>
     </div>}
     {tab==="vouchers"&&<div className="ge-grid">
       <div className="ge-panel"><h3>Voucher register</h3><p className="ge-note">Single-use voucher register; vouchers are created by the stamp and offer automation services.</p>{vouchers.length===0?<p className="ge-empty">No vouchers issued yet.</p>:vouchers.map(v=><article className="ge-record" key={v.id}><div><strong>{v.code||v.id}</strong><small>{v.guestName||v.guestId} · {v.reward||"Reward"} · expires {dateValue(v.expiresAt)}</small></div><span className={"ge-status "+(v.status||"issued")}>{v.status||"issued"}</span></article>)}</div>
