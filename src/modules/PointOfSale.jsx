@@ -10,7 +10,7 @@ const money = n => "₱" + Number(n || 0).toFixed(2);
 const channelKey = channel => channel === "Takeout" || channel === "Pickup" ? "Takeout" : channel === "In-House Delivery" ? "In-house Delivery" : channel;
 const productPrice = (p, channel) => {
   const key = channelKey(channel), today = new Date().toISOString().slice(0, 10);
-  const scheduled = (p.priceSchedules || []).filter(x => x.channel === key && x.effectiveDate && x.effectiveDate <= today).sort((a,b) => String(b.effectiveDate).localeCompare(String(a.effectiveDate)))[0];
+  const schedules = Array.isArray(p.priceSchedules) ? p.priceSchedules : [];\n  const scheduled = schedules.filter(x => x.channel === key && x.effectiveDate && x.effectiveDate <= today).sort((a,b) => String(b.effectiveDate).localeCompare(String(a.effectiveDate)))[0];
   return Number(scheduled?.price ?? p.prices?.[key] ?? p.sellingPrice ?? p.price ?? 0);
 };
 const groupsFor = p => Array.isArray(p.modifierGroups) ? p.modifierGroups : Array.isArray(p.modifiers) ? p.modifiers : [];
