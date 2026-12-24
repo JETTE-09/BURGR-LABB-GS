@@ -1,5 +1,5 @@
 import {
-  collection, doc, runTransaction, serverTimestamp
+  collection, doc, getDocs, runTransaction, serverTimestamp
 } from "firebase/firestore";
 
 const round = value => Number(Number(value || 0).toFixed(2));
@@ -195,12 +195,13 @@ export async function createZReading({
   if(Number(openUnpaidChecks)>0&&!allowRollover) throw new Error("Z-Reading is blocked while unpaid checks remain open.");
   if(allowRollover&&!clean(rolloverNote)) throw new Error("A rollover note is required when unpaid checks are carried forward.");
   const r=refs(db,store),zRef=doc(r.readings),lockRef=doc(db,`stores/${store}/finance/zLocks/records/${businessDate}`),dateStateRef=doc(db,`stores/${store}/finance/businessDates/records/${businessDate}`);
+  const salesSnapshot=await getDocs(collection(db,`stores/${store}/sales`));
+  const openChecks=salesSnapshot.docs.filter(d=>!["completed","cancelled","paid"].includes(String(d.data().status||"").toLowerCase()));
   let zNumber;
   await runTransaction(db,async tx=>{
     const [lock,dateState,counter]=await Promise.all([tx.get(lockRef),tx.get(dateStateRef),tx.get(r.counter)]);
     if(lock.exists()) throw new Error("A Z-Reading has already been issued for this business date.");
     if((Number(dateState.data()?.activeShiftCount)||0)>0) throw new Error("Close every cashier shift before generating the Z-Reading.");
-    const openChecks=[];
     if(openChecks.length&&!allowRollover) throw new Error("Z-Reading is blocked while open or unpaid POS checks remain.");
     if(openChecks.length&&!clean(rolloverNote)) throw new Error("A rollover note is required for open POS checks.");
     const previous=Number(counter.data()?.lastNumber)||0;
