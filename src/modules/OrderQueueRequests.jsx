@@ -136,7 +136,7 @@ export default function OrderQueueRequests() {
     return <article className={"oq-ticket "+(stale?"is-stale":"")} key={order.id} onClick={()=>setSelected(order)}>
       <div className="oq-ticket-top"><strong>{title}</strong><span className={"oq-state "+String(order.status||"new")}>{String(order.status||"new").replaceAll("_"," ")}</span></div>
       <div className="oq-ticket-meta"><span>{labelChannel(order)}</span><span>{order.tableNumber?"Table "+order.tableNumber:order.customerName||"Walk-in"}</span></div>
-      <div className="oq-ticket-items"><strong>{lines} items</strong><span>{itemsSummary(order)||"Item details unavailable"}</span></div>
+      <div className="oq-ticket-items"><strong>{lines} items</strong><span>{itemsSummary(order)||"Item details unavailable"}</span></div>{lane==="incoming"&&<div className="oq-payment-flag">{proof?"Payment reference attached":"Payment verification not recorded"}</div>}{lane==="preparing"&&<div className="oq-station-progress">{stationNames.length?stationNames.map(name=><span key={name}>{name}</span>):<span>Station progress not recorded</span>}</div>}
       <div className="oq-ticket-bottom"><span><Clock3 size={13}/>{age(order.createdAt,now)} · {time(order.createdAt)}</span><b>{money(order.total)}</b></div>{(order.quotedReadyMinutes||order.quotedPrepMinutes)&&<div className="oq-eta">Quoted handoff ETA: {eta(order)} min including buffer</div>}
       {stale&&<div className="oq-stale"><AlertTriangle size={13}/> Ready for {age(order.readyAt||order.updatedAt,now)} — check handoff</div>}
       <div className="oq-ticket-actions" onClick={e=>e.stopPropagation()}>
