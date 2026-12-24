@@ -370,6 +370,7 @@ export default function FinanceAnalytics({initialTab = "cash"}) {
         const discounts=rows.reduce((n,x)=>n+Number(x.promoDiscount||0)+Number(x.statutoryDiscount||0),0);
         const refunds=corrections.filter(x=>x.type==="refund"||x.type==="void"||x.type==="credit_memo").reduce((n,x)=>n+Number(x.amount||0),0);
         const net=rows.reduce((n,x)=>n+Number(x.netSales||0),0)-refunds;
+        const cogsComplete=rows.length>0 && rows.every(x=>x.cogsComplete===true);
         const cogs=rows.reduce((n,x)=>n+Number(x.totalCogs||0),0);
         const profit=net-cogs;
         return <>
@@ -378,8 +379,8 @@ export default function FinanceAnalytics({initialTab = "cash"}) {
             <article className="fa-metric"><span>Discounts</span><strong>{money(discounts)}</strong></article>
             <article className="fa-metric"><span>Refunds / corrections</span><strong>{money(refunds)}</strong></article>
             <article className="fa-metric"><span>Net sales</span><strong>{money(net)}</strong></article>
-            <article className="fa-metric"><span>Total COGS</span><strong>{money(cogs)}</strong></article>
-            <article className="fa-metric"><span>Gross profit</span><strong>{money(profit)}</strong><small>{net>0?(profit/net*100).toFixed(1):"0.0"}% margin</small></article>
+            <article className="fa-metric"><span>Total COGS</span><strong>{cogsComplete?money(cogs):"Incomplete"}</strong><small>{cogsComplete?"Recipe cost snapshots complete":"Missing item cost snapshots"}</small></article>
+            <article className="fa-metric"><span>Gross profit</span><strong>{cogsComplete?money(profit):"Unavailable"}</strong><small>{cogsComplete&&net>0?(profit/net*100).toFixed(1)+"% margin":"Requires complete COGS"}</small></article>
             <article className="fa-metric"><span>Order count</span><strong>{rows.length}</strong></article>
             <article className="fa-metric"><span>Average order value</span><strong>{money(rows.length?net/rows.length:0)}</strong></article>
           </div>
