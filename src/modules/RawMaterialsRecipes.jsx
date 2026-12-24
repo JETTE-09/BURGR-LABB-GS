@@ -256,8 +256,8 @@ export default function RawMaterialsRecipes() {
         </label>}
         <div className="pu-line-entry">
           <label>Ingredient<select value={ingredientId} onChange={e => setIngredientId(e.target.value)}>
-            <option value="">Select raw material</option>
-            {materials.map(m => <option key={m.id} value={m.id}>{m.name} ({m.unit})</option>)}
+            <option value="">Select raw material or prep batch</option>
+            {recipeComponents.map(m => <option key={m.id} value={m.id}>{m.name} ({m.recordType === "sub_recipe" ? "PREP" : m.unit})</option>)}
           </select></label>
           <label>Quantity per menu item<input type="number" min="0.0001" step="any" value={recipeQty} onChange={e => setRecipeQty(e.target.value)} placeholder="e.g. 1 or 15"/></label>
           <button type="button" className="ic-secondary" onClick={addRecipeLine}>Add ingredient</button>
