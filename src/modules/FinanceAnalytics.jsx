@@ -34,8 +34,7 @@ const tabs = [
   ["ledger", "Transactions & Sales Ledger"],
   ["payables", "Expenses & Payables"],
   ["accounting", "Accounting & Tax"],
-  ["performance", "Business Performance"],
-  ["reports", "Reports & Exports"]
+  ["business", "Business Report & Performance"]
 ];
 
 function CountFields({value, onChange, prefix}) {
@@ -474,26 +473,20 @@ export default function FinanceAnalytics({initialTab = "cash"}) {
       financeAccess={financeAccess}
     />}
 
-    {tab==="reports" && <FinanceReports
-      sales={sales} expenses={expenses} bills={bills} payments={payments}
-      inventory={inventory} access={reportAccess} range={range}
-    />}
-
-    {tab==="performance" && <>
-      <div className="fa-toolbar"><label>Reporting period</label><select value={range} onChange={e=>setRange(e.target.value)}>
-        <option value="today">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="all">All recorded dates</option>
-      </select><span>{period}</span></div>
-      <div className="fa-metrics">
-        <article className="fa-metric"><span><ArrowUpRight size={17}/> Sales revenue</span><strong>{money(summary.revenue)}</strong><small>Completed POS orders</small></article>
-        <article className="fa-metric"><span><Receipt size={17}/> Average ticket</span><strong>{money(summary.completed.length?summary.revenue/summary.completed.length:0)}</strong><small>Revenue ÷ completed orders</small></article>
-        <article className="fa-metric"><span><ClipboardList size={17}/> Completed orders</span><strong>{summary.completed.length}</strong><small>Within selected period</small></article>
-      </div>
-      <section className="fa-panel"><div className="fa-panel-title"><div><h2><Activity size={18}/> Best-selling items by recorded revenue</h2><p>Calculated from completed POS order items.</p></div></div>
-        {!topItems.length?<p className="fa-empty">No completed item sales for this period.</p>:<div className="fa-record-list">
-          {topItems.map((item,i)=><div className="fa-record" key={item.name}><div><strong>{i+1}. {item.name}</strong><small>{item.qty} units recorded</small></div><b>{money(item.revenue)}</b></div>)}
-        </div>}
+    {tab==="business" && <>
+      <div className="fa-toolbar"><label>Reporting period</label><select value={range} onChange={e=>setRange(e.target.value)}><option value="today">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="all">All recorded dates</option></select><span>{period}</span></div>
+      <section className="fa-panel"><div className="fa-panel-title"><div><h2>Executive Sales Pulse</h2><p>Posted sales ledger transactions; comparisons use the immediately preceding equal-length period.</p></div></div>
+       {(() => {const span=range==="today"?86400000:range==="7"?604800000:range==="30"?2592000000:null;const now=new Date();const current=ledgerTransactions.filter(x=>summary.completed.some(o=>o.id===x.sourceSaleId||o.id===x.id));const prior=span?ledgerTransactions.filter(x=>{const d=asDate(x.paidAt||x.createdAt);return x.status==="completed"&&d&&d>=new Date(now.getTime()-2*span)&&d<new Date(now.getTime()-span);}):[];const net=current.reduce((n,x)=>n+Number(x.netSales||0),0),gross=current.reduce((n,x)=>n+Number(x.grossSales||0),0),old=prior.reduce((n,x)=>n+Number(x.netSales||0),0),v=old?((net-old)/old*100):null;const metric=(label,value,detail)=><article className="fa-metric"><span>{label}</span><strong>{value}</strong><small>{detail}</small></article>;return <div className="fa-metrics">{metric("Gross Sales",money(gross),"Posted ledger")}{metric("Net Sales",money(net),v===null?"Comparison unavailable":(v>=0?"+":"")+v.toFixed(1)+"% vs prior period")}{metric("Average Ticket",money(summary.completed.length?net/summary.completed.length:0),"Net sales ÷ completed orders")}{metric("Completed Orders",String(summary.completed.length),prior.length+" in prior period")}</div>;})()}
       </section>
-      <p className="fa-disclaimer">Prime cost, labor productivity, hourly heatmaps, KDS ticket times, table turns, theoretical food cost variance, voids, comps and waste percentages require additional source data and are not calculated from incomplete records.</p>
+      <section className="fa-panel"><div className="fa-panel-title"><div><h2>Sales by channel</h2><p>Net sales and average ticket from posted channel tags.</p></div></div>
+       {(() => {const rows=ledgerTransactions.filter(x=>summary.completed.some(o=>o.id===x.sourceSaleId||o.id===x.id));const groups={};rows.forEach(x=>{const k=String(x.channel||"Unspecified");groups[k]??={sales:0,orders:0};groups[k].sales+=Number(x.netSales||0);groups[k].orders++;});return Object.entries(groups).length?<div className="fa-record-list">{Object.entries(groups).map(([k,v])=><div className="fa-record" key={k}><div><strong>{k}</strong><small>{v.orders} orders · AOV {money(v.orders?v.sales/v.orders:0)}</small></div><b>{money(v.sales)}</b></div>)}</div>:<p className="fa-empty">No posted channel data for this period.</p>;})()}
+      </section>
+      <section className="fa-panel"><div className="fa-panel-title"><div><h2>Menu performance</h2><p>Popularity by completed item sales; contribution margin requires verified recipe and packaging cost.</p></div></div>
+       {!topItems.length?<p className="fa-empty">No completed item sales for this period.</p>:<div className="fa-record-list">{topItems.map((item,i)=><div className="fa-record" key={item.name}><div><strong>{i+1}. {item.name}</strong><small>{item.qty} units · {money(item.revenue)} sales</small></div><b>Margin pending cost data</b></div>)}</div>}
+      </section>
+      <section className="fa-panel"><div className="fa-panel-title"><div><h2>Reports & Exports</h2><p>Existing reporting suite consolidated into this workspace.</p></div></div></section>
+      <FinanceReports sales={sales} expenses={expenses} bills={bills} payments={payments} inventory={inventory} access={reportAccess} range={range}/>
+      <p className="fa-disclaimer">Daypart/hourly heatmaps, PPA/RevPASH, theoretical-vs-actual food cost, labor/SPLH, waste %, channel contribution margin, KDS SLA, table turns, waitlist conversion, employee exception analytics, full menu-engineering quadrants and automated Z-reading digests require additional timestamped source records and are not inferred. Owner-only financial metrics remain permission-restricted.</p>
     </>}
   </section>;
 }
