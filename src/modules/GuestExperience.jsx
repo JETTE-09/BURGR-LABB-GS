@@ -49,9 +49,14 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
   const [promotionForm, setPromotionForm] = useState({
     name: "", description: "", discountType: "fixed", discountValue: "",
     minimumSpend: "0", maximumDiscount: "", startDate: "", endDate: "",
-    status: "draft", applicationMode: "manual", stackable: false, priority: "0"
+    status: "draft", applicationMode: "manual", stackable: false, priority: "0",
+    channels: "Dine-in,Takeaway,Delivery", days: [1,2,3,4,5,6,0], startHour: "0", endHour: "23",
+    productIds: "", categories: "", excludedProductIds: "", excludedCategories: "",
+    buyQuantity: "2", getQuantity: "1", scheduleEnabled: false, governingTimestamp: "opened"
   });
   const [editingPromotionId, setEditingPromotionId] = useState("");
+  const [voucherForm, setVoucherForm] = useState({ code: "", discountType: "fixed", discountValue: "", minimumSpend: "0", maximumDiscount: "", maxRedemptions: "1", expiresAt: "", guestId: "" });
+  const [bundleForm, setBundleForm] = useState({ name:"", bundlePrice:"", slot1Name:"Burger", slot1Products:"", slot2Name:"Side", slot2Products:"", slot2Default:"", slot2Swaps:"", slot3Name:"Drink", slot3Products:"", slot3Default:"", slot3Swaps:"" });
   const [waitlist, setWaitlist] = useState([]);
   const [waitForm, setWaitForm] = useState({ guestName: "", phone: "", partySize: "2", zone: "Main Dining", notes: "" });
   const waitPath = () => collection(db, ...base, "waitlist", "records");
@@ -355,6 +360,7 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
       name: promotionForm.name.trim(),
       description: promotionForm.description.trim(),
       discountType: promotionForm.discountType,
+      mechanic: promotionForm.discountType,
       discountValue: value,
       minimumSpend: minimum,
       maximumDiscount: maximum,
@@ -364,6 +370,14 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
       applicationMode: promotionForm.applicationMode,
       stackable: promotionForm.stackable === true,
       priority,
+      channels: promotionForm.channels.split(",").map(v => v.trim()).filter(Boolean),
+      productIds: promotionForm.productIds.split(",").map(v => v.trim()).filter(Boolean),
+      categories: promotionForm.categories.split(",").map(v => v.trim()).filter(Boolean),
+      excludedProductIds: promotionForm.excludedProductIds.split(",").map(v => v.trim()).filter(Boolean),
+      excludedCategories: promotionForm.excludedCategories.split(",").map(v => v.trim()).filter(Boolean),
+      buyQuantity: Number(promotionForm.buyQuantity), getQuantity: Number(promotionForm.getQuantity),
+      schedule: { enabled: promotionForm.scheduleEnabled, days: promotionForm.days, startHour: Number(promotionForm.startHour), endHour: Number(promotionForm.endHour) },
+      governingTimestamp: promotionForm.governingTimestamp,
       updatedAt: serverTimestamp(),
       updatedBy: user.uid
     };
@@ -377,7 +391,10 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
     setPromotionForm({
       name: "", description: "", discountType: "fixed", discountValue: "",
       minimumSpend: "0", maximumDiscount: "", startDate: "", endDate: "",
-      status: "draft", applicationMode: "manual", stackable: false, priority: "0"
+      status: "draft", applicationMode: "manual", stackable: false, priority: "0",
+      channels: "Dine-in,Takeaway,Delivery", days: [1,2,3,4,5,6,0], startHour: "0", endHour: "23",
+      productIds: "", categories: "", excludedProductIds: "", excludedCategories: "",
+      buyQuantity: "2", getQuantity: "1", scheduleEnabled: false, governingTimestamp: "opened"
     });
     setEditingPromotionId("");
   }
@@ -392,7 +409,13 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
       maximumDiscount: p.maximumDiscount == null ? "" : String(p.maximumDiscount),
       startDate: p.startDate || "", endDate: p.endDate || "",
       status: p.status || "draft", applicationMode: p.applicationMode || "manual",
-      stackable: p.stackable === true, priority: String(p.priority ?? 0)
+      stackable: p.stackable === true, priority: String(p.priority ?? 0),
+      channels: (p.channels || []).join(","), days: p.schedule?.days || [1,2,3,4,5,6,0],
+      startHour: String(p.schedule?.startHour ?? 0), endHour: String(p.schedule?.endHour ?? 23),
+      productIds: (p.productIds || []).join(","), categories: (p.categories || []).join(","),
+      excludedProductIds: (p.excludedProductIds || []).join(","), excludedCategories: (p.excludedCategories || []).join(","),
+      buyQuantity: String(p.buyQuantity ?? 2), getQuantity: String(p.getQuantity ?? 1),
+      scheduleEnabled: p.schedule?.enabled === true, governingTimestamp: p.governingTimestamp || "opened"
     });
   }
 
@@ -402,6 +425,49 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
       updatedAt: serverTimestamp(),
       updatedBy: auth.currentUser?.uid || ""
     }), p.status === "active" ? "Promotion deactivated." : "Promotion activated.");
+  }
+
+  async function saveComboBundle(e) {
+    e.preventDefault();
+    const price=Number(bundleForm.bundlePrice);
+    const slots=[
+      {name:bundleForm.slot1Name.trim(),required:true,allowedProductIds:bundleForm.slot1Products.split(",").map(v=>v.trim()).filter(Boolean),defaultProductId:"",upcharges:{}},
+      {name:bundleForm.slot2Name.trim(),required:true,allowedProductIds:bundleForm.slot2Products.split(",").map(v=>v.trim()).filter(Boolean),defaultProductId:bundleForm.slot2Default.trim(),upcharges:Object.fromEntries(bundleForm.slot2Swaps.split(",").map(v=>v.trim()).filter(Boolean).map(pair=>{const [id,amount]=pair.split(":");return [id.trim(),Number(amount)];}))},
+      {name:bundleForm.slot3Name.trim(),required:true,allowedProductIds:bundleForm.slot3Products.split(",").map(v=>v.trim()).filter(Boolean),defaultProductId:bundleForm.slot3Default.trim(),upcharges:Object.fromEntries(bundleForm.slot3Swaps.split(",").map(v=>v.trim()).filter(Boolean).map(pair=>{const [id,amount]=pair.split(":");return [id.trim(),Number(amount)];}))}
+    ];
+    if(!bundleForm.name.trim()||!Number.isFinite(price)||price<=0||slots.some(slot=>!slot.name||!slot.allowedProductIds.length)) return setError("Enter a bundle name, positive price and allowed product IDs for every required slot.");
+    if(slots.slice(1).some(slot=>slot.defaultProductId&&!slot.allowedProductIds.includes(slot.defaultProductId))) return setError("Each default side/drink must be included in its allowed product IDs.");
+    await submit(()=>addDoc(collection(db,"stores",STORE,"promotions","bundles","records"),{
+      name:bundleForm.name.trim(),bundlePrice:price,slots,status:"draft",
+      createdAt:serverTimestamp(),createdBy:auth.currentUser?.uid||""
+    }),"Combo bundle definition saved as draft.");
+    setBundleForm({name:"",bundlePrice:"",slot1Name:"Burger",slot1Products:"",slot2Name:"Side",slot2Products:"",slot2Default:"",slot2Swaps:"",slot3Name:"Drink",slot3Products:"",slot3Default:"",slot3Swaps:""});
+  }
+
+  async function issuePromoVoucher(e) {
+    e.preventDefault();
+    const code=voucherForm.code.trim().toUpperCase().replace(/\\s+/g,"");
+    const value=Number(voucherForm.discountValue), cap=voucherForm.maximumDiscount===""?null:Number(voucherForm.maximumDiscount);
+    const maxRedemptions=Math.max(1,Math.floor(Number(voucherForm.maxRedemptions)||1));
+    if(!/^[A-Z0-9-]{5,32}$/.test(code)) return setError("Use a unique code of 5–32 letters, numbers or hyphens.");
+    if(!Number.isFinite(value)||value<=0||(voucherForm.discountType==="percentage"&&value>100)) return setError("Enter a valid voucher discount.");
+    if(!voucherForm.expiresAt) return setError("Set an expiry date for the voucher.");
+    const ref=doc(db,"stores",STORE,"promotions","vouchers","records",code);
+    await submit(async()=>{
+      await runTransaction(db,async tx=>{
+        const existing=await tx.get(ref);
+        if(existing.exists()) throw new Error("That voucher code already exists. Choose a unique code.");
+        tx.set(ref,{
+          code,kind:"promo_voucher",status:"active",discountType:voucherForm.discountType,
+          discountValue:value,minimumSpend:Math.max(0,Number(voucherForm.minimumSpend)||0),
+          maximumDiscount:cap,maxRedemptions,usedCount:0,usedBy:[],
+          expiresAt:new Date(voucherForm.expiresAt+"T23:59:59"),
+          guestId:voucherForm.guestId||null,stackable:false,
+          createdAt:serverTimestamp(),createdBy:auth.currentUser?.uid||""
+        });
+      });
+    },"Single-use / limited-use voucher issued.");
+    setVoucherForm({code:"",discountType:"fixed",discountValue:"",minimumSpend:"0",maximumDiscount:"",maxRedemptions:"1",expiresAt:"",guestId:""});
   }
 
   async function addCampaign(e) {
@@ -610,8 +676,8 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
         <label>Promotion name<input required value={promotionForm.name} onChange={e => setPromotionForm({...promotionForm,name:e.target.value})}/></label>
         <label>Description<textarea value={promotionForm.description} onChange={e => setPromotionForm({...promotionForm,description:e.target.value})}/></label>
         <div className="ge-row">
-          <label>Discount type<select value={promotionForm.discountType} onChange={e => setPromotionForm({...promotionForm,discountType:e.target.value})}><option value="fixed">Fixed amount (₱)</option><option value="percentage">Percentage (%)</option></select></label>
-          <label>Discount value<input type="number" min="0.01" step="0.01" required value={promotionForm.discountValue} onChange={e => setPromotionForm({...promotionForm,discountValue:e.target.value})}/></label>
+          <label>Discount type<select value={promotionForm.discountType} onChange={e => setPromotionForm({...promotionForm,discountType:e.target.value})}><option value="fixed">Fixed amount (₱)</option><option value="percentage">Percentage (%)</option><option value="fixed_price">Fixed final price (₱)</option><option value="bogo">Buy X Get Y</option></select></label>
+          <label>Discount value<input type="number" min={promotionForm.discountType === "bogo" ? "0" : "0.01"} step="0.01" required value={promotionForm.discountValue} onChange={e => setPromotionForm({...promotionForm,discountValue:e.target.value})}/></label>
         </div>
         <div className="ge-row">
           <label>Minimum spend (₱)<input type="number" min="0" step="0.01" value={promotionForm.minimumSpend} onChange={e => setPromotionForm({...promotionForm,minimumSpend:e.target.value})}/></label>
@@ -625,6 +691,24 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
           <label>Application mode<select value={promotionForm.applicationMode} onChange={e => setPromotionForm({...promotionForm,applicationMode:e.target.value})}><option value="manual">Manual</option><option value="automatic">Automatic</option><option value="both">Both</option></select></label>
           <label>Priority<input type="number" step="1" value={promotionForm.priority} onChange={e => setPromotionForm({...promotionForm,priority:e.target.value})}/></label>
         </div>
+        {promotionForm.discountType === "bogo" && <div className="ge-row">
+          <label>Buy quantity<input type="number" min="1" value={promotionForm.buyQuantity} onChange={e => setPromotionForm({...promotionForm,buyQuantity:e.target.value})}/></label>
+          <label>Get quantity<input type="number" min="1" value={promotionForm.getQuantity} onChange={e => setPromotionForm({...promotionForm,getQuantity:e.target.value})}/></label>
+        </div>}
+        <label>Allowed channels (comma-separated)<input value={promotionForm.channels} onChange={e => setPromotionForm({...promotionForm,channels:e.target.value})} placeholder="Dine-in,Takeaway"/></label>
+        <label>Included product IDs<input value={promotionForm.productIds} onChange={e => setPromotionForm({...promotionForm,productIds:e.target.value})} placeholder="SKU IDs; blank = all"/></label>
+        <label>Included categories<input value={promotionForm.categories} onChange={e => setPromotionForm({...promotionForm,categories:e.target.value})} placeholder="Burgers,Shakes"/></label>
+        <label>Excluded product IDs<input value={promotionForm.excludedProductIds} onChange={e => setPromotionForm({...promotionForm,excludedProductIds:e.target.value})}/></label>
+        <label>Excluded categories<input value={promotionForm.excludedCategories} onChange={e => setPromotionForm({...promotionForm,excludedCategories:e.target.value})}/></label>
+        <label><input type="checkbox" checked={promotionForm.scheduleEnabled} onChange={e => setPromotionForm({...promotionForm,scheduleEnabled:e.target.checked})}/> Enable weekly happy-hour schedule</label>
+        {promotionForm.scheduleEnabled && <>
+          <div className="ge-row">
+            <label>Start hour (0–23)<input type="number" min="0" max="23" value={promotionForm.startHour} onChange={e => setPromotionForm({...promotionForm,startHour:e.target.value})}/></label>
+            <label>End hour (1–24)<input type="number" min="1" max="24" value={promotionForm.endHour} onChange={e => setPromotionForm({...promotionForm,endHour:e.target.value})}/></label>
+          </div>
+          <label>Days of week<select multiple value={promotionForm.days.map(String)} onChange={e => setPromotionForm({...promotionForm,days:Array.from(e.target.selectedOptions).map(o=>Number(o.value))})}><option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option><option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option><option value="0">Sunday</option></select></label>
+          <label>Time rule uses<select value={promotionForm.governingTimestamp} onChange={e => setPromotionForm({...promotionForm,governingTimestamp:e.target.value})}><option value="opened">Order opened time</option><option value="paid">Payment time (future checkout integration)</option></select></label>
+        </>}
         <label>Status<select value={promotionForm.status} onChange={e => setPromotionForm({...promotionForm,status:e.target.value})}><option value="draft">Draft</option><option value="active">Active</option></select></label>
         <label><input type="checkbox" checked={promotionForm.stackable} onChange={e => setPromotionForm({...promotionForm,stackable:e.target.checked})}/> Can combine with other promotions</label>
         <button className="ge-primary" disabled={busy}>{editingPromotionId ? "Update promotion" : "Save promotion"}</button>
@@ -645,6 +729,37 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
         </article>)}</div>
       </div>
 
+      <form className="ge-panel" onSubmit={saveComboBundle}>
+        <h2>Slot-based combo builder</h2>
+        <p className="ge-note">Define required menu slots. Enter allowed inventory product IDs, default selections and swap upcharges as SKU:amount pairs (e.g. loaded-fries:30).</p>
+        <label>Combo name<input required value={bundleForm.name} onChange={e=>setBundleForm({...bundleForm,name:e.target.value})} placeholder="Classic Burger Meal"/></label>
+        <label>Bundle base price (₱)<input required type="number" min="0.01" step=".01" value={bundleForm.bundlePrice} onChange={e=>setBundleForm({...bundleForm,bundlePrice:e.target.value})}/></label>
+        <label>Slot 1 name / allowed burger SKUs<input required value={bundleForm.slot1Name} onChange={e=>setBundleForm({...bundleForm,slot1Name:e.target.value})}/><input required value={bundleForm.slot1Products} onChange={e=>setBundleForm({...bundleForm,slot1Products:e.target.value})} placeholder="classic-burger,signature-burger"/></label>
+        <label>Slot 2 name / allowed side SKUs<input value={bundleForm.slot2Name} onChange={e=>setBundleForm({...bundleForm,slot2Name:e.target.value})}/><input required value={bundleForm.slot2Products} onChange={e=>setBundleForm({...bundleForm,slot2Products:e.target.value})} placeholder="regular-fries,loaded-fries,onion-rings"/></label>
+        <label>Slot 2 default SKU / swaps<input value={bundleForm.slot2Default} onChange={e=>setBundleForm({...bundleForm,slot2Default:e.target.value})} placeholder="regular-fries"/><input value={bundleForm.slot2Swaps} onChange={e=>setBundleForm({...bundleForm,slot2Swaps:e.target.value})} placeholder="loaded-fries:30,onion-rings:25"/></label>
+        <label>Slot 3 name / allowed drink SKUs<input value={bundleForm.slot3Name} onChange={e=>setBundleForm({...bundleForm,slot3Name:e.target.value})}/><input required value={bundleForm.slot3Products} onChange={e=>setBundleForm({...bundleForm,slot3Products:e.target.value})} placeholder="iced-tea,soda,milkshake"/></label>
+        <label>Slot 3 default SKU / swaps<input value={bundleForm.slot3Default} onChange={e=>setBundleForm({...bundleForm,slot3Default:e.target.value})} placeholder="iced-tea"/><input value={bundleForm.slot3Swaps} onChange={e=>setBundleForm({...bundleForm,slot3Swaps:e.target.value})} placeholder="milkshake:60"/></label>
+        <button className="ge-primary" disabled={busy}>Save combo definition</button>
+      </form>
+      <form className="ge-panel" onSubmit={issuePromoVoucher}>
+        <h2>Issue a promo voucher</h2>
+        <p className="ge-note">Create a unique, single-use or capped code. Redemption is checked and consumed atomically with the POS order.</p>
+        <label>Unique code<input required value={voucherForm.code} onChange={e=>setVoucherForm({...voucherForm,code:e.target.value.toUpperCase()})} placeholder="BL-8X92K"/></label>
+        <div className="ge-row">
+          <label>Discount type<select value={voucherForm.discountType} onChange={e=>setVoucherForm({...voucherForm,discountType:e.target.value})}><option value="fixed">Peso discount</option><option value="percentage">Percentage</option></select></label>
+          <label>Discount value<input required type="number" min="0.01" step=".01" value={voucherForm.discountValue} onChange={e=>setVoucherForm({...voucherForm,discountValue:e.target.value})}/></label>
+        </div>
+        <div className="ge-row">
+          <label>Minimum spend<input type="number" min="0" value={voucherForm.minimumSpend} onChange={e=>setVoucherForm({...voucherForm,minimumSpend:e.target.value})}/></label>
+          <label>Maximum discount<input type="number" min="0" value={voucherForm.maximumDiscount} onChange={e=>setVoucherForm({...voucherForm,maximumDiscount:e.target.value})}/></label>
+        </div>
+        <div className="ge-row">
+          <label>Max redemptions<input type="number" min="1" value={voucherForm.maxRedemptions} onChange={e=>setVoucherForm({...voucherForm,maxRedemptions:e.target.value})}/></label>
+          <label>Expiry date<input required type="date" value={voucherForm.expiresAt} onChange={e=>setVoucherForm({...voucherForm,expiresAt:e.target.value})}/></label>
+        </div>
+        <label>Bind to guest (optional)<select value={voucherForm.guestId} onChange={e=>setVoucherForm({...voucherForm,guestId:e.target.value})}><option value="">Any guest</option>{guests.map(g=><option key={g.id} value={g.id}>{g.name} · {g.phone||"no phone"}</option>)}</select></label>
+        <button className="ge-primary" disabled={busy}>Issue voucher</button>
+      </form>
       <form className="ge-panel" onSubmit={addCampaign}>
         <h2>Legacy campaign records</h2>
         <label>Campaign name<input required value={campaign.name} onChange={e => setCampaign({...campaign,name:e.target.value})}/></label>

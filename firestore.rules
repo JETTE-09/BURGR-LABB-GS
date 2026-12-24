@@ -45,6 +45,25 @@ service cloud.firestore {
       allow create, update, delete: if managerOrOwner(storeId);
     }
 
+    function cashierVoucherRedeem(storeId) {
+      return cashierMember(storeId)
+        && resource.data.status == 'active'
+        && request.resource.data.usedCount == resource.data.usedCount + 1
+        && request.resource.data.usedCount <= resource.data.maxRedemptions
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'usedCount', 'usedBy', 'lastRedeemedOrderId', 'lastRedeemedAt', 'updatedAt'
+        ])
+        && request.resource.data.usedBy is list
+        && request.resource.data.usedBy.size() >= resource.data.usedBy.size()
+        && request.resource.data.usedBy.size() <= resource.data.usedBy.size() + 1;
+    }
+
+    match /stores/{storeId}/promotions/vouchers/records/{code} {
+      allow read: if activeMember(storeId);
+      allow update: if cashierVoucherRedeem(storeId);
+      allow create, delete: if managerOrOwner(storeId);
+    }
+
     match /stores/{storeId}/promotions/{doc=**} {
       allow read: if activeMember(storeId);
       allow create, update, delete: if managerOrOwner(storeId);
@@ -80,15 +99,14 @@ service cloud.firestore {
     function cashierSaleCreate(storeId, orderId) {
       let kitchenPath = /databases/$(database)/documents/stores/$(storeId)/kitchen/$(orderId);
       return cashierMember(storeId)
-        && request.resource.data.keys().hasAll([
-          'orderNumber', 'items', 'serviceType', 'customerName', 'guestId',
+        && request.resource.data.keys().hasAll(['orderNumber', 'items', 'serviceType', 'customerName', 'guestId',
           'guestPhone', 'tableNumber', 'notes', 'subtotal', 'discountAmount',
-          'appliedPromotions', 'total', 'status', 'createdAt', 'updatedAt', 'createdBy'
-        ])
+          'appliedPromotions', 'total', 'status', 'createdAt', 'updatedAt', 'createdBy'])
         && request.resource.data.keys().hasOnly([
           'orderNumber', 'items', 'serviceType', 'customerName', 'guestId',
-          'guestPhone', 'tableNumber', 'notes', 'subtotal', 'discountAmount',
-          'appliedPromotions', 'total', 'status', 'createdAt', 'updatedAt', 'createdBy'
+          'guestPhone', 'tableNumber', 'notes', 'subtotal', 'gross_amount', 'discountAmount',
+          'discount_type_id', 'voucherCode', 'voucherDiscount', 'appliedPromotions', 'total', 'net_amount',
+          'promotionTimeBasis', 'promotionEvaluatedAt', 'status', 'createdAt', 'updatedAt', 'createdBy'
         ])
         && request.resource.data.status == 'new'
         && request.resource.data.createdBy == request.auth.uid
@@ -101,16 +119,14 @@ service cloud.firestore {
     function cashierKitchenCreate(storeId, orderId) {
       let salesPath = /databases/$(database)/documents/stores/$(storeId)/sales/$(orderId);
       return cashierMember(storeId)
-        && request.resource.data.keys().hasAll([
-          'orderNumber', 'items', 'serviceType', 'customerName', 'guestId',
+        && request.resource.data.keys().hasAll(['orderNumber', 'items', 'serviceType', 'customerName', 'guestId',
           'guestPhone', 'tableNumber', 'notes', 'subtotal', 'discountAmount',
-          'appliedPromotions', 'total', 'status', 'createdAt', 'updatedAt',
-          'createdBy', 'salesOrderId'
-        ])
+          'appliedPromotions', 'total', 'status', 'createdAt', 'updatedAt', 'createdBy'])
         && request.resource.data.keys().hasOnly([
           'orderNumber', 'items', 'serviceType', 'customerName', 'guestId',
-          'guestPhone', 'tableNumber', 'notes', 'subtotal', 'discountAmount',
-          'appliedPromotions', 'total', 'status', 'createdAt', 'updatedAt',
+          'guestPhone', 'tableNumber', 'notes', 'subtotal', 'gross_amount', 'discountAmount',
+          'discount_type_id', 'voucherCode', 'voucherDiscount', 'appliedPromotions', 'total', 'net_amount',
+          'promotionTimeBasis', 'promotionEvaluatedAt', 'status', 'createdAt', 'updatedAt',
           'createdBy', 'salesOrderId'
         ])
         && request.resource.data.status == 'new'
