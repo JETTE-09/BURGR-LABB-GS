@@ -58,7 +58,7 @@ const sections = [
       ["Transactions & Sales Ledger", "Sales by payment method", "Sales by channel", "Tax breakdown"],
       ["Expenses & Payables", "Operating costs", "Unpaid supplier invoices (A/P)"],
       ["Accounting & Tax", "Chart of accounts", "Profit & Loss snapshots", "Cash flow", "Tax-ready exports"],
-      ["Business Performance", "Executive KPIs", "Average ticket size", "Prime cost %", "Table turn time", "Top / bottom-selling burgers"]
+      ["Business Report & Performance", "Executive KPIs", "Average ticket size", "Prime cost %", "Table turn time", "Top / bottom-selling burgers", "Reports & Exports"]
     ]
   },
   {
@@ -176,7 +176,7 @@ function App() {
       ["Transactions & Sales Ledger", "ledger"],
       ["Expenses & Payables", "payables"],
       ["Accounting & Tax", "accounting"],
-      ["Business Performance", "performance"]
+      ["Business Report & Performance", "business"]
     ],
     inventory: [
       ["Products & Menu Catalog", "catalog"],
@@ -285,7 +285,7 @@ function App() {
                 "Transactions & Sales Ledger":"ledger",
                 "Expenses & Payables":"payables",
                 "Accounting & Tax":"accounting",
-                "Business Performance":"performance"
+                "Business Report & Performance":"business"
               })[activeModule] || "cash"} /> : activeSection === "people" ? <PeopleWorkforce initialTab={({
                 "Staff / Employees":"staff",
                 "Attendance & Timekeeping":"attendance",
