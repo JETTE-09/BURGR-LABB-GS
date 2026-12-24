@@ -352,6 +352,14 @@ service cloud.firestore {
         && request.resource.data.createdBy == request.auth.uid;
       allow update, delete: if false;
     }
+    match /stores/{storeId}/finance/businessDates/records/{businessDate} {
+      allow read: if permitted(storeId, 'finance', 'read');
+      allow create, update: if permitted(storeId, 'finance', 'write')
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.activeShiftCount is int
+        && request.resource.data.activeShiftCount >= 0;
+      allow delete: if false;
+    }
     match /stores/{storeId}/finance/zCounters/current {
       allow read: if permitted(storeId, 'finance', 'read');
       allow create, update: if permitted(storeId, 'finance', 'write')
@@ -359,7 +367,7 @@ service cloud.firestore {
         && request.resource.data.lastNumber is int;
       allow delete: if false;
     }
-    match /stores/{storeId}/finance/safeBalance/current {
+    match /stores/{storeId}/finance/safeBalance {
       allow read: if permitted(storeId, 'finance', 'read');
       allow create, update: if permitted(storeId, 'finance', 'write')
         && request.resource.data.updatedBy == request.auth.uid
