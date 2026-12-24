@@ -100,7 +100,8 @@ export default function Suppliers() {
     setBusy(true);
     try{
       const old=items.find(x=>x.id===skuId)||{};
-      const primary= suppliers.find(s=>s.id===primaryId);\n      await updateDoc(doc(db,...path("inventory",skuId)),{primarySupplierId:primaryId||null,backupSupplierIds:backupIds,leadTimeDays:primary?Number(primary.leadTimeDays||0):null,updatedAt:serverTimestamp(),updatedBy:auth.currentUser?.uid||null});
+      const primary= suppliers.find(s=>s.id===primaryId);
+      await updateDoc(doc(db,...path("inventory",skuId)),{primarySupplierId:primaryId||null,backupSupplierIds:backupIds,leadTimeDays:primary?Number(primary.leadTimeDays||0):null,updatedAt:serverTimestamp(),updatedBy:auth.currentUser?.uid||null});
       await addDoc(collection(db,...path("auditLogs")),{entityType:"inventory_supplier_mapping",entityId:skuId,action:"supplier_mapping_updated",actorUid:auth.currentUser?.uid||null,oldValue:{primarySupplierId:old.primarySupplierId||null,backupSupplierIds:old.backupSupplierIds||[]},newValue:{primarySupplierId:primaryId||null,backupSupplierIds:backupIds},createdAt:serverTimestamp()});
       setMessage("Primary and backup supplier mapping saved.");
     }catch(e){setError("Could not save SKU mapping: "+e.message);}
