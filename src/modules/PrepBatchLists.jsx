@@ -60,7 +60,8 @@ export default function PrepBatchLists(){
   const lines=recipe.map(x=>({ingredientId:x.ingredientId,quantity:Number(x.quantity)}));
   if(!name||!form.unit.trim()||!lines.length||lines.some(x=>!x.ingredientId||!Number.isFinite(x.quantity)||x.quantity<=0))return setError("Complete the sub-recipe name, unit and ingredient quantities.");
   if(new Set(lines.map(x=>x.ingredientId)).size!==lines.length)return setError("Each ingredient can appear only once.");
-  if(!Number.isFinite(yieldQty)||yieldQty<=0)return setError("Enter the expected output quantity for one batch.");\n  if(!Number.isFinite(Number(form.shelfLifeHours))||Number(form.shelfLifeHours)<=0)return setError("Enter a shelf life in hours.");
+  if(!Number.isFinite(yieldQty)||yieldQty<=0)return setError("Enter the expected output quantity for one batch.");
+  if(!Number.isFinite(Number(form.shelfLifeHours))||Number(form.shelfLifeHours)<=0)return setError("Enter a shelf life in hours.");
   setBusy("configure");
   try{
    const ref=doc(collection(db,...ROOT,"inventory"));
