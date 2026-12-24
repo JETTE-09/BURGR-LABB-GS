@@ -56,6 +56,7 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
   });
   const [editingPromotionId, setEditingPromotionId] = useState("");
   const [voucherForm, setVoucherForm] = useState({ code: "", discountType: "fixed", discountValue: "", minimumSpend: "0", maximumDiscount: "", maxRedemptions: "1", expiresAt: "", guestId: "" });
+  const [bundleForm, setBundleForm] = useState({ name:"", bundlePrice:"", slot1Name:"Burger", slot1Products:"", slot2Name:"Side", slot2Products:"", slot2Default:"", slot2Swaps:"", slot3Name:"Drink", slot3Products:"", slot3Default:"", slot3Swaps:"" });
   const [waitlist, setWaitlist] = useState([]);
   const [waitForm, setWaitForm] = useState({ guestName: "", phone: "", partySize: "2", zone: "Main Dining", notes: "" });
   const waitPath = () => collection(db, ...base, "waitlist", "records");
@@ -426,6 +427,23 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
     }), p.status === "active" ? "Promotion deactivated." : "Promotion activated.");
   }
 
+  async function saveComboBundle(e) {
+    e.preventDefault();
+    const price=Number(bundleForm.bundlePrice);
+    const slots=[
+      {name:bundleForm.slot1Name.trim(),required:true,allowedProductIds:bundleForm.slot1Products.split(",").map(v=>v.trim()).filter(Boolean),defaultProductId:"",upcharges:{}},
+      {name:bundleForm.slot2Name.trim(),required:true,allowedProductIds:bundleForm.slot2Products.split(",").map(v=>v.trim()).filter(Boolean),defaultProductId:bundleForm.slot2Default.trim(),upcharges:Object.fromEntries(bundleForm.slot2Swaps.split(",").map(v=>v.trim()).filter(Boolean).map(pair=>{const [id,amount]=pair.split(":");return [id.trim(),Number(amount)];}))},
+      {name:bundleForm.slot3Name.trim(),required:true,allowedProductIds:bundleForm.slot3Products.split(",").map(v=>v.trim()).filter(Boolean),defaultProductId:bundleForm.slot3Default.trim(),upcharges:Object.fromEntries(bundleForm.slot3Swaps.split(",").map(v=>v.trim()).filter(Boolean).map(pair=>{const [id,amount]=pair.split(":");return [id.trim(),Number(amount)];}))}
+    ];
+    if(!bundleForm.name.trim()||!Number.isFinite(price)||price<=0||slots.some(slot=>!slot.name||!slot.allowedProductIds.length)) return setError("Enter a bundle name, positive price and allowed product IDs for every required slot.");
+    if(slots.slice(1).some(slot=>slot.defaultProductId&&!slot.allowedProductIds.includes(slot.defaultProductId))) return setError("Each default side/drink must be included in its allowed product IDs.");
+    await submit(()=>addDoc(collection(db,"stores",STORE,"promotions","bundles","records"),{
+      name:bundleForm.name.trim(),bundlePrice:price,slots,status:"draft",
+      createdAt:serverTimestamp(),createdBy:auth.currentUser?.uid||""
+    }),"Combo bundle definition saved as draft.");
+    setBundleForm({name:"",bundlePrice:"",slot1Name:"Burger",slot1Products:"",slot2Name:"Side",slot2Products:"",slot2Default:"",slot2Swaps:"",slot3Name:"Drink",slot3Products:"",slot3Default:"",slot3Swaps:""});
+  }
+
   async function issuePromoVoucher(e) {
     e.preventDefault();
     const code=voucherForm.code.trim().toUpperCase().replace(/\\s+/g,"");
@@ -711,6 +729,18 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
         </article>)}</div>
       </div>
 
+      <form className="ge-panel" onSubmit={saveComboBundle}>
+        <h2>Slot-based combo builder</h2>
+        <p className="ge-note">Define required menu slots. Enter allowed inventory product IDs, default selections and swap upcharges as SKU:amount pairs (e.g. loaded-fries:30).</p>
+        <label>Combo name<input required value={bundleForm.name} onChange={e=>setBundleForm({...bundleForm,name:e.target.value})} placeholder="Classic Burger Meal"/></label>
+        <label>Bundle base price (₱)<input required type="number" min="0.01" step=".01" value={bundleForm.bundlePrice} onChange={e=>setBundleForm({...bundleForm,bundlePrice:e.target.value})}/></label>
+        <label>Slot 1 name / allowed burger SKUs<input required value={bundleForm.slot1Name} onChange={e=>setBundleForm({...bundleForm,slot1Name:e.target.value})}/><input required value={bundleForm.slot1Products} onChange={e=>setBundleForm({...bundleForm,slot1Products:e.target.value})} placeholder="classic-burger,signature-burger"/></label>
+        <label>Slot 2 name / allowed side SKUs<input value={bundleForm.slot2Name} onChange={e=>setBundleForm({...bundleForm,slot2Name:e.target.value})}/><input required value={bundleForm.slot2Products} onChange={e=>setBundleForm({...bundleForm,slot2Products:e.target.value})} placeholder="regular-fries,loaded-fries,onion-rings"/></label>
+        <label>Slot 2 default SKU / swaps<input value={bundleForm.slot2Default} onChange={e=>setBundleForm({...bundleForm,slot2Default:e.target.value})} placeholder="regular-fries"/><input value={bundleForm.slot2Swaps} onChange={e=>setBundleForm({...bundleForm,slot2Swaps:e.target.value})} placeholder="loaded-fries:30,onion-rings:25"/></label>
+        <label>Slot 3 name / allowed drink SKUs<input value={bundleForm.slot3Name} onChange={e=>setBundleForm({...bundleForm,slot3Name:e.target.value})}/><input required value={bundleForm.slot3Products} onChange={e=>setBundleForm({...bundleForm,slot3Products:e.target.value})} placeholder="iced-tea,soda,milkshake"/></label>
+        <label>Slot 3 default SKU / swaps<input value={bundleForm.slot3Default} onChange={e=>setBundleForm({...bundleForm,slot3Default:e.target.value})} placeholder="iced-tea"/><input value={bundleForm.slot3Swaps} onChange={e=>setBundleForm({...bundleForm,slot3Swaps:e.target.value})} placeholder="milkshake:60"/></label>
+        <button className="ge-primary" disabled={busy}>Save combo definition</button>
+      </form>
       <form className="ge-panel" onSubmit={issuePromoVoucher}>
         <h2>Issue a promo voucher</h2>
         <p className="ge-note">Create a unique, single-use or capped code. Redemption is checked and consumed atomically with the POS order.</p>
