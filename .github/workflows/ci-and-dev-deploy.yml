@@ -2,7 +2,7 @@ name: BURGR LABB CI and Development Deploy
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/cash-management-upgrade]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -61,17 +61,22 @@ jobs:
           VITE_FIREBASE_APP_ID: "1:614556938784:web:08130edcab957eee6f0245"
 
       - name: Prepare Firebase credentials
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && env.FIREBASE_SERVICE_ACCOUNT != ''
+        if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/cash-management-upgrade') && env.FIREBASE_SERVICE_ACCOUNT != ''
         run: |
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase.json"
           echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase.json" >> "$GITHUB_ENV"
 
       - name: Deploy development
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && env.FIREBASE_SERVICE_ACCOUNT != ''
-        run: firebase deploy --only hosting,firestore:rules --project burgr-labb-gs --non-interactive
+        if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/cash-management-upgrade') && env.FIREBASE_SERVICE_ACCOUNT != ''
+        run: |
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            firebase deploy --only hosting,firestore:rules --project burgr-labb-gs --non-interactive
+          else
+            firebase deploy --only hosting --project burgr-labb-gs --non-interactive
+          fi
 
       - name: Report skipped deployment
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && env.FIREBASE_SERVICE_ACCOUNT == ''
+        if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/cash-management-upgrade') && env.FIREBASE_SERVICE_ACCOUNT == ''
         run: echo "Tests passed; deployment skipped because Firebase credentials are not configured."
 
       - name: Remove credentials
