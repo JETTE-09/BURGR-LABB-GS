@@ -6,7 +6,7 @@ export function buildApprovedTimecards({ attendance = [], reviews = [], members 
   for (const event of attendance) {
     const date = event.createdAt?.toDate ? event.createdAt.toDate() : null;
     if (!date || !event.employeeUid) continue;
-    const day = date.toISOString().slice(0, 10);
+    const day = [date.getFullYear(), String(date.getMonth()+1).padStart(2,"0"), String(date.getDate()).padStart(2,"0")].join("-");
     if (day < periodStart || day > periodEnd) continue;
     if (!eventsByEmployee.has(event.employeeUid)) eventsByEmployee.set(event.employeeUid, []);
     eventsByEmployee.get(event.employeeUid).push({ ...event, _date: date, _day: day });
