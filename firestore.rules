@@ -103,7 +103,7 @@ service cloud.firestore {
           'orderNumber', 'items', 'serviceType', 'customerName', 'guestId',
           'guestPhone', 'tableNumber', 'notes', 'subtotal', 'gross_amount', 'discountAmount',
           'discount_type_id', 'voucherCode', 'voucherDiscount', 'appliedPromotions', 'total', 'net_amount',
-          'status', 'createdAt', 'updatedAt', 'createdBy'
+          'promotionTimeBasis', 'promotionEvaluatedAt', 'status', 'createdAt', 'updatedAt', 'createdBy'
         ])
         && request.resource.data.keys().hasOnly([
           'orderNumber', 'items', 'serviceType', 'customerName', 'guestId',
