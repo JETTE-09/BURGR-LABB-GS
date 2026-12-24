@@ -223,9 +223,15 @@ service cloud.firestore {
     }
 
     match /stores/{storeId}/stocktakes/{countId} {
-      allow read: if permitted(storeId, 'inventory', 'read');
-      allow create: if permitted(storeId, 'inventory', 'write');
-      allow update: if permitted(storeId, 'inventory', 'write')
+      // Counts contain expected balances and variances: managers only may read them.
+      allow read: if managerOrOwner(storeId);
+      // Active staff may submit blind counts, but cannot set review/approval fields.
+      allow create: if activeMember(storeId)
+        && request.resource.data.blind == true
+        && request.resource.data.status == 'pending'
+        && request.resource.data.submittedBy == request.auth.uid
+        && request.resource.data.keys().hasAll(['rows', 'submittedAt', 'createdAt']);
+      allow update: if managerOrOwner(storeId)
         && resource.data.status in ['pending', 'recount_requested']
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'status', 'approvedBy', 'approvedAt', 'recountRequestedBy', 'recountRequestedAt'
