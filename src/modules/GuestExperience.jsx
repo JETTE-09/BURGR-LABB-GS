@@ -33,7 +33,10 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
   const [message, setMessage] = useState("");
 
   const [guestForm, setGuestForm] = useState({ name: "", phone: "", email: "", notes: "" });
-  const [booking, setBooking] = useState({ guestName: "", phone: "", date: "", time: "", partySize: "2", table: "", notes: "" });
+  const [booking, setBooking] = useState({ guestName: "", phone: "", email: "", date: "", time: "", duration: "75", partySize: "2", table: "", zone: "Main Dining", source: "walk-in", tags: "", notes: "" });
+  const [reservationFilter, setReservationFilter] = useState("all");
+  const [reservationView, setReservationView] = useState("agenda");
+  const [timelineDate, setTimelineDate] = useState(new Date().toLocaleDateString("en-CA"));
   const [tableForm, setTableForm] = useState({ name: "", seats: "2", shape: "round" });
   const floorZones = ["Main Dining", "Counter / Bar", "Al Fresco / Outdoor", "Takeout Waiting", "Delivery Staging"];
   const [floorZone, setFloorZone] = useState("Main Dining");
@@ -136,12 +139,16 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
       return setError("Enter the guest name, date and time.");
     await submit(() => addDoc(path("reservations"), {
       ...booking, partySize: Math.max(1, Number(booking.partySize) || 1),
+      duration: Math.max(30, Number(booking.duration) || 75),
       guestName: booking.guestName.trim(), phone: booking.phone.trim(),
-      table: booking.table.trim(), notes: booking.notes.trim(),
+      email: booking.email.trim(), table: booking.table.trim(),
+      zone: booking.zone, source: booking.source,
+      tags: booking.tags.split(",").map(v => v.trim()).filter(Boolean),
+      notes: booking.notes.trim(),
       status: "booked", createdAt: serverTimestamp(),
       createdBy: auth.currentUser?.uid || ""
     }), "Reservation saved.");
-    setBooking({ guestName: "", phone: "", date: "", time: "", partySize: "2", table: "", notes: "" });
+    setBooking({ guestName: "", phone: "", email: "", date: "", time: "", duration: "75", partySize: "2", table: "", zone: "Main Dining", source: "walk-in", tags: "", notes: "" });
   }
 
   async function reservationStatus(item, status) {
@@ -351,34 +358,63 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
     {error && <div className="ge-alert error">{error}</div>}
     {message && <div className="ge-alert success">{message}</div>}
 
-    {tab === "reservations" && <div className="ge-grid">
-      <form className="ge-panel" onSubmit={addReservation}>
+    {tab === "reservations" && <div className="ge-reservations">
+      <form className="ge-panel ge-booking-form" onSubmit={addReservation}>
         <h2><CalendarDays size={18}/> New reservation</h2>
         <label>Guest name<input required value={booking.guestName} onChange={e => setBooking({...booking, guestName:e.target.value})}/></label>
-        <label>Phone<input value={booking.phone} onChange={e => setBooking({...booking, phone:e.target.value})}/></label>
+        <div className="ge-row">
+          <label>Phone<input value={booking.phone} onChange={e => setBooking({...booking, phone:e.target.value})}/></label>
+          <label>Email (optional)<input type="email" value={booking.email} onChange={e => setBooking({...booking, email:e.target.value})}/></label>
+        </div>
         <div className="ge-row">
           <label>Date<input type="date" required value={booking.date} onChange={e => setBooking({...booking, date:e.target.value})}/></label>
           <label>Time<input type="time" required value={booking.time} onChange={e => setBooking({...booking, time:e.target.value})}/></label>
         </div>
         <div className="ge-row">
           <label>Party size<input type="number" min="1" value={booking.partySize} onChange={e => setBooking({...booking, partySize:e.target.value})}/></label>
-          <label>Table (optional)<input value={booking.table} onChange={e => setBooking({...booking, table:e.target.value})}/></label>
+          <label>Duration<select value={booking.duration} onChange={e => setBooking({...booking,duration:e.target.value})}><option value="60">60 minutes</option><option value="75">75 minutes</option><option value="90">90 minutes</option><option value="120">120 minutes</option></select></label>
         </div>
+        <div className="ge-row">
+          <label>Preferred area<select value={booking.zone} onChange={e => setBooking({...booking,zone:e.target.value})}>{floorZones.map(z => <option key={z}>{z}</option>)}</select></label>
+          <label>Table (optional)<input value={booking.table} onChange={e => setBooking({...booking,table:e.target.value})} placeholder="Table name / number"/></label>
+        </div>
+        <label>Booking source<select value={booking.source} onChange={e => setBooking({...booking,source:e.target.value})}><option value="walk-in">Walk-in</option><option value="phone">Phone</option><option value="facebook">Facebook / Messenger</option><option value="website">Website / Online</option></select></label>
+        <label>Tags (comma-separated)<input value={booking.tags} onChange={e => setBooking({...booking,tags:e.target.value})} placeholder="Birthday, high chair, allergy alert"/></label>
         <label>Notes<textarea value={booking.notes} onChange={e => setBooking({...booking, notes:e.target.value})}/></label>
         <button className="ge-primary" disabled={busy}><Plus size={16}/> Save reservation</button>
       </form>
-      <div className="ge-panel">
-        <h2>Reservation list</h2>
-        {!reservations.length && <p className="ge-empty">No reservations recorded yet.</p>}
-        <div className="ge-records">{reservations.slice().sort((a,b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`)).map(r =>
-          <article className="ge-record" key={r.id}>
-            <div><strong>{r.guestName}</strong><small>{r.date} · {r.time} · {r.partySize} guest(s){r.table ? ` · Table ${r.table}` : ""}</small><small>{r.phone}</small></div>
-            <div className="ge-actions"><span className={`ge-status ${r.status}`}>{r.status}</span>
-              <select aria-label="Reservation status" value={r.status || "booked"} onChange={e => reservationStatus(r,e.target.value)} disabled={busy}>
-                {["booked","arrived","seated","completed","cancelled","no_show"].map(s => <option key={s} value={s}>{s.replace("_"," ")}</option>)}
-              </select>
-            </div>
-          </article>)}</div>
+      <div className="ge-panel ge-booking-board">
+        <div className="ge-reservation-toolbar">
+          <div><h2>Upcoming bookings</h2><p className="ge-note">Chronological service view with arrival alerts.</p></div>
+          <div className="ge-view-switch"><button type="button" className={reservationView === "agenda" ? "active" : ""} onClick={() => setReservationView("agenda")}>Agenda</button><button type="button" className={reservationView === "timeline" ? "active" : ""} onClick={() => setReservationView("timeline")}>Table timeline</button></div>
+        </div>
+        <div className="ge-reservation-filters">
+          {[
+            ["all","All"],["booked","Confirmed"],["seated","Seated"],["completed","Completed"],["no_show","No-show"],["cancelled","Cancelled"]
+          ].map(([value,label]) => <button type="button" key={value} className={reservationFilter === value ? "active" : ""} onClick={() => setReservationFilter(value)}>{label}</button>)}
+        </div>
+        {reservationView === "agenda" ? <div className="ge-records">
+          {reservations.filter(r => reservationFilter === "all" || (reservationFilter === "seated" ? ["arrived","seated"].includes(r.status) : (r.status || "booked") === reservationFilter)).slice().sort((a,b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`)).map(r => {
+            const start = new Date(`${r.date}T${r.time || "00:00"}`);
+            const lateMins = Math.floor((Date.now() - start.getTime()) / 60000);
+            const late = ["booked","arrived"].includes(r.status || "booked") && r.date === new Date().toLocaleDateString("en-CA") && lateMins >= 10;
+            const canNoShow = late && lateMins >= 15;
+            return <article className="ge-record ge-reservation-record" key={r.id}>
+              <div className="ge-reservation-main"><strong>{r.guestName}</strong><small>{r.date} · {r.time} · {r.partySize} guest(s) · {r.duration || 75} min</small><small>{r.phone || "No phone"}{r.email ? ` · ${r.email}` : ""}</small><small>{r.zone || "Main Dining"}{r.table ? ` · Table ${r.table}` : ""} · {r.source || "walk-in"}</small>{Array.isArray(r.tags) && r.tags.length > 0 && <div className="ge-booking-tags">{r.tags.map(tag => <span key={tag}>{tag}</span>)}</div>}{r.notes && <small>{r.notes}</small>}{late && <span className="ge-late-flag">Late by {lateMins} min</span>}</div>
+              <div className="ge-actions"><span className={`ge-status ${r.status || "booked"}`}>{r.status === "booked" ? "Confirmed" : (r.status || "booked").replace("_"," ")}</span>
+                <select aria-label="Reservation status" value={r.status || "booked"} onChange={e => reservationStatus(r,e.target.value)} disabled={busy}>{["booked","arrived","seated","completed","cancelled","no_show"].map(v => <option key={v} value={v}>{v === "booked" ? "Confirmed" : v.replace("_"," ")}</option>)}</select>
+                {canNoShow && <button type="button" className="ge-no-show" disabled={busy} onClick={() => reservationStatus(r,"no_show")}>Release table · No-show</button>}
+              </div>
+            </article>;
+          })}
+          {!reservations.some(r => reservationFilter === "all" || (reservationFilter === "seated" ? ["arrived","seated"].includes(r.status) : (r.status || "booked") === reservationFilter)) && <p className="ge-empty">No bookings in this filter.</p>}
+        </div> : <div className="ge-timeline-wrap">
+          <label className="ge-timeline-date">Service date<input type="date" value={timelineDate} onChange={e => setTimelineDate(e.target.value)}/></label>
+          <div className="ge-timeline"><div className="ge-timeline-head"><span>Table</span>{Array.from({length:13},(_,i) => <span key={i}>{String(i+9).padStart(2,"0")}:00</span>)}</div>
+            {tables.slice().sort((a,b) => String(a.name).localeCompare(String(b.name),undefined,{numeric:true})).map(t => <div className="ge-timeline-row" key={t.id}><strong>{t.name}<small>{t.seats || 2} seats</small></strong><div className="ge-timeline-track">{reservations.filter(r => r.date === timelineDate && (r.table === t.name || r.table === t.id) && !["cancelled","no_show"].includes(r.status)).map(r => {const [hh,mm]=String(r.time || "09:00").split(":").map(Number);const left=Math.max(0,Math.min(100,((hh*60+mm-540)/780)*100));const width=Math.max(2,Math.min(100-left,((Number(r.duration)||75)/780)*100));return <div key={r.id} className={`ge-timeline-booking ${r.status || "booked"}`} style={{left:`${left}%`,width:`${width}%`}} title={`${r.guestName} · ${r.time} · ${r.partySize} guests`}>{r.guestName}</div>;})}</div></div>)}
+          </div>
+          <p className="ge-note">Empty track space indicates unbooked table time. Timeline covers 09:00–22:00; assign a table to place a booking.</p>
+        </div>}
       </div>
     </div>}
 
