@@ -110,10 +110,34 @@ export async function recordCashMovement({
     if(type==="no_sale"&&!managerApprovalId) throw new Error("Manager approval is required to open the drawer without a sale.");
     const change={pay_in:"payIns",safe_drop:"cashDrops",payout:"payouts",cash_refund:"cashRefunds"}[type];
     if(change) tx.update(sessionRef,{[change]:(Number(s[change])||0)+value,updatedAt:serverTimestamp()});
+    if(type==="safe_drop") {
+      const safe=await tx.get(r.safe);
+      const balance=Number(safe.data()?.balance)||0;
+      tx.set(r.safe,{balance:round(balance+value),updatedAt:serverTimestamp(),updatedBy:actorUid},{merge:true});
+    }
     tx.set(movementRef,{type,amount:value,reason:clean(reason),category:clean(category),accountCode,receiptUrl,reference:clean(reference),shiftId,terminalId,actorUid,managerApprovalId:managerApprovalId||null,businessDate:businessDate||s.businessDate||null,createdAt:serverTimestamp()});
     audit(tx,db,store,{action:`cash_${type}`,entityType:"cash_movement",entityId:movementRef.id,actorUid,terminalId,shiftId,managerApprovalId,details:{amount:value,reason:clean(reason),category:clean(category)}});
   });
   return movementRef.id;
+}
+
+/** Attach actual POS cash tender/refund totals to the active shift exactly once per order. */
+export async function recordCashTender({db,store,shiftId,orderId,cashTendered=0,cashRefund=0,actorUid,terminalId="default"}) {
+  assertActor(actorUid);
+  if(!clean(orderId)) throw new Error("A POS order ID is required.");
+  const sessionRef=sessionPath(db,store,shiftId);
+  const tender=assertMoney(cashTendered,"Cash tender"),refund=assertMoney(cashRefund,"Cash refund");
+  const id=`tender_${shiftId}_${orderId}`,movementRef=movementPath(db,store,id);
+  await runTransaction(db,async tx=>{
+    const [session,existing]=await Promise.all([tx.get(sessionRef),tx.get(movementRef)]);
+    if(existing.exists()) return;
+    if(!session.exists()||session.data().status!=="open") throw new Error("Cash tender requires an open cashier shift.");
+    if(session.data().terminalId!==terminalId) throw new Error("POS terminal does not own this shift.");
+    tx.update(sessionRef,{cashSales:(Number(session.data().cashSales)||0)+tender,cashRefunds:(Number(session.data().cashRefunds)||0)+refund,updatedAt:serverTimestamp()});
+    tx.set(movementRef,{type:"pos_tender",orderId,cashTendered:tender,cashRefund:refund,shiftId,terminalId,actorUid,createdAt:serverTimestamp()});
+    audit(tx,db,store,{action:"pos_cash_tender_recorded",entityType:"cash_tender",entityId:id,actorUid,terminalId,shiftId,details:{orderId,cashTendered:tender,cashRefund:refund}});
+  });
+  return id;
 }
 
 /** X reading is a non-resetting snapshot; it does not close or reset the shift. */
@@ -193,7 +217,7 @@ export async function recordSafeDeposit({db,store,amount,depositSlipUrl,bankRefe
   await runTransaction(db,async tx=>{
     const safe=await tx.get(r.safe),balance=Number(safe.data()?.balance)||0;
     if(value>balance+0.001) throw new Error("Deposit exceeds the recorded safe balance.");
-    tx.update(r.safe,{balance:round(balance-value),updatedAt:serverTimestamp(),updatedBy:actorUid});
+    tx.set(r.safe,{balance:round(balance-value),updatedAt:serverTimestamp(),updatedBy:actorUid},{merge:true});
     tx.set(depositRef,{amount:value,depositSlipUrl,bankReference:clean(bankReference),status:"deposited",actorUid,createdAt:serverTimestamp()});
     audit(tx,db,store,{action:"safe_to_bank_deposit",entityType:"safe_deposit",entityId:depositRef.id,actorUid,details:{amount:value,bankReference:clean(bankReference)}});
   });
