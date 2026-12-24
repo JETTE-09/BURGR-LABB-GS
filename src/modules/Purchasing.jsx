@@ -1,196 +1,61 @@
-import React, { useEffect, useState } from "react";
-import { auth, db } from "../firebase";
-import { addDoc, collection, doc, onSnapshot, serverTimestamp } from "firebase/firestore";
-import { receivePurchaseOrderLine } from "../services/purchasingTransactions";
-import { getInventoryAlerts } from "../services/inventoryAlerts";
-import { Plus, Truck, ClipboardList, PackageCheck } from "lucide-react";
+import React,{useEffect,useMemo,useState} from "react";
+import {auth,db} from "../firebase";
+import {addDoc,collection,doc,onSnapshot,serverTimestamp,updateDoc} from "firebase/firestore";
+import {postGoodsReceipt} from "../services/purchasingTransactions";
+import {getInventoryAlerts} from "../services/inventoryAlerts";
+import {ClipboardList,Truck,PackageCheck,Plus,Printer,Copy,CheckCircle2,AlertTriangle} from "lucide-react";
 
-const STORE = "burgr-labb";
-const money = n => "₱" + Number(n || 0).toFixed(2);
+const STORE="burgr-labb",money=n=>"₱"+Number(n||0).toLocaleString("en-PH",{minimumFractionDigits:2,maximumFractionDigits:2}),today=()=>new Date().toISOString().slice(0,10);
+const path=(...p)=>["stores",STORE,...p];
+const termsDays=t=>({"Net 7":7,"Net 15":15,"Net 30":30}[t]||0);
+const statusLabel=s=>({draft:"Draft",pending_approval:"Pending approval",sent:"Sent / Ordered",ordered:"Sent / Ordered",partially_received:"Partially received",fully_received:"Fully received",cancelled:"Cancelled"}[s]||s||"Draft");
 
-export default function Purchasing() {
-  const [products,setProducts] = useState([]);
-  const [suppliers,setSuppliers] = useState([]);
-  const [orders,setOrders] = useState([]);
-  const [supplierId,setSupplierId] = useState("");
-  const [reference,setReference] = useState("");
-  const [notes,setNotes] = useState("");
-  const [lines,setLines] = useState([]);
-  const [productId,setProductId] = useState("");
-  const [qty,setQty] = useState("");
-  const [cost,setCost] = useState("");
-  const [receiveQty,setReceiveQty] = useState({});
-  const [receiptIds,setReceiptIds] = useState({});
-  const [busy,setBusy] = useState(false);
-  const [error,setError] = useState("");
-  const [message,setMessage] = useState("");
-
-  useEffect(() => onSnapshot(collection(db,"stores",STORE,"inventory"),
-    snap => setProducts(snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.name||"").localeCompare(b.name||""))),
-    err => setError("Could not load products: "+err.message)
-  ),[]);
-
-  useEffect(() => onSnapshot(collection(db,"stores",STORE,"purchasing","suppliers","records"),
-    snap => setSuppliers(snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.name||"").localeCompare(b.name||""))),
-    err => setError("Could not load suppliers: "+err.message)
-  ),[]);
-
-  useEffect(() => onSnapshot(collection(db,"stores",STORE,"purchasing","orders","records"),
-    snap => setOrders(snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0))),
-    err => setError("Could not load purchase orders: "+err.message)
-  ),[]);
-
-  function addLine() {
-    setError("");
-    const product=products.find(p=>p.id===productId);
-    const q=Number(qty),c=Number(cost);
-    if(!product) return setError("Select a product.");
-    if(!Number.isFinite(q)||q<=0) return setError("Enter an ordered quantity greater than zero.");
-    if(!Number.isFinite(c)||c<0) return setError("Enter a valid unit cost.");
-    if(lines.some(l=>l.productId===productId)) return setError("This product is already on the order.");
-    setLines([...lines,{productId,productName:product.name,sku:product.sku||"",orderedQty:q,receivedQty:0,unitCost:c}]);
-    setProductId("");setQty("");setCost("");
-  }
-
-  async function createOrder(e) {
-    e.preventDefault();setError("");setMessage("");
-    const selected=suppliers.find(s=>s.id===supplierId&&s.active!==false);
-    if(!selected) return setError("Select an active supplier from the supplier directory.");
-    if(!lines.length) return setError("Add at least one product.");
-    setBusy(true);
-    try {
-      const total=lines.reduce((sum,l)=>sum+l.orderedQty*l.unitCost,0);
-      await addDoc(collection(db,"stores",STORE,"purchasing","orders","records"),{
-        supplierId:selected.id,supplierName:selected.name,supplier:selected.name,
-        reference:reference.trim(),notes:notes.trim(),lines,total,status:"ordered",
-        createdAt:serverTimestamp(),createdBy:auth.currentUser?.uid||null,updatedAt:serverTimestamp()
-      });
-      setSupplierId("");setReference("");setNotes("");setLines([]);
-      setMessage("Purchase order created and linked to the supplier.");
-    } catch(err) {setError("Could not create purchase order: "+err.message);}
-    finally {setBusy(false);}
-  }
-
-  async function receiveLine(order,index) {
-    setError("");setMessage("");
-    const line=order.lines[index];
-    const key=`${order.id}_${index}`;
-    const amount=Number(receiveQty[key]);
-    if(!Number.isFinite(amount)||amount<=0) return setError("Enter a received quantity greater than zero.");
-    if(amount>Number(line.orderedQty)-Number(line.receivedQty||0)) return setError("Received quantity exceeds the outstanding quantity.");
-    if(!auth.currentUser) return setError("Your session has expired. Sign in again.");
-
-    let receiptId=receiptIds[key];
-    if(!receiptId) {
-      receiptId=doc(collection(db,"stores",STORE,"purchasing","receipts","records")).id;
-      setReceiptIds(v=>({...v,[key]:receiptId}));
-    }
-    setBusy(true);
-    try {
-      const result=await receivePurchaseOrderLine({
-        db,store:STORE,orderId:order.id,lineIndex:index,productId:line.productId,
-        quantity:amount,receiptId,actorUid:auth.currentUser.uid
-      });
-      setReceiveQty(v=>({...v,[key]:""}));
-      setReceiptIds(v=>{const next={...v};delete next[key];return next;});
-      setMessage(result.duplicate
-        ?"This receipt was already processed; stock was not added again."
-        :`${amount} × ${line.productName} received and added to stock.`);
-    } catch(err) {setError("Could not receive stock: "+err.message);}
-    finally {setBusy(false);}
-  }
-
-  const replenishmentAlerts = getInventoryAlerts(products);
-  const pending=orders.filter(o=>o.status!=="received");
-  const received=orders.filter(o=>o.status==="received");
-
-  return <section className="ic-workspace">
-    <div className="ic-heading"><div><div className="eyebrow">SUPPLIERS & PROCUREMENT</div><h1>Purchasing</h1><p className="lead">Create supplier-linked purchase orders and record actual deliveries.</p></div></div>
-    <div className="ic-summary">
-      <div><ClipboardList/><span>Total purchase orders</span><strong>{orders.length}</strong></div>
-      <div><Truck/><span>Open / partial</span><strong>{pending.length}</strong></div>
-      <div><PackageCheck/><span>Fully received</span><strong>{received.length}</strong></div>
-    </div>
-    {error&&<div className="ic-alert error">{error}</div>}
-    {message&&<div className="ic-alert success">{message}</div>}
-
-    <div className="ic-list-panel">
-      <div className="ic-list-heading">
-        <div><h2>Replenishment reminders</h2>
-          <p>Based on current stock and configured reorder levels. Suggestions do not create orders automatically.</p>
-        </div>
-      </div>
-      {!replenishmentAlerts.length
-        ? <p className="ic-empty">No low-stock or out-of-stock items.</p>
-        : <div className="ic-table-wrap"><table className="ic-table">
-          <thead><tr><th>Item</th><th>On hand</th><th>Reorder level</th><th>Suggested quantity</th><th></th></tr></thead>
-          <tbody>{replenishmentAlerts.map(item=><tr key={item.id}>
-            <td><strong>{item.name || "Unnamed item"}</strong>
-              <small className="sc-sub">{item.alertStatus === "out_of_stock" ? "Out of stock" : "Low stock"}</small>
-            </td>
-            <td>{item.stockOnHand} {item.unit || ""}</td>
-            <td>{item.reorderThreshold ?? "Not set"}</td>
-            <td>{item.suggestedQuantity == null ? "Set reorder level" : item.suggestedQuantity}</td>
-            <td><button type="button" className="ic-secondary" onClick={()=>{
-              setProductId(item.id);
-              setQty(item.suggestedQuantity > 0 ? String(item.suggestedQuantity) : "");
-              setCost(item.costPrice == null ? "" : String(item.costPrice));
-              setError("");
-              setMessage("Item selected. Confirm its quantity, unit cost and supplier before creating the order.");
-            }}>Use item</button></td>
-          </tr>)}</tbody>
-        </table></div>}
-    </div>
-
-    <form className="ic-form" onSubmit={createOrder}>
-      <div className="ic-form-heading"><div><h2>New purchase order</h2><p>Select a supplier already registered in the supplier directory.</p></div><Plus size={20}/></div>
-      <div className="ic-fields">
-        <label>Supplier *
-          <select required value={supplierId} onChange={e=>setSupplierId(e.target.value)}>
-            <option value="">Select an active supplier</option>
-            {suppliers.filter(s=>s.active!==false).map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
-          {!suppliers.some(s=>s.active!==false)&&<small>Add an active supplier in the Suppliers section first.</small>}
-        </label>
-        <label>Supplier reference / PO number<input value={reference} onChange={e=>setReference(e.target.value)} placeholder="Optional reference"/></label>
-        <label className="ic-wide">Notes<textarea rows="2" value={notes} onChange={e=>setNotes(e.target.value)} placeholder="Delivery terms or purchasing notes"/></label>
-      </div>
-      <div className="pu-line-entry">
-        <label>Product<select value={productId} onChange={e=>{setProductId(e.target.value);const p=products.find(x=>x.id===e.target.value);setCost(p?.costPrice==null?"":String(p.costPrice));}}>
-          <option value="">Select an inventory product</option>
-          {products.filter(p=>p.active!==false).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
-        </select></label>
-        <label>Order quantity<input type="number" min="0.001" step="any" value={qty} onChange={e=>setQty(e.target.value)} placeholder="Quantity"/></label>
-        <label>Unit cost (₱)<input type="number" min="0" step="0.01" value={cost} onChange={e=>setCost(e.target.value)} placeholder="Cost"/></label>
-        <button type="button" className="ic-secondary" onClick={addLine}>Add line</button>
-      </div>
-      {lines.length>0&&<div className="ic-table-wrap"><table className="ic-table">
-        <thead><tr><th>Product</th><th>Quantity</th><th>Unit cost</th><th>Line total</th><th></th></tr></thead>
-        <tbody>{lines.map((l,i)=><tr key={l.productId}><td>{l.productName}</td><td>{l.orderedQty}</td><td>{money(l.unitCost)}</td><td>{money(l.orderedQty*l.unitCost)}</td><td><button type="button" className="pu-remove" onClick={()=>setLines(lines.filter((_,j)=>j!==i))}>Remove</button></td></tr>)}</tbody>
-      </table><div className="pu-total">Order total <strong>{money(lines.reduce((s,l)=>s+l.orderedQty*l.unitCost,0))}</strong></div></div>}
-      <div className="ic-form-actions"><button className="ic-primary" type="submit" disabled={busy||!lines.length||!supplierId}>{busy?"Saving…":"Create purchase order"}</button></div>
-    </form>
-
-    <div className="ic-list-panel">
-      <div className="ic-list-heading"><div><h2>Purchase orders</h2><p>Receive deliveries against outstanding quantities. Only received quantities update inventory.</p></div></div>
-      {!orders.length?<p className="ic-empty">No purchase orders recorded yet.</p>:<div className="pu-orders">
-        {orders.map(order=><article className="pu-order" key={order.id}>
-          <div className="pu-order-head"><div><strong>{order.supplierName||order.supplier||"Supplier"}</strong><p>{order.reference||"No supplier reference"} · {order.createdAt?.toDate?order.createdAt.toDate().toLocaleDateString():"Date pending"}</p></div>
-            <div className="pu-order-total"><strong>{money(order.total)}</strong><span className={`ic-status ${order.status==="received"?"active":"inactive"}`}>{(order.status||"ordered").replaceAll("_"," ")}</span></div>
-          </div>
-          {order.notes&&<p className="pu-notes">{order.notes}</p>}
-          <div className="ic-table-wrap"><table className="ic-table">
-            <thead><tr><th>Product</th><th>Ordered</th><th>Received</th><th>Outstanding</th><th>Receive now</th><th></th></tr></thead>
-            <tbody>{(order.lines||[]).map((line,i)=>{
-              const outstanding=Number(line.orderedQty)-Number(line.receivedQty||0);
-              return <tr key={line.productId}><td>{line.productName}</td><td>{line.orderedQty}</td><td>{line.receivedQty||0}</td><td>{outstanding}</td>
-                <td>{outstanding>0?<input className="pu-receive-input" type="number" min="0.001" max={outstanding} step="any" value={receiveQty[`${order.id}_${i}`]||""} onChange={e=>setReceiveQty(v=>({...v,[`${order.id}_${i}`]:e.target.value}))} placeholder="Qty"/>:"Complete"}</td>
-                <td>{outstanding>0&&<button className="ic-secondary pu-receive" disabled={busy} onClick={()=>receiveLine(order,i)}>Receive</button>}</td>
-              </tr>;
-            })}</tbody>
-          </table></div>
-        </article>)}
-      </div>}
-    </div>
-  </section>;
+export default function Purchasing(){
+ const [items,setItems]=useState([]),[suppliers,setSuppliers]=useState([]),[orders,setOrders]=useState([]),[receipts,setReceipts]=useState([]),[bills,setBills]=useState([]),[role,setRole]=useState("");
+ const [tab,setTab]=useState("orders"),[supplierId,setSupplierId]=useState(""),[requiredDate,setRequiredDate]=useState(""),[notes,setNotes]=useState(""),[lines,setLines]=useState([]),[sku,setSku]=useState(""),[qty,setQty]=useState(""),[price,setPrice]=useState("");
+ const [receiving,setReceiving]=useState(null),[receiveLines,setReceiveLines]=useState({}),[invoice,setInvoice]=useState({number:"",date:today(),amount:"",mode:"terms"}),[direct,setDirect]=useState(false);
+ const [directSupplier,setDirectSupplier]=useState(""),[error,setError]=useState(""),[message,setMessage]=useState(""),[busy,setBusy]=useState(false);
+ useEffect(()=>onSnapshot(collection(db,...path("inventory")),s=>setItems(s.docs.map(d=>({id:d.id,...d.data()}))),e=>setError(e.message)),[]);
+ useEffect(()=>onSnapshot(collection(db,...path("purchasing","suppliers","records")),s=>setSuppliers(s.docs.map(d=>({id:d.id,...d.data()}))),e=>setError(e.message)),[]);
+ useEffect(()=>onSnapshot(collection(db,...path("purchasing","orders","records")),s=>setOrders(s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0))),e=>setError(e.message)),[]);
+ useEffect(()=>onSnapshot(collection(db,...path("purchasing","receipts","records")),s=>setReceipts(s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0))),e=>setError(e.message)),[]);
+ useEffect(()=>onSnapshot(collection(db,...path("purchasing","bills","records")),s=>setBills(s.docs.map(d=>({id:d.id,...d.data()}))),e=>setError(e.message)),[]);
+ useEffect(()=>onSnapshot(doc(db,...path("members",auth.currentUser?.uid||"_")),s=>setRole(s.exists()?s.data().role||"":""),()=>setRole("")),[]);
+ const owner=["owner","admin"].includes(role),manager=["owner","admin","manager","kitchen_manager"].includes(role);
+ const activeSuppliers=suppliers.filter(s=>(s.status||"active")==="active"&&s.active!==false);
+ const selectedSupplier=suppliers.find(s=>s.id===supplierId);
+ const total=lines.reduce((a,l)=>a+l.orderedQty*l.unitCost,0);
+ const onOrder=useMemo(()=>{const m={};orders.filter(o=>!["fully_received","cancelled"].includes(o.status)).forEach(o=>(o.lines||[]).forEach(l=>{m[l.productId]=(m[l.productId]||0)+Math.max(0,Number(l.orderedQty||0)-Number(l.receivedQty||0)-Number(l.cancelledQty||0))*Number(l.purchaseToBase||1);}));return m;},[orders]);
+ const alerts=getInventoryAlerts(items);
+ const suggestions=items.filter(i=>i.isMenuItem!==true&&i.primarySupplierId).map(i=>({...i,suggested:Math.max(0,Number(i.parWeekday??i.parLevel??i.reorderPoint??i.reorderLevel??i.reorderThreshold??0)-Number(i.stockOnHand||0)-Number(onOrder[i.id]||0))})).filter(i=>i.suggested>0);
+ const grouped=suggestions.reduce((a,i)=>{(a[i.primarySupplierId]??=[]).push(i);return a;},{});
+ function addLine(){const item=items.find(i=>i.id===sku),q=Number(qty),c=Number(price);if(!item||!Number.isFinite(q)||q<=0||!Number.isFinite(c)||c<0)return setError("Choose an SKU and enter a valid quantity and pack price.");if(lines.some(l=>l.productId===sku))return setError("SKU is already on this PO.");setLines(v=>[...v,{productId:item.id,productName:item.name,sku:item.sku||item.id,orderedQty:q,receivedQty:0,rejectedQty:0,purchaseUnit:item.purchaseUnit||item.countUnit||item.unit||"unit",purchaseToBase:Number(item.purchaseToBase||item.countToBase||1),baseUnit:item.baseUnit||item.unit||"unit",unitCost:c,lastPaidPrice:Number(item.lastPaidPrice??item.costPrice??item.unitCost??0)}]);setSku("");setQty("");setPrice("");setError("");}
+ async function createPO(e){e?.preventDefault();setError("");setMessage("");if(!manager)return setError("Manager access is required.");if(!selectedSupplier||!lines.length)return setError("Select a supplier and add at least one line.");if(total>=10000&&!owner)return setError("POs of ₱10,000 or more require Owner/Admin approval. Save as draft first.");setBusy(true);try{const ref=await addDoc(collection(db,...path("purchasing","orders","records")),{poNumber:"PO-"+Date.now().toString().slice(-8),supplierId,supplierName:selectedSupplier.name,requiredDate,notes,lines,total,status:"draft",createdBy:auth.currentUser?.uid||null,createdAt:serverTimestamp(),updatedAt:serverTimestamp()});setMessage("Draft PO "+ref.id+" created.");setLines([]);setNotes("");setRequiredDate("");}catch(e){setError(e.message);}finally{setBusy(false);}}
+ async function updatePO(o,status){setError("");setBusy(true);try{if(status==="sent"&&!owner)return setError("Only Owner/Admin can approve and send a PO.");if(status==="pending_approval"&&o.total<10000&&!manager)return setError("Manager access required.");await updateDoc(doc(db,...path("purchasing","orders","records",o.id)),{status,approvedBy:status==="sent"?auth.currentUser?.uid:null,approvedAt:status==="sent"?serverTimestamp():null,updatedAt:serverTimestamp(),updatedBy:auth.currentUser?.uid});setMessage("PO status updated.");}catch(e){setError(e.message);}finally{setBusy(false);}}
+ function startReceive(o){setReceiving(o);setDirect(false);setReceiveLines(Object.fromEntries((o.lines||[]).map(l=>[l.productId,{receivedQty:String(Math.max(0,Number(l.orderedQty)-Number(l.receivedQty||0)-Number(l.cancelledQty||0))),rejectedQty:"0",reason:"",expiryDate:"",batchDate:"",temperature:"",packagingIntact:true}])));setInvoice({number:"",date:today(),amount:String(o.total||""),mode:termsDays(suppliers.find(s=>s.id===o.supplierId)?.terms)?"terms":"COD"});}
+ async function confirmReceive(e){e.preventDefault();if(!receiving)return;setBusy(true);setError("");try{const supplier=suppliers.find(s=>s.id===(receiving.supplierId||directSupplier));const payload=Object.entries(receiveLines).map(([productId,v])=>{const po=(receiving.lines||[]).find(l=>l.productId===productId)||items.find(i=>i.id===productId)||{};return {...po,productId,receivedQty:Number(v.receivedQty),rejectedQty:Number(v.rejectedQty),rejectionReason:v.reason,expiryDate:v.expiryDate,batchDate:v.batchDate,temperature:v.temperature,packagingIntact:v.packagingIntact,unitCost:Number(po.unitCost??v.unitCost??0),purchaseToBase:Number(po.purchaseToBase||1)};}).filter(l=>l.receivedQty>0);if(!payload.length)throw new Error("Enter at least one received quantity.");const id=doc(collection(db,...path("purchasing","receipts","records"))).id;const result=await postGoodsReceipt({db,store:STORE,orderId:direct?null:receiving.id,receiptId:id,lines:payload,actorUid:auth.currentUser.uid,supplier,direct,invoice:{number:invoice.number,date:invoice.date,amount:Number(invoice.amount||0),termsDays:termsDays(supplier?.terms)},paymentMode:invoice.mode,notes:receiving.notes||""});setMessage(result.duplicate?"This GRN was already posted.":`GRN ${id} confirmed. Accepted goods posted to inventory and WAC recalculated.`);setReceiving(null);}catch(e){setError(e.message);}finally{setBusy(false);}}
+ async function makeDraftForSupplier(id,rows){const s=suppliers.find(x=>x.id===id);if(!s||!rows.length)return;setBusy(true);try{await addDoc(collection(db,...path("purchasing","orders","records")),{poNumber:"PO-"+Date.now().toString().slice(-8),supplierId:id,supplierName:s.name,lines:rows.map(i=>({productId:i.id,productName:i.name,orderedQty:i.suggested/Number(i.purchaseToBase||i.countToBase||1),receivedQty:0,unitCost:Number(i.costPrice||0),purchaseUnit:i.purchaseUnit||i.unit||"unit",purchaseToBase:Number(i.purchaseToBase||i.countToBase||1),baseUnit:i.baseUnit||i.unit||"unit"})),total:rows.reduce((n,i)=>n+i.suggested/Number(i.purchaseToBase||i.countToBase||1)*Number(i.costPrice||0),0),status:"draft",createdBy:auth.currentUser?.uid||null,createdAt:serverTimestamp()});setMessage("Draft PO created for "+s.name+". Review pack quantities and prices before sending.");}catch(e){setError(e.message);}finally{setBusy(false);}}
+ function copyPO(o){const text=[`PURCHASE ORDER ${o.poNumber||o.id}`,`Supplier: ${o.supplierName}`,`Deliver by: ${o.requiredDate||"To be confirmed"}`,"BURGR LABB",...(o.lines||[]).map(l=>`• ${l.productName}: ${l.orderedQty} ${l.purchaseUnit||"unit"} @ ${money(l.unitCost)} = ${money(l.orderedQty*l.unitCost)}`),`TOTAL: ${money(o.total)}`,o.notes||""].filter(Boolean).join("\n");navigator.clipboard?.writeText(text).then(()=>setMessage("PO text copied.")).catch(()=>setError("Clipboard unavailable."));}
+ function printPO(o){const text=[`PURCHASE ORDER ${o.poNumber||o.id}`,`Supplier: ${o.supplierName}`,`Required delivery: ${o.requiredDate||"—"}`,"BURGR LABB",...(o.lines||[]).map(l=>`${l.productName} | ${l.orderedQty} ${l.purchaseUnit||"unit"} | ${money(l.unitCost)} | ${money(l.orderedQty*l.unitCost)}`),`TOTAL: ${money(o.total)}`,o.notes||""].join("\n");const w=window.open("","_blank");if(!w)return setError("Allow pop-ups to print this PO.");w.document.write("<pre style='font:14px Arial;white-space:pre-wrap;padding:32px'>"+text.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]))+"</pre>");w.document.close();w.print();}
+ function startDirect(){setDirect(true);setReceiving({id:null,lines:items.filter(i=>i.isMenuItem!==true).map(i=>({productId:i.id,productName:i.name,unitCost:Number(i.costPrice||0),purchaseToBase:Number(i.purchaseToBase||i.countToBase||1),purchaseUnit:i.purchaseUnit||i.unit||"unit"})),supplierId:directSupplier,notes:"Direct receive / petty cash"});setReceiveLines({});setInvoice({number:"",date:today(),amount:"",mode:"Petty Cash"});}
+ return <section className="ic-workspace">
+  <div className="ic-heading"><div><div className="eyebrow">SUPPLIERS & PROCUREMENT</div><h1>Purchasing</h1><p className="lead">Purchase commitments, verified receiving, replenishment and invoice controls.</p></div></div>
+  <div className="ic-summary"><div><ClipboardList/><span>Purchase orders</span><strong>{orders.length}</strong></div><div><Truck/><span>Open / partial</span><strong>{orders.filter(o=>!["fully_received","cancelled"].includes(o.status)).length}</strong></div><div><PackageCheck/><span>GRNs posted</span><strong>{receipts.length}</strong></div><div><span>Unpaid bills</span><strong>{bills.filter(b=>b.status!=="paid").length}</strong></div></div>
+  {error&&<div className="ic-alert error">{error}</div>}{message&&<div className="ic-alert success">{message}</div>}
+  <div className="ic-tabs">{[["orders","Purchase orders"],["restock","Restock suggestions"],["grn","Goods received"],["ap","Invoice matching"]].map(([k,v])=><button type="button" className={tab===k?"active":""} onClick={()=>setTab(k)} key={k}>{v}</button>)}</div>
+  {tab==="orders"&&<>
+   <form className="ic-form" onSubmit={createPO}><div className="ic-form-heading"><div><h2><Plus size={18}/> New draft purchase order</h2><p>Drafts do not add inventory. Orders at ₱10,000+ require Owner/Admin approval before sending.</p></div></div>
+    <div className="ic-fields"><label>Supplier *<select required value={supplierId} onChange={e=>setSupplierId(e.target.value)}><option value="">Choose supplier</option>{activeSuppliers.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label><label>Required delivery date<input type="date" value={requiredDate} onChange={e=>setRequiredDate(e.target.value)}/></label><label className="ic-wide">Notes<textarea rows="2" value={notes} onChange={e=>setNotes(e.target.value)}/></label></div>
+    <div className="pu-line-entry"><label>Inventory SKU<select value={sku} onChange={e=>{setSku(e.target.value);const i=items.find(x=>x.id===e.target.value);setPrice(i?String(i.costPrice??i.unitCost??0):"");}}><option value="">Choose SKU</option>{items.filter(i=>i.isMenuItem!==true).map(i=><option value={i.id} key={i.id}>{i.name}</option>)}</select></label><label>Pack quantity<input type="number" min="0.001" step="any" value={qty} onChange={e=>setQty(e.target.value)}/></label><label>Pack price (₱)<input type="number" min="0" step="0.01" value={price} onChange={e=>setPrice(e.target.value)}/></label><button type="button" className="ic-secondary" onClick={addLine}>Add line</button></div>
+    {lines.length>0&&<div className="ic-table-wrap"><table className="ic-table"><thead><tr><th>Item / purchase unit</th><th>Qty</th><th>Pack price</th><th>Last paid / base cost</th><th>Normalized cost</th><th>Line total</th><th/></tr></thead><tbody>{lines.map(l=><tr key={l.productId}><td>{l.productName}<small>{l.purchaseUnit} · {l.purchaseToBase} {l.baseUnit}</small></td><td>{l.orderedQty}</td><td>{money(l.unitCost)}</td><td>{money(l.lastPaidPrice)}</td><td>{money(l.unitCost/l.purchaseToBase)} / {l.baseUnit}</td><td>{money(l.orderedQty*l.unitCost)}</td><td><button type="button" className="pu-remove" onClick={()=>setLines(v=>v.filter(x=>x.productId!==l.productId))}>Remove</button></td></tr>)}</tbody></table><div className="pu-total">PO total <strong>{money(total)}</strong></div></div>}
+    {selectedSupplier&&<p className="ic-hint">Supplier MOQ: {selectedSupplier.moq==null?"not set":money(selectedSupplier.moq)} · Free delivery: {selectedSupplier.freeDeliveryThreshold==null?"not set":money(selectedSupplier.freeDeliveryThreshold)} {selectedSupplier.freeDeliveryThreshold!=null&&total<Number(selectedSupplier.freeDeliveryThreshold)?"· Below free-delivery threshold":""} {selectedSupplier.moq!=null&&total<Number(selectedSupplier.moq)?"· Below MOQ":""}</p>}
+    <div className="ic-form-actions"><button className="ic-primary" disabled={busy||!manager||!lines.length}>Save draft PO</button></div>
+   </form>
+   <div className="ic-list-panel"><div className="ic-list-heading"><div><h2>Purchase order register</h2><p>Only Owner/Admin can approve and send POs.</p></div></div>{orders.length===0?<p className="ic-empty">No purchase orders yet.</p>:orders.map(o=><article className="pu-order" key={o.id}><div className="pu-order-head"><div><strong>{o.poNumber||o.id} · {o.supplierName}</strong><p>{o.requiredDate||"Delivery date not set"} · {statusLabel(o.status)}</p></div><div className="pu-order-total"><strong>{money(o.total)}</strong><span className="ic-status">{statusLabel(o.status)}</span></div></div><div className="ic-table-wrap"><table className="ic-table"><thead><tr><th>Item</th><th>Ordered</th><th>Received</th><th>Remaining</th><th>Pack price</th></tr></thead><tbody>{(o.lines||[]).map(l=><tr key={l.productId}><td>{l.productName}<small>{l.purchaseUnit||"unit"}</small></td><td>{l.orderedQty}</td><td>{l.receivedQty||0}</td><td>{Math.max(0,Number(l.orderedQty)-Number(l.receivedQty||0)-Number(l.cancelledQty||0))}</td><td>{money(l.unitCost)}</td></tr>)}</tbody></table></div><div className="ic-form-actions"><button type="button" className="ic-secondary" onClick={()=>copyPO(o)}><Copy size={14}/> Copy supplier text</button><button type="button" className="ic-secondary" onClick={()=>printPO(o)}><Printer size={14}/> Print / PDF</button>{o.status==="draft"&&<button type="button" className="ic-secondary" onClick={()=>updatePO(o,"pending_approval")} disabled={busy}>Submit for approval</button>}{owner&&["draft","pending_approval"].includes(o.status)&&<button type="button" className="ic-primary" onClick={()=>updatePO(o,"sent")} disabled={busy}><CheckCircle2 size={14}/> Approve & send</button>}{["sent","ordered","partially_received"].includes(o.status)&&<button type="button" className="ic-primary" onClick={()=>startReceive(o)}>Create GRN</button>}{!["fully_received","cancelled"].includes(o.status)&&owner&&<button type="button" className="ic-secondary" onClick={()=>updatePO(o,"cancelled")}>Cancel PO</button>}</div></article>)}</div>
+  </>}
+  {tab==="restock"&&<div className="ic-list-panel"><div className="ic-list-heading"><div><h2>Suggested replenishment</h2><p>Par − (on-hand + outstanding PO quantity), grouped by primary supplier. Quantities shown in base units.</p></div></div>{!suggestions.length?<p className="ic-empty">No supplier-mapped SKUs currently below par.</p>:Object.entries(grouped).map(([id,rows])=><div className="pu-order" key={id}><h3>{suppliers.find(s=>s.id===id)?.name||"Unassigned supplier"}</h3><div className="ic-table-wrap"><table className="ic-table"><thead><tr><th>SKU</th><th>On hand</th><th>On order</th><th>Par</th><th>Suggested base qty</th></tr></thead><tbody>{rows.map(i=><tr key={i.id}><td>{i.name}</td><td>{i.stockOnHand||0}</td><td>{onOrder[i.id]||0}</td><td>{i.parWeekday??i.parLevel??i.reorderPoint??i.reorderLevel??i.reorderThreshold??0}</td><td>{i.suggested}</td></tr>)}</tbody></table></div><button className="ic-primary" type="button" onClick={()=>makeDraftForSupplier(id,rows)} disabled={busy}>Create draft PO for {rows.length} SKU(s)</button></div>)}</div>}
+  {tab==="grn"&&<div className="ic-list-panel"><div className="ic-list-heading"><div><h2>Goods received notes</h2><p>Confirmed GRNs post accepted quantities only. Rejections remain recorded on the receipt.</p></div><button type="button" className="ic-primary" onClick={startDirect}>Direct receive / petty cash</button></div>{receipts.length===0?<p className="ic-empty">No GRNs recorded.</p>:receipts.map(g=><div className="sc-movement" key={g.id}><div><strong>{g.grnNumber||g.id} · {g.supplierName||"Walk-in"}</strong><p>{g.receivedAt?.slice(0,10)||"Date"} · {g.direct?"Direct receive":"PO "+g.purchaseOrderId} · {money(g.acceptedTotal)}</p><small>{(g.lines||[]).map(l=>l.productName+": accepted "+l.acceptedQty+", rejected "+l.rejectedQty).join(" · ")}</small></div><span className="ic-status active">Confirmed</span></div>)}</div>}
+  {tab==="ap"&&<div className="ic-list-panel"><h2>Supplier invoice matching</h2><p>Compare supplier invoice amounts with PO commitment and GRN accepted value before payment. Mismatches need review.</p>{!bills.length?<p className="ic-empty">No supplier bills created from GRNs yet. Enter an invoice number during receiving to create a bill.</p>:bills.map(b=>{const grn=receipts.find(g=>g.id===b.grnId),po=orders.find(o=>o.id===b.purchaseOrderId),delta=Number(b.amount)-Number(b.matchedAmount||0);return <div className="sc-movement" key={b.id}><div><strong>{b.invoiceNumber} · {b.supplierName}</strong><p>Due {b.dueDate} · Invoice {money(b.amount)} · GRN accepted {money(b.matchedAmount)}</p><small>PO {money(po?.total)} · {grn?.grnNumber||b.grnId} · {Math.abs(delta)>0.01?"Mismatch: "+money(delta):"Amount matched"}</small></div><span className={"ic-status "+(Math.abs(delta)>0.01?"inactive":"active")}>{Math.abs(delta)>0.01?"Review required":b.status}</span></div>;})}</div>}
+  {receiving&&<div className="ic-form"><div className="ic-form-heading"><div><h2>{direct?"Direct receive / petty cash":"Goods received note"}</h2><p>Record actual delivered packs, rejected quantity and quality checks. Accepted quantity alone enters stock.</p></div><button type="button" className="ic-secondary" onClick={()=>setReceiving(null)}>Close</button></div><form onSubmit={confirmReceive}><div className="ic-fields">{!direct&&<label>PO reference<input readOnly value={receiving.poNumber||receiving.id}/></label>}<label>Supplier<select value={direct?directSupplier:receiving.supplierId} onChange={e=>direct?setDirectSupplier(e.target.value):null} disabled={!direct}><option value="">Walk-in / select supplier</option>{suppliers.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label><label>Invoice / OR number<input value={invoice.number} onChange={e=>setInvoice(v=>({...v,number:e.target.value}))}/></label><label>Invoice date<input type="date" value={invoice.date} onChange={e=>setInvoice(v=>({...v,date:e.target.value}))}/></label><label>Invoice amount (₱)<input type="number" min="0" step="0.01" value={invoice.amount} onChange={e=>setInvoice(v=>({...v,amount:e.target.value}))}/></label><label>Payment type<select value={invoice.mode} onChange={e=>setInvoice(v=>({...v,mode:e.target.value}))}><option value="terms">Supplier credit / Net terms</option><option value="COD">COD</option><option value="Petty Cash">Petty Cash</option></select></label></div><div className="ic-table-wrap"><table className="ic-table"><thead><tr><th>Item / pack</th><th>Delivered</th><th>Rejected</th><th>Reason</th><th>Expiry / batch date</th><th>Temp °C</th><th>Packaging intact</th></tr></thead><tbody>{(receiving.lines||[]).map(l=>{const v=receiveLines[l.productId]||{};return <tr key={l.productId}><td>{l.productName}<small>{l.purchaseUnit||"unit"} · {l.purchaseToBase||1} {l.baseUnit||""} / pack</small></td><td><input type="number" min="0" step="any" value={v.receivedQty??""} onChange={e=>setReceiveLines(x=>({...x,[l.productId]:{...v,receivedQty:e.target.value}}))}/></td><td><input type="number" min="0" step="any" value={v.rejectedQty??"0"} onChange={e=>setReceiveLines(x=>({...x,[l.productId]:{...v,rejectedQty:e.target.value}}))}/></td><td><select value={v.reason||""} onChange={e=>setReceiveLines(x=>({...x,[l.productId]:{...v,reason:e.target.value}}))}><option value="">None</option>{["Bruised","Short-dated","Wrong SKU","Damaged","Temperature issue","Other"].map(s=><option key={s}>{s}</option>)}</select></td><td><input type="date" value={v.expiryDate||""} onChange={e=>setReceiveLines(x=>({...x,[l.productId]:{...v,expiryDate:e.target.value}}))}/></td><td><input type="number" step="0.1" value={v.temperature||""} onChange={e=>setReceiveLines(x=>({...x,[l.productId]:{...v,temperature:e.target.value}}))}/></td><td><input type="checkbox" checked={v.packagingIntact!==false} onChange={e=>setReceiveLines(x=>({...x,[l.productId]:{...v,packagingIntact:e.target.checked}}))}/></td></tr>;})}</tbody></table></div><div className="ic-form-actions"><button className="ic-primary" disabled={busy}>{busy?"Posting…":"Confirm GRN & post accepted stock"}</button></div></form></div>}
+ </section>;
 }
