@@ -8,9 +8,83 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <title>BURGR LABB | POS + ERP</title>
+    <style>
+      #startup-diagnostic {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 2147483647;
+        overflow: auto;
+        box-sizing: border-box;
+        padding: max(22px, env(safe-area-inset-top)) 18px max(22px, env(safe-area-inset-bottom));
+        background: #fff8ed;
+        color: #251b12;
+        font: 15px/1.5 system-ui, sans-serif;
+      }
+      #startup-diagnostic h1 { margin: 0 0 10px; font-size: 22px; }
+      #startup-diagnostic p { margin: 8px 0; }
+      #startup-diagnostic pre {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        padding: 14px;
+        border-radius: 10px;
+        background: #241f1a;
+        color: #fff;
+        font: 12px/1.45 ui-monospace, monospace;
+        user-select: text;
+      }
+      #startup-diagnostic button {
+        min-height: 46px;
+        padding: 0 18px;
+        border: 0;
+        border-radius: 9px;
+        background: #008f3d;
+        color: white;
+        font: 600 15px system-ui, sans-serif;
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>
+    <section id="startup-diagnostic" role="alert">
+      <h1>BURGR LABB startup diagnostic</h1>
+      <p>The app could not finish starting. Please send us the error shown below.</p>
+      <pre id="startup-diagnostic-detail">Waiting for startup error…</pre>
+      <button type="button" onclick="location.reload()">Reload app</button>
+    </section>
+    <script>
+      (() => {
+        const panel = document.getElementById("startup-diagnostic");
+        const detail = document.getElementById("startup-diagnostic-detail");
+        let shown = false;
+        function report(value) {
+          if (shown) return;
+          shown = true;
+          detail.textContent = String(value || "Unknown startup error").slice(0, 7000);
+          panel.style.display = "block";
+        }
+        window.addEventListener("error", event => {
+          const target = event.target;
+          if (target && target !== window) {
+            report("Failed to load: " + (target.src || target.href || target.tagName || "unknown resource"));
+          } else {
+            report((event.message || "JavaScript error") +
+              (event.filename ? "\n" + event.filename + ":" + event.lineno + ":" + event.colno : "") +
+              (event.error && event.error.stack ? "\n\n" + event.error.stack : ""));
+          }
+        }, true);
+        window.addEventListener("unhandledrejection", event => {
+          const reason = event.reason;
+          report(reason && reason.stack ? reason.stack : reason);
+        });
+        window.setTimeout(() => {
+          const root = document.getElementById("root");
+          if (!shown && root && root.childElementCount === 0) {
+            report("The JavaScript app did not render within 15 seconds. Check network access to the app's JavaScript files or a startup error that occurred before React mounted.");
+          }
+        }, 15000);
+      })();
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
