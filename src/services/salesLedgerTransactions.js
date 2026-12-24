@@ -102,9 +102,10 @@ export async function postSaleToLedger({
     const delivery = money(deliveryFee, "Delivery fee");
     const charge = money(serviceCharge, "Service charge");
     const tip = money(tips, "Tips");
-    const netSales = round(grossSales-promoDiscount-statutoryDiscount+delivery+charge+tip);
+    const netSales = round(grossSales-promoDiscount-statutoryDiscount);
+    const amountDue = round(netSales+delivery+charge+tip);
     if (promoDiscount+statutoryDiscount > grossSales+0.001) throw new Error("Discounts cannot exceed gross food sales.");
-    if (Math.abs(tenderTotal-netSales)>0.01) throw new Error("Tender total must exactly match the amount due.");
+    if (Math.abs(tenderTotal-amountDue)>0.01) throw new Error("Tender total must exactly match the amount due.");
     if (cashAmount > 0) {
       if (!shiftRef || !shiftSnap?.exists() || shiftSnap.data().status !== "open")
         throw new Error("Cash tender requires an active cashier shift.");
@@ -128,7 +129,7 @@ export async function postSaleToLedger({
       status: "completed", channel: channel || sale.serviceType || "POS",
       guestCount: Number.isInteger(guestCount) && guestCount>0 ? guestCount : null,
       lines, grossSales, promoDiscount, statutoryDiscount,
-      netSales, deliveryFee: delivery, serviceCharge: charge, tips: tip,
+      netSales, deliveryFee: delivery, serviceCharge: charge, tips: tip, amountDue,
       taxBreakdown: taxBreakdown || {}, discounts: discountBreakdown || {},
       totalCogs: cogs, cogsComplete, grossProfit: cogsComplete ? round(netSales-cogs) : null,
       tenders: tenderLines, tenderTotal,
