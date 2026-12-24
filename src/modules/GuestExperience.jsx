@@ -677,7 +677,7 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
         <label>Description<textarea value={promotionForm.description} onChange={e => setPromotionForm({...promotionForm,description:e.target.value})}/></label>
         <div className="ge-row">
           <label>Discount type<select value={promotionForm.discountType} onChange={e => setPromotionForm({...promotionForm,discountType:e.target.value})}><option value="fixed">Fixed amount (₱)</option><option value="percentage">Percentage (%)</option><option value="fixed_price">Fixed final price (₱)</option><option value="bogo">Buy X Get Y</option></select></label>
-          <label>Discount value<input type="number" min="0.01" step="0.01" required value={promotionForm.discountValue} onChange={e => setPromotionForm({...promotionForm,discountValue:e.target.value})}/></label>
+          <label>Discount value<input type="number" min={promotionForm.discountType === "bogo" ? "0" : "0.01"} step="0.01" required value={promotionForm.discountValue} onChange={e => setPromotionForm({...promotionForm,discountValue:e.target.value})}/></label>
         </div>
         <div className="ge-row">
           <label>Minimum spend (₱)<input type="number" min="0" step="0.01" value={promotionForm.minimumSpend} onChange={e => setPromotionForm({...promotionForm,minimumSpend:e.target.value})}/></label>
