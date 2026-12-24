@@ -283,7 +283,7 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'lines', 'status', 'updatedAt', 'updatedBy', 'lastGrnId'
           ])
-          && request.resource.data.status in ['partially_received', 'fully_received'])
+          && request.resource.data.status in ['partially_received', 'fully_received', 'closed'])
       );
       allow delete: if false;
     }
