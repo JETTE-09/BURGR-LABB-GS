@@ -47,7 +47,7 @@ export async function postGoodsReceipt({db,store,orderId=null,receiptId,lines,ac
     if(orderRef){
       const closed=poLines.every(l=>Number(l.receivedQty||0)+Number(l.rejectedQty||0)+Number(l.cancelledQty||0)>=Number(l.orderedQty));
       const partial=poLines.some(l=>Number(l.receivedQty||0)>0||Number(l.rejectedQty||0)>0);
-      status=closed?"fully_received":partial?"partially_received":order.status;
+      status=closed?(poLines.some(l=>Number(l.cancelledQty||0)>0)?"closed":"fully_received"):partial?"partially_received":order.status;
       tx.update(orderRef,{lines:poLines,status,updatedAt:serverTimestamp(),updatedBy:actorUid,lastGrnId:receiptId});
     }
     tx.set(receiptRef,{receiptId,grnNumber:receiptId,purchaseOrderId:orderId,supplierId:supplier?.id||order.supplierId||null,supplierName:supplier?.name||order.supplierName||"",direct,lines:receiptLines,acceptedTotal:round(acceptedTotal),invoiceNumber:invoice.number||"",invoiceDate:invoice.date||receivedAt.slice(0,10),invoiceAmount:Number(invoice.amount||acceptedTotal),paymentMode,receivedAt,notes,attachments,receivedBy:actorUid,createdAt:serverTimestamp(),status:"confirmed"});
