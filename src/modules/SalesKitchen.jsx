@@ -130,7 +130,9 @@ export default function SalesKitchen({ initialView = 'pos' }) {
 
   const channelPrice = (product, orderType) => {
     const key = orderType === "Takeaway" ? "Takeout" : orderType === "Delivery" ? "In-house Delivery" : orderType;
-    return Number(product.prices?.[key] ?? product.sellingPrice ?? product.price ?? 0);
+    const today = new Date().toISOString().slice(0, 10);
+    const scheduled = (product.priceSchedules || []).filter(x => x.channel === key && x.effectiveDate && x.effectiveDate <= today).sort((a,b) => String(b.effectiveDate).localeCompare(String(a.effectiveDate)))[0];
+    return Number(scheduled?.price ?? product.prices?.[key] ?? product.sellingPrice ?? product.price ?? 0);
   };
 
   const total = useMemo(
@@ -846,7 +848,7 @@ export default function SalesKitchen({ initialView = 'pos' }) {
             </div>
 
             <label>Order type</label>
-            <select value={service} onChange={e => setService(e.target.value)}>
+            <select value={service} onChange={e => { const next=e.target.value; setService(next); setCart(items=>items.map(item=>({...item,price:channelPrice(item,next)}))); }}>
               <option>Dine-in</option><option>Takeaway</option><option>Delivery</option><option>GrabFood</option><option>Foodpanda</option>
             </select>
 
