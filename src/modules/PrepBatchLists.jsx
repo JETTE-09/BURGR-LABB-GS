@@ -132,7 +132,8 @@ export default function PrepBatchLists(){
   });setMessage("Expired batch discarded and posted to Waste & Spoilage Log.");}
   catch(e){setErr(e)}finally{setBusy("")}
  }
- async function clearHold(task){setBusy(task.id);try{await runTransaction(db,async tx=>{const ref=doc(db,...ROOT,"prepTasks",task.id),snap=await tx.get(ref);if(!snap.exists()||snap.data().status!=="hold")throw new Error("Hold timer is already cleared.");tx.update(ref,{status:"completed",holdClearedAt:serverTimestamp(),holdClearedBy:actor,updatedAt:serverTimestamp()});});}catch(e){setErr(e)}finally{setBusy("")}}\n async function startHold(item){
+ async function clearHold(task){setBusy(task.id);try{await runTransaction(db,async tx=>{const ref=doc(db,...ROOT,"prepTasks",task.id),snap=await tx.get(ref);if(!snap.exists()||snap.data().status!=="hold")throw new Error("Hold timer is already cleared.");tx.update(ref,{status:"completed",holdClearedAt:serverTimestamp(),holdClearedBy:actor,updatedAt:serverTimestamp()});});}catch(e){setErr(e)}finally{setBusy("")}}
+ async function startHold(item){
   const mins=Number(holdMinutes);if(!item||!Number.isFinite(mins)||mins<=0)return setError("Select an item and a valid hold duration.");
   setBusy("hold");
   try{const start=Timestamp.now();await addDoc(collection(db,...ROOT,"prepTasks"),{name:holdLabel.trim()||item.name+" line hold",itemId:item.id,station:item.station||"Line",status:"hold",holdStartedAt:start,holdExpiresAt:Timestamp.fromMillis(start.toMillis()+mins*60000),holdMinutes:mins,createdBy:actor,createdAt:serverTimestamp()});setMessage("Hold timer started.");}
