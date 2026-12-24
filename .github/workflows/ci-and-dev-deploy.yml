@@ -2,7 +2,7 @@ name: BURGR LABB CI and Environment Deploy
 
 on:
   push:
-    branches: [main, feature/cash-management-upgrade, feature/audit-log-upgrade, feature/pos-fast-order-controls, feature/order-queue-requests]
+    branches: [main, feature/cash-management-upgrade, feature/audit-log-upgrade, feature/pos-fast-order-controls, feature/order-queue-requests, feature/kds-station-routing]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -53,7 +53,7 @@ jobs:
           VITE_FIREBASE_APP_ID: "1:614556938784:web:08130edcab957eee6f0245"
 
   deploy-development:
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/feature/cash-management-upgrade' || github.ref == 'refs/heads/feature/audit-log-upgrade' || github.ref == 'refs/heads/feature/pos-fast-order-controls' || github.ref == 'refs/heads/feature/order-queue-requests')
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/feature/cash-management-upgrade' || github.ref == 'refs/heads/feature/audit-log-upgrade' || github.ref == 'refs/heads/feature/pos-fast-order-controls' || github.ref == 'refs/heads/feature/order-queue-requests' || github.ref == 'refs/heads/feature/kds-station-routing')
     needs: verify
     runs-on: ubuntu-latest
     steps:
