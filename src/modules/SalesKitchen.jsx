@@ -20,6 +20,8 @@ const timeOf = value => value?.toDate
 
 export default function SalesKitchen({ initialView = 'pos' }) {
   const [cart, setCart] = useState([]);
+  const [parkedOrders, setParkedOrders] = useState(() => { try { return JSON.parse(localStorage.getItem('burgr-pos-parked') || '[]'); } catch { return []; } });
+  const [selectedComboItem, setSelectedComboItem] = useState(null);
   const [service, setService] = useState("Dine-in");
   const [customer, setCustomer] = useState("");
   const [selectedGuestId, setSelectedGuestId] = useState("");
@@ -86,7 +88,7 @@ export default function SalesKitchen({ initialView = 'pos' }) {
       const catalog = all.map(data => {
         const name = data.name || data.productName || data.title;
         const price = Number(data.sellingPrice ?? data.price);
-        if (data.isMenuItem !== true || data.active === false || data.outOfStock === true ||
+        if (data.isMenuItem !== true || data.active === false ||
             !name || !Number.isFinite(price) || price < 0) return null;
         let available = null;
         if (data.stockMode === "stocked") {
@@ -107,6 +109,8 @@ export default function SalesKitchen({ initialView = 'pos' }) {
           id: data.id, name, price,
           category: data.category || data.categoryName || "Other",
           recipe: data.recipe || [],
+          outOfStock: data.outOfStock === true,
+          comboUpgradeProductId: data.comboUpgradeProductId || data.comboProductId || null,
           stockMode: data.stockMode === "stocked" ? "stocked" : "made_to_order",
           available
         };
@@ -129,11 +133,38 @@ export default function SalesKitchen({ initialView = 'pos' }) {
   }, []);
 
   const channelPrice = (product, orderType) => {
-    const key = orderType === "Takeaway" ? "Takeout" : orderType === "Delivery" ? "In-house Delivery" : orderType;
+    const key = orderType === "Takeaway" || orderType === "Pickup" ? "Takeout" : orderType === "Delivery" ? "In-house Delivery" : orderType;
     const today = new Date().toISOString().slice(0, 10);
     const scheduled = (product.priceSchedules || []).filter(x => x.channel === key && x.effectiveDate && x.effectiveDate <= today).sort((a,b) => String(b.effectiveDate).localeCompare(String(a.effectiveDate)))[0];
     return Number(scheduled?.price ?? product.prices?.[key] ?? product.sellingPrice ?? product.price ?? 0);
   };
+
+  useEffect(() => { try { localStorage.setItem('burgr-pos-parked', JSON.stringify(parkedOrders)); } catch {} }, [parkedOrders]);
+
+  function parkCurrentOrder() {
+    if (!cart.length) return setError('Add items before parking this order.');
+    const parked = { id: `park-${Date.now()}`, cart, service, customer, selectedGuestId, table, notes, parkedAt: new Date().toISOString() };
+    setParkedOrders(current => [parked, ...current]);
+    setCart([]); setCustomer(''); setSelectedGuestId(''); setTable(''); setNotes('');
+    setMessage('Order parked on this terminal.');
+  }
+
+  function resumeParkedOrder(id) {
+    if (cart.length && !window.confirm('Replace the current cart with the parked order? Park the current cart first if you need it.')) return;
+    const parked = parkedOrders.find(x => x.id === id);
+    if (!parked) return;
+    setCart(parked.cart || []); setService(parked.service || 'Dine-in'); setCustomer(parked.customer || '');
+    setSelectedGuestId(parked.selectedGuestId || ''); setTable(parked.table || ''); setNotes(parked.notes || '');
+    setParkedOrders(current => current.filter(x => x.id !== id));
+  }
+
+  function upgradeToCombo(item) {
+    const combo = products.find(p => p.id === item.comboUpgradeProductId);
+    if (!combo || combo.available === 0) return setError('The configured combo is not currently available.');
+    setCart(current => current.map(line => line.id === item.id
+      ? { ...combo, price: channelPrice(combo, service), quantity: line.quantity } : line));
+    setMessage(`${item.name} converted to ${combo.name}.`);
+  }
 
   const total = useMemo(
     () => cart.reduce((sum, item) => sum + item.price * item.quantity, 0),
@@ -806,9 +837,9 @@ export default function SalesKitchen({ initialView = 'pos' }) {
 
   const activeOrders = orders.filter(o => !["completed", "cancelled"].includes(o.status));
   const kitchenActive = tickets.filter(o => !["completed", "cancelled"].includes(o.status));
-  const categories = ["All", ...new Set(products.map(p => p.category || "Other"))];
+  const categories = ["All", "Burgers", "Combos", "Sides", "Drinks/Shakes", "Add-Ons", ...new Set(products.map(p => p.category || "Other"))].filter((v,i,a) => a.indexOf(v) === i);
   const visibleProducts = products.filter(p =>
-    (activeCategory === "All" || p.category === activeCategory) &&
+    (activeCategory === "All" || p.category === activeCategory || (activeCategory === "Drinks/Shakes" && /drink|shake/i.test(p.category))) &&
     p.name.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
@@ -821,6 +852,13 @@ export default function SalesKitchen({ initialView = 'pos' }) {
       {view === "pos" && (
         <div className="sk-pos-layout">
           <main className="sk-menu-area">
+            <div className="sk-fastbar">
+              <div className="sk-channel-pills" aria-label="Order channel">
+                {["Dine-in","Takeaway","Pickup","In-house Delivery","GrabFood","Foodpanda"].map(channel => <button key={channel} className={service === channel ? "active" : ""} onClick={() => { setService(channel); setCart(items => items.map(item => ({...item, price: channelPrice(item, channel)}))); }}>{channel}</button>)}
+              </div>
+              <div className="sk-park-actions"><button onClick={parkCurrentOrder} disabled={!cart.length}>Park order</button><span>{parkedOrders.length} parked</span></div>
+            </div>
+            {parkedOrders.length > 0 && <div className="sk-parked-list"><strong>Parked on this terminal</strong>{parkedOrders.map(order => <button key={order.id} onClick={() => resumeParkedOrder(order.id)}>Resume · {order.customer || order.table || new Date(order.parkedAt).toLocaleTimeString()} ({order.cart.reduce((n,x)=>n+x.quantity,0)} items)</button>)}</div>}
             <div className="sk-search">
               <Search size={19}/>
               <input value={searchTerm} onChange={e => setSearchTerm(e.target.value)} placeholder="Search menu items..."/>
@@ -841,12 +879,12 @@ export default function SalesKitchen({ initialView = 'pos' }) {
               {productsLoading && <p className="sk-empty">Loading menu...</p>}
               {!productsLoading && !visibleProducts.length && <p className="sk-empty">No matching menu items. Check your inventory menu settings.</p>}
               {visibleProducts.map(product => (
-                <button className="sk-product-card" key={product.id} onClick={() => changeItem(product, 1)}>
+                <button className={`sk-product-card ${product.available === 0 || product.outOfStock ? "sold-out" : ""}`} key={product.id} disabled={product.available === 0 || product.outOfStock} onClick={() => changeItem(product, 1)}>
                   <span className="sk-product-art"><ShoppingBag size={25}/></span>
                   <span className="sk-product-category">{product.category}</span>
                   <strong>{product.name}</strong>
                   <span className="sk-product-bottom"><b>{money(product.price)}</b><i><Plus size={16}/></i></span>
-                  {product.available !== null && <small>{product.available} available</small>}
+                  {(product.available === 0 || product.outOfStock) ? <small>86 · OUT OF STOCK</small> : product.available !== null && <small>{product.available} available</small>}
                 </button>
               ))}
             </div>
@@ -875,12 +913,12 @@ export default function SalesKitchen({ initialView = 'pos' }) {
               <ShoppingBag size={21}/>
             </div>
 
-            <label>Order type</label>
+            <label>Order channel</label>
             <select value={service} onChange={e => { const next=e.target.value; setService(next); setCart(items=>items.map(item=>({...item,price:channelPrice(item,next)}))); }}>
-              <option>Dine-in</option><option>Takeaway</option><option>Delivery</option><option>GrabFood</option><option>Foodpanda</option>
+              <option>Dine-in</option><option>Takeaway</option><option>Pickup</option><option>In-house Delivery</option><option>GrabFood</option><option>Foodpanda</option>
             </select>
 
-            <label>Guest profile</label>
+            {service === "Dine-in" && <label>Guest profile</label>}
             <select value={selectedGuestId} disabled={!guests.length} onChange={e => {
               const id = e.target.value;
               const guest = guests.find(g => g.id === id);
@@ -909,7 +947,7 @@ export default function SalesKitchen({ initialView = 'pos' }) {
               {!cart.length && <div className="sk-cart-empty"><ShoppingBag size={30}/><p>Your cart is empty</p><small>Select a menu item to begin.</small></div>}
               {cart.map(item => (
                 <div className="sk-checkout-item" key={item.id}>
-                  <div className="sk-checkout-item-info"><strong>{item.name}</strong><small>{money(item.price)} each</small></div>
+                  <div className="sk-checkout-item-info"><strong>{item.name}</strong><small>{money(item.price)} each</small>{item.comboUpgradeProductId && <button className="sk-inline-upgrade" onClick={() => upgradeToCombo(item)}>+ Make it a meal</button>}</div>
                   <div className="sk-quantity">
                     <button onClick={() => changeItem(item, -1)} aria-label="Decrease"><Minus size={13}/></button>
                     <b>{item.quantity}</b>
