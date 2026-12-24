@@ -1,5 +1,5 @@
 name: BURGR LABB CI and Environment Deploy
-# Prep & Batch Lists development deployment lane
+# Prep & Batch Lists and Order Queue command-center development deployment lanes
 
 on:
   push:
