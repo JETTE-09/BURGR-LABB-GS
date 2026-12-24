@@ -41,7 +41,7 @@ service cloud.firestore {
     }
 
     match /stores/{storeId}/loyalty/{doc=**} {
-      allow read: if permitted(storeId, 'guests', 'read');
+      allow read: if managerOrOwner(storeId);
       allow create, update, delete: if managerOrOwner(storeId);
     }
 
