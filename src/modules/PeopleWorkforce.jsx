@@ -3,6 +3,7 @@ import {
   addDoc, collection, doc, onSnapshot, query, where, serverTimestamp, setDoc
 } from "firebase/firestore";
 import { auth, db } from "../firebase";
+import { recordAuditEvent } from "../services/auditLog";
 import { buildApprovedTimecards, summarizePayrollTimecards } from "../services/payrollEngine";
 import { recordAttendanceTransaction, updatePayrollStatusTransaction, saveEmployeeProfileTransaction, setEmployeeActiveTransaction, payrollTransitions } from "../services/workforceTransactions";
 import { Users, CalendarDays, Clock3, UserPlus, RefreshCw, Wallet, ClipboardList } from "lucide-react";
@@ -293,6 +294,7 @@ export default function PeopleWorkforce({ initialTab = "staff" }) {
     setBusy(true); setError(""); setMessage("");
     try {
       await saveEmployeeProfileTransaction({ db, store:STORE, employeeUid:cleanUid, actorUid:user.uid, profile:{ employeeId:employeeId.trim(), displayName:name.trim(), photoUrl:photoUrl.trim(), email:email.trim().toLowerCase(), mobile:mobile.trim(), homeAddress:address.trim(), emergencyContact:emergency.trim(), emergencyName:emergencyName.trim(), emergencyPhone:emergencyPhone.trim(), hireDate, employmentStatus, branch:branch.trim(), role, roleAssignments:roleAssignments.split(",").map(x=>x.trim()).filter(Boolean), station, stationTags:stationTags.split(",").map(x=>x.trim()).filter(Boolean), payType, baseRate:baseRate === "" ? null : Number(baseRate), payMultipliers:{ overtime:Number(otMultiplier), nightDifferential:Number(nightMultiplier), restDay:Number(restMultiplier), regularHoliday:Number(regularHolidayMultiplier), specialHoliday:Number(specialHolidayMultiplier) }, governmentIds:{ sss:sss.trim(), philHealth:philHealth.trim(), pagibig:pagibig.trim(), tin:tin.trim() }, payout:{ method:payoutMethod, accountName:payoutAccountName.trim(), accountNumber:payoutAccountNumber.trim() }, shiftMeal:{ quantity:Number(mealEntitlement), requiredHours:Number(mealShiftHours), linkedLog:"inventory/waste/records" }, compliance:{ healthCertificateExpiry:healthCertExpiry || null, foodHandlerPermitExpiry:foodPermitExpiry || null, clearanceExpiry:clearanceExpiry || null }, permissions:rolePermissions(role) } });
+      try { await recordAuditEvent(db, { module: "HR", actionCode: "hr.employee_profile_edited", targetRecordId: cleanUid, severity: "WARNING", summary: "Employee profile or pay configuration edited", newValue: { baseRate: baseRate === "" ? null : Number(baseRate), payType, role, roleAssignments: roleAssignments.split(",").map(x=>x.trim()).filter(Boolean) }, terminalId: "Web-Admin" }); } catch (auditError) { console.error("Audit event could not be saved:", auditError); }
       setUid(""); setEmail(""); setName(""); setMobile(""); setAddress(""); setEmergency(""); setBaseRate("");
       setMessage("Employee profile saved. Existing profile fields and permissions were merged, not replaced.");
     } catch(err) { setError("Could not save employee profile: " + err.message); }
@@ -367,6 +369,7 @@ export default function PeopleWorkforce({ initialTab = "staff" }) {
     setBusy(true); setError(""); setMessage("");
     try {
       await setDoc(doc(attendanceReviewsRef(), key), { key, employeeUid:row.employeeUid, employeeName:row.employee?.displayName || row.employee?.email || row.employeeUid, date:row.date, status:"Approved", overtimeApproved, reviewedBy:user.uid, reviewedAt:serverTimestamp(), updatedAt:serverTimestamp() });
+      try { await recordAuditEvent(db, { module: "HR", actionCode: "hr.timesheet_review_approved", targetRecordId: key, severity: "WARNING", summary: "Timesheet reviewed and approved", newValue: { employeeUid: row.employeeUid, date: row.date, overtimeApproved }, terminalId: "Web-Admin" }); } catch (auditError) { console.error("Audit event could not be saved:", auditError); }
       setMessage("Timesheet review saved. Original punch events remain unchanged.");
     } catch(err) { setError("Could not save timesheet review: " + err.message); }
     finally { setBusy(false); }
@@ -399,6 +402,7 @@ export default function PeopleWorkforce({ initialTab = "staff" }) {
     setBusy(true); setError(""); setMessage("");
     try {
       await updatePayrollStatusTransaction({ db, store:STORE, runId:run.id, status, actorUid:user.uid });
+      try { await recordAuditEvent(db, { module: "HR", actionCode: "hr.payroll_status_changed", targetRecordId: run.id, severity: "CRITICAL", summary: "Payroll run status changed", oldValue: { status: run.status || "Draft" }, newValue: { status }, terminalId: "Web-Admin" }); } catch (auditError) { console.error("Audit event could not be saved:", auditError); }
       setMessage(`Payroll run moved to ${status}.`);
     } catch(err) { setError("Could not update payroll status: " + err.message); }
     finally { setBusy(false); }
