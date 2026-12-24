@@ -55,6 +55,7 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
     buyQuantity: "2", getQuantity: "1", scheduleEnabled: false, governingTimestamp: "opened"
   });
   const [editingPromotionId, setEditingPromotionId] = useState("");
+  const [voucherForm, setVoucherForm] = useState({ code: "", discountType: "fixed", discountValue: "", minimumSpend: "0", maximumDiscount: "", maxRedemptions: "1", expiresAt: "", guestId: "" });
   const [waitlist, setWaitlist] = useState([]);
   const [waitForm, setWaitForm] = useState({ guestName: "", phone: "", partySize: "2", zone: "Main Dining", notes: "" });
   const waitPath = () => collection(db, ...base, "waitlist", "records");
@@ -425,6 +426,32 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
     }), p.status === "active" ? "Promotion deactivated." : "Promotion activated.");
   }
 
+  async function issuePromoVoucher(e) {
+    e.preventDefault();
+    const code=voucherForm.code.trim().toUpperCase().replace(/\\s+/g,"");
+    const value=Number(voucherForm.discountValue), cap=voucherForm.maximumDiscount===""?null:Number(voucherForm.maximumDiscount);
+    const maxRedemptions=Math.max(1,Math.floor(Number(voucherForm.maxRedemptions)||1));
+    if(!/^[A-Z0-9-]{5,32}$/.test(code)) return setError("Use a unique code of 5–32 letters, numbers or hyphens.");
+    if(!Number.isFinite(value)||value<=0||(voucherForm.discountType==="percentage"&&value>100)) return setError("Enter a valid voucher discount.");
+    if(!voucherForm.expiresAt) return setError("Set an expiry date for the voucher.");
+    const ref=doc(db,"stores",STORE,"promotions","vouchers","records",code);
+    await submit(async()=>{
+      await runTransaction(db,async tx=>{
+        const existing=await tx.get(ref);
+        if(existing.exists()) throw new Error("That voucher code already exists. Choose a unique code.");
+        tx.set(ref,{
+          code,kind:"promo_voucher",status:"active",discountType:voucherForm.discountType,
+          discountValue:value,minimumSpend:Math.max(0,Number(voucherForm.minimumSpend)||0),
+          maximumDiscount:cap,maxRedemptions,usedCount:0,usedBy:[],
+          expiresAt:new Date(voucherForm.expiresAt+"T23:59:59"),
+          guestId:voucherForm.guestId||null,stackable:false,
+          createdAt:serverTimestamp(),createdBy:auth.currentUser?.uid||""
+        });
+      });
+    },"Single-use / limited-use voucher issued.");
+    setVoucherForm({code:"",discountType:"fixed",discountValue:"",minimumSpend:"0",maximumDiscount:"",maxRedemptions:"1",expiresAt:"",guestId:""});
+  }
+
   async function addCampaign(e) {
     e.preventDefault();
     if (!campaign.name.trim()) return setError("Enter a campaign name.");
@@ -684,6 +711,25 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
         </article>)}</div>
       </div>
 
+      <form className="ge-panel" onSubmit={issuePromoVoucher}>
+        <h2>Issue a promo voucher</h2>
+        <p className="ge-note">Create a unique, single-use or capped code. Redemption is checked and consumed atomically with the POS order.</p>
+        <label>Unique code<input required value={voucherForm.code} onChange={e=>setVoucherForm({...voucherForm,code:e.target.value.toUpperCase()})} placeholder="BL-8X92K"/></label>
+        <div className="ge-row">
+          <label>Discount type<select value={voucherForm.discountType} onChange={e=>setVoucherForm({...voucherForm,discountType:e.target.value})}><option value="fixed">Peso discount</option><option value="percentage">Percentage</option></select></label>
+          <label>Discount value<input required type="number" min="0.01" step=".01" value={voucherForm.discountValue} onChange={e=>setVoucherForm({...voucherForm,discountValue:e.target.value})}/></label>
+        </div>
+        <div className="ge-row">
+          <label>Minimum spend<input type="number" min="0" value={voucherForm.minimumSpend} onChange={e=>setVoucherForm({...voucherForm,minimumSpend:e.target.value})}/></label>
+          <label>Maximum discount<input type="number" min="0" value={voucherForm.maximumDiscount} onChange={e=>setVoucherForm({...voucherForm,maximumDiscount:e.target.value})}/></label>
+        </div>
+        <div className="ge-row">
+          <label>Max redemptions<input type="number" min="1" value={voucherForm.maxRedemptions} onChange={e=>setVoucherForm({...voucherForm,maxRedemptions:e.target.value})}/></label>
+          <label>Expiry date<input required type="date" value={voucherForm.expiresAt} onChange={e=>setVoucherForm({...voucherForm,expiresAt:e.target.value})}/></label>
+        </div>
+        <label>Bind to guest (optional)<select value={voucherForm.guestId} onChange={e=>setVoucherForm({...voucherForm,guestId:e.target.value})}><option value="">Any guest</option>{guests.map(g=><option key={g.id} value={g.id}>{g.name} · {g.phone||"no phone"}</option>)}</select></label>
+        <button className="ge-primary" disabled={busy}>Issue voucher</button>
+      </form>
       <form className="ge-panel" onSubmit={addCampaign}>
         <h2>Legacy campaign records</h2>
         <label>Campaign name<input required value={campaign.name} onChange={e => setCampaign({...campaign,name:e.target.value})}/></label>
