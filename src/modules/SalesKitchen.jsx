@@ -6,7 +6,7 @@ import {
 } from "firebase/firestore";
 import { prepareLoyaltyReward, applyLoyaltyReward } from "../services/loyaltyTransaction.js";
 import { DEFAULT_LOYALTY_CONFIG } from "../services/loyaltyRewards.js";
-import { calculateOrderPromotions, isPromotionEligible } from "../services/promotionEngine.js";
+import { calculateOrderPromotions, isPromotionEligible, validateVoucher, calculateVoucherDiscount } from "../services/promotionEngine.js";
 import {
   Plus, Minus, ShoppingBag, ChefHat, Clock3, CheckCircle2,
   RefreshCw, ClipboardList, Search
@@ -27,6 +27,7 @@ export default function SalesKitchen({ initialView = 'pos' }) {
   const [promotions, setPromotions] = useState([]);
   const [loyaltyConfig, setLoyaltyConfig] = useState(DEFAULT_LOYALTY_CONFIG);
   const [selectedPromotionIds, setSelectedPromotionIds] = useState([]);
+  const [voucherCode, setVoucherCode] = useState("");
   const [table, setTable] = useState("");
   const [notes, setNotes] = useState("");
   const [orders, setOrders] = useState([]);
@@ -140,8 +141,8 @@ export default function SalesKitchen({ initialView = 'pos' }) {
     [promotions, total]
   );
   const promotionPreview = useMemo(
-    () => calculateOrderPromotions(total, promotions, selectedPromotionIds),
-    [total, promotions, selectedPromotionIds]
+    () => calculateOrderPromotions(total, promotions, selectedPromotionIds, new Date(), { channel: service, orderType: service, items: cart }),
+    [total, promotions, selectedPromotionIds, service, cart]
   );
 
   function changeItem(product, amount) {
@@ -190,12 +191,17 @@ export default function SalesKitchen({ initialView = 'pos' }) {
       const promotionRefs = promotions.map(p =>
         doc(db, "stores", STORE, "promotions", p.id)
       );
+      const normalizedVoucherCode = voucherCode.trim().toUpperCase();
+      const voucherRef = normalizedVoucherCode
+        ? doc(db, "stores", STORE, "promotions", "vouchers", "records", normalizedVoucherCode)
+        : null;
 
       await runTransaction(db, async transaction => {
         const reads = await Promise.all([
           ...menuRefs.map(ref => transaction.get(ref)),
           ...(guestRef ? [transaction.get(guestRef)] : []),
-          ...promotionRefs.map(ref => transaction.get(ref))
+          ...promotionRefs.map(ref => transaction.get(ref)),
+          ...(voucherRef ? [transaction.get(voucherRef)] : [])
         ]);
 
         const items = menuRefs.map((ref, index) => {
@@ -245,11 +251,45 @@ export default function SalesKitchen({ initialView = 'pos' }) {
           verifiedPromotionDocs
             .filter(snap => snap.exists())
             .map(snap => ({ id: snap.id, ...snap.data() })),
-          selectedPromotionIds
+          selectedPromotionIds,
+          new Date(),
+          { channel: service, orderType: service, items }
         );
+        let voucher = null;
+        let voucherDiscount = 0;
+        if (voucherRef) {
+          const voucherSnap = reads[reads.length - 1];
+          if (!voucherSnap.exists()) throw new Error("Promo code was not found.");
+          voucher = { id: voucherSnap.id, ...voucherSnap.data() };
+          const validation = validateVoucher(voucher, {
+            subtotal: verifiedPromotions.total, guestId: guest?.id || null, now: new Date()
+          });
+          if (!validation.valid) throw new Error(validation.reason);
+          if (verifiedPromotions.appliedPromotions.length &&
+              (!voucher.stackable || verifiedPromotions.appliedPromotions.some(p => !p.stackable)))
+            throw new Error("This promo code cannot be combined with the applied promotion. Remove the other promotion or use the better offer.");
+          voucherDiscount = calculateVoucherDiscount(voucher, verifiedPromotions.total);
+          if (voucherDiscount <= 0) throw new Error("Promo code does not provide a valid discount.");
+          transaction.update(voucherRef, {
+            usedCount: Number(voucher.usedCount || 0) + 1,
+            usedBy: [...(voucher.usedBy || []), ...(guest?.id ? [guest.id] : [])],
+            lastRedeemedOrderId: salesRef.id,
+            lastRedeemedAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
+          });
+        }
+        const grossAmount = verifiedTotal;
+        const discountAmount = Number((verifiedPromotions.discountAmount + voucherDiscount).toFixed(2));
+        const netAmount = Math.max(0, Number((grossAmount - discountAmount).toFixed(2)));
         const payload = {
           orderNumber,
-          items,
+          items: items.map(item => ({
+            ...item,
+            gross_amount: Number((item.price * item.quantity).toFixed(2)),
+            discount_amount: Number((discountAmount * (item.price * item.quantity / (grossAmount || 1))).toFixed(2)),
+            discount_type_id: voucher ? "promo_code" : verifiedPromotions.appliedPromotions[0]?.id || null,
+            net_amount: Number((item.price * item.quantity - discountAmount * (item.price * item.quantity / (grossAmount || 1))).toFixed(2))
+          })),
           serviceType: service,
           customerName: guest?.name || customer.trim(),
           guestId: guest?.id || null,
@@ -257,9 +297,14 @@ export default function SalesKitchen({ initialView = 'pos' }) {
           tableNumber: table.trim(),
           notes: notes.trim(),
           subtotal: verifiedPromotions.subtotal,
-          discountAmount: verifiedPromotions.discountAmount,
+          gross_amount: grossAmount,
+          discountAmount,
+          discount_type_id: voucher ? "promo_code" : verifiedPromotions.appliedPromotions.map(p => p.id),
+          voucherCode: voucher?.id || null,
+          voucherDiscount,
           appliedPromotions: verifiedPromotions.appliedPromotions,
-          total: verifiedPromotions.total,
+          total: netAmount,
+          net_amount: netAmount,
           status: "new",
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
@@ -274,6 +319,7 @@ export default function SalesKitchen({ initialView = 'pos' }) {
       setCustomer("");
       setSelectedGuestId("");
       setSelectedPromotionIds([]);
+      setVoucherCode("");
       setTable("");
       setNotes("");
       setMessage("Order placed successfully. Prices verified against the current menu.");
@@ -837,7 +883,8 @@ export default function SalesKitchen({ initialView = 'pos' }) {
               ))}
             </div>
 
-            <label>Promotions</label>
+            <label>Promo code / voucher</label>
+            <input value={voucherCode} onChange={e => setVoucherCode(e.target.value.toUpperCase())} placeholder="Enter single-use promo code"/>
             {eligibleManualPromotions.map(p => (
               <label key={p.id} className="sk-promotion-option">
                 <input
@@ -856,6 +903,8 @@ export default function SalesKitchen({ initialView = 'pos' }) {
               </div>
             ))}
             <div className="sk-checkout-total"><span>Subtotal</span><strong>{money(promotionPreview.subtotal)}</strong></div>
+            <div className="sk-checkout-total"><span>Promotion discount</span><strong>-{money(promotionPreview.discountAmount)}</strong></div>
+            {voucherCode.trim() && <small>Voucher is validated atomically when the order is placed.</small>}
             <div className="sk-checkout-total"><span>Total discount</span><strong>-{money(promotionPreview.discountAmount)}</strong></div>
             <label>Order notes</label>
             <textarea value={notes} onChange={e => setNotes(e.target.value)} placeholder="Special instructions..." rows="2"/>
