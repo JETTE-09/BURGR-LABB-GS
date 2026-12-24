@@ -268,7 +268,7 @@ service cloud.firestore {
         && request.resource.data.status == 'draft'
         && request.resource.data.createdBy == request.auth.uid;
       allow update: if permitted(storeId, 'purchasing', 'write') && (
-        (resource.data.status == 'draft'
+        (resource.data.status in ['draft', 'pending_approval']
           && request.resource.data.status in ['draft', 'pending_approval', 'sent', 'cancelled']
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'status', 'approvedBy', 'approvedAt', 'updatedAt', 'updatedBy'
