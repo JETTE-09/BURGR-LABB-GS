@@ -24,6 +24,9 @@ export default function RawMaterialsRecipes() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [showCosting, setShowCosting] = useState(false);
+  const [commission, setCommission] = useState({ GrabFood: 25, Foodpanda: 25 });
+  const [foodCostTarget, setFoodCostTarget] = useState(35);
 
   useEffect(() => onSnapshot(
     collection(db, "stores", STORE, "inventory"),
@@ -204,13 +207,15 @@ export default function RawMaterialsRecipes() {
   return <section className="ic-workspace">
     <div className="ic-heading">
       <div><div className="eyebrow">INGREDIENTS & FOOD COSTING</div>
-        <h1>Raw Materials & Recipes</h1>
+        <h1>Recipes & Costing</h1>
         <p className="lead">Manage ingredient stock separately from finished menu products.</p>
       </div>
     </div>
     {error && <div className="ic-alert error">{error}</div>}
     {message && <div className="ic-alert success">{message}</div>}
 
+    <div className="ic-form-actions"><button type="button" className="ic-secondary" onClick={() => setShowCosting(!showCosting)}>{showCosting ? "Hide" : "Show"} channel costing & margins</button></div>
+    {showCosting && <div className="ic-list-panel"><h2>Channel costing assumptions</h2><div className="ic-fields"><label>Food cost alert %<input type="number" value={foodCostTarget} onChange={e=>setFoodCostTarget(Number(e.target.value))}/></label><label>GrabFood commission %<input type="number" value={commission.GrabFood} onChange={e=>setCommission({...commission,GrabFood:Number(e.target.value)})}/></label><label>Foodpanda commission %<input type="number" value={commission.Foodpanda} onChange={e=>setCommission({...commission,Foodpanda:Number(e.target.value)})}/></label></div><p>These are planning assumptions only; channel-specific margin reporting is the next integration step.</p></div>}
     <div className="ic-list-panel">
       <div className="ic-list-heading"><div><h2><Package size={18}/> Add raw material</h2>
         <p>Ingredients are inventory-only and never appear as POS menu items.</p></div></div>
