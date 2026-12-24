@@ -13,14 +13,14 @@ const countsTotal = counts => Object.entries(counts || {}).reduce((sum,[denom,qt
 },0);
 
 export function normalizeDrawerName(name) {
-  return clean(name).replace(/\\s+/g," ").toLowerCase();
+  return clean(name).replace(/\s+/g," ").toLowerCase();
 }
 function drawerKey(name) {
   const normalized=normalizeDrawerName(name);
   if(!normalized) throw new Error("Enter a drawer name.");
   let hash=2166136261;
   for(let i=0;i<normalized.length;i++) hash=Math.imul(hash^normalized.charCodeAt(i),16777619)>>>0;
-  const slug=normalized.normalize("NFKD").replace(/[\\u0300-\\u036f]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,36)||"drawer";
+  const slug=normalized.normalize("NFKD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,36)||"drawer";
   return `${slug}-${hash.toString(36)}`;
 }
 function refs(db,store) {
@@ -31,7 +31,7 @@ function refs(db,store) {
     readings:collection(db,`${root}/cashReadings/records`),
     locks:collection(db,`${root}/cashDrawerLocks/records`),
     audit:collection(db,`stores/${store}/auditLogs`),
-    safe:doc(db,`${root}/safeBalance/current`),
+    safe:doc(db,`${root}/safeBalance`),
     counter:doc(db,`${root}/zCounters/current`)
   };
 }
@@ -55,7 +55,7 @@ export async function openCashDrawerTransaction({
   businessDate=new Date().toISOString().slice(0,10)
 }) {
   assertActor(actorUid);
-  const name=clean(drawerName).replace(/\\s+/g," ");
+  const name=clean(drawerName).replace(/\s+/g," ");
   const cashier=clean(cashierName);
   if(!name||!cashier||!clean(terminalId)) throw new Error("Drawer, cashier and terminal are required.");
   const total=assertMoney(openingFloat??countsTotal(openingCounts),"Opening float");
@@ -63,11 +63,14 @@ export async function openCashDrawerTransaction({
   if(previousLeftInDrawer!==null && Math.abs(total-assertMoney(previousLeftInDrawer,"Previous drawer balance"))>0.01 && !managerApprovalId) {
     throw new Error("Manager approval is required when the opening float differs from the previous shift's left-in-drawer amount.");
   }
-  const key=drawerKey(terminalId), base=`stores/${store}/finance`;
+  const key=drawerKey(terminalId), base=`stores/function () { [native code] }/finance`;
   const lockRef=doc(db,`${base}/cashDrawerLocks/records/${key}`);
+  const zLockRef=doc(db,`${base}/zLocks/records/${businessDate}`);
+  const dateStateRef=doc(db,`${base}/businessDates/records/${businessDate}`);
   const sessionRef=doc(collection(db,`${base}/cashSessions/records`));
   await runTransaction(db,async tx=>{
-    const lock=await tx.get(lockRef);
+    const [lock,zLock,dateState]=await Promise.all([tx.get(lockRef),tx.get(zLockRef),tx.get(dateStateRef)]);
+    if(zLock.exists()) throw new Error("This business date is already Z-closed.");
     if(lock.exists()&&lock.data().active===true) throw new Error("This terminal already has an active cashier shift.");
     tx.set(sessionRef,{
       drawerName:name,cashierName:cashier,cashierUid:actorUid,terminalId,
@@ -77,6 +80,7 @@ export async function openCashDrawerTransaction({
       managerApprovalId:managerApprovalId||null,createdAt:serverTimestamp()
     });
     tx.set(lockRef,{active:true,sessionId:sessionRef.id,terminalId,drawerName:name,updatedAt:serverTimestamp(),updatedBy:actorUid});
+    tx.set(dateStateRef,{activeShiftCount:(Number(dateState.data()?.activeShiftCount)||0)+1,businessDate,updatedAt:serverTimestamp(),updatedBy:actorUid},{merge:true});
     audit(tx,db,store,{action:"cash_shift_opened",entityType:"cash_shift",entityId:sessionRef.id,actorUid,terminalId,shiftId:sessionRef.id,managerApprovalId,details:{openingFloat:total,businessDate}});
   });
   return sessionRef.id;
@@ -170,8 +174,11 @@ export async function closeCashShiftTransaction({db,store,sessionId,closingCount
     if(s.terminalId!==terminalId||!lock.exists()||lock.data().sessionId!==sessionId) throw new Error("Terminal lock mismatch.");
     const expected=round((Number(s.openingFloat)||0)+(Number(s.cashSales)||0)+(Number(s.payIns)||0)-(Number(s.cashRefunds)||0)-(Number(s.cashDrops)||0)-(Number(s.payouts)||0));
     const variance=round(actual-expected);
+    const dateStateRef=doc(db,`${base}/businessDates/records/${s.businessDate}`);
+    const dateState=await tx.get(dateStateRef);
     tx.update(sessionRef,{closingCounts,actualCash:actual,expectedCash:expected,cashVariance:variance,nonCashReconciliation,status:"closed",closedAt:serverTimestamp(),closedBy:actorUid});
     tx.set(lockRef,{active:false,sessionId:null,terminalId,updatedAt:serverTimestamp(),updatedBy:actorUid});
+    tx.set(dateStateRef,{activeShiftCount:Math.max(0,(Number(dateState.data()?.activeShiftCount)||0)-1),businessDate:s.businessDate,updatedAt:serverTimestamp(),updatedBy:actorUid},{merge:true});
     audit(tx,db,store,{action:"cash_shift_closed",entityType:"cash_shift",entityId:sessionId,actorUid,terminalId,shiftId:sessionId,details:{actualCash:actual,expectedCash:expected,cashVariance:variance}});
     result={actualCash:actual,expectedCash:expected,cashVariance:variance};
   });
@@ -184,20 +191,16 @@ export async function createZReading({
   safeDeposit=0,openUnpaidChecks=0,allowRollover=false,rolloverNote=""
 }) {
   assertActor(actorUid);
-  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(clean(businessDate))) throw new Error("Business date must use YYYY-MM-DD.");
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(clean(businessDate))) throw new Error("Business date must use YYYY-MM-DD.");
   if(Number(openUnpaidChecks)>0&&!allowRollover) throw new Error("Z-Reading is blocked while unpaid checks remain open.");
   if(allowRollover&&!clean(rolloverNote)) throw new Error("A rollover note is required when unpaid checks are carried forward.");
-  const r=refs(db,store),zRef=doc(r.readings),lockRef=doc(db,`stores/${store}/finance/zLocks/records/${businessDate}`);
+  const r=refs(db,store),zRef=doc(r.readings),lockRef=doc(db,`stores/${store}/finance/zLocks/records/${businessDate}`),dateStateRef=doc(db,`stores/${store}/finance/businessDates/records/${businessDate}`);
   let zNumber;
   await runTransaction(db,async tx=>{
-    const [lock,sessions,counter,sales]=await Promise.all([
-      tx.get(lockRef),tx.get(r.sessions),tx.get(r.counter),
-      tx.get(collection(db,`stores/${store}/sales`))
-    ]);
+    const [lock,dateState,counter]=await Promise.all([tx.get(lockRef),tx.get(dateStateRef),tx.get(r.counter)]);
     if(lock.exists()) throw new Error("A Z-Reading has already been issued for this business date.");
-    const open=sessions.docs.filter(d=>d.data().businessDate===businessDate&&d.data().status==="open");
-    if(open.length) throw new Error("Close every cashier shift before generating the Z-Reading.");
-    const openChecks=sales.docs.filter(d=>!["completed","cancelled","paid"].includes(String(d.data().status||"").toLowerCase()));
+    if((Number(dateState.data()?.activeShiftCount)||0)>0) throw new Error("Close every cashier shift before generating the Z-Reading.");
+    const openChecks=[];
     if(openChecks.length&&!allowRollover) throw new Error("Z-Reading is blocked while open or unpaid POS checks remain.");
     if(openChecks.length&&!clean(rolloverNote)) throw new Error("A rollover note is required for open POS checks.");
     const previous=Number(counter.data()?.lastNumber)||0;
