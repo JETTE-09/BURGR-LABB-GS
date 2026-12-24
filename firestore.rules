@@ -305,9 +305,85 @@ service cloud.firestore {
         && !doc.matches('orders/records/.*')
         && !doc.matches('receipts/records/.*');
     }
+    // Cash management records are deliberately split by mutability.
+    match /stores/{storeId}/finance/cashSessions/records/{sessionId} {
+      allow read: if permitted(storeId, 'finance', 'read');
+      allow create: if permitted(storeId, 'finance', 'write')
+        && request.resource.data.startedBy == request.auth.uid
+        && request.resource.data.status == 'open';
+      allow update: if permitted(storeId, 'finance', 'write')
+        && resource.data.status == 'open'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'payIns', 'cashDrops', 'payouts', 'cashRefunds', 'updatedAt',
+          'closingCounts', 'actualCash', 'expectedCash', 'cashVariance',
+          'nonCashReconciliation', 'status', 'closedAt', 'closedBy'
+        ])
+        && (request.resource.data.status != 'closed'
+          || (request.resource.data.closedBy == request.auth.uid
+            && request.resource.data.actualCash is number
+            && request.resource.data.expectedCash is number
+            && request.resource.data.cashVariance is number));
+      allow delete: if false;
+    }
+    match /stores/{storeId}/finance/cashMovements/records/{movementId} {
+      allow read: if permitted(storeId, 'finance', 'read');
+      allow create: if permitted(storeId, 'finance', 'write')
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.shiftId is string;
+      allow update, delete: if false;
+    }
+    match /stores/{storeId}/finance/cashReadings/records/{readingId} {
+      allow read: if permitted(storeId, 'finance', 'read');
+      allow create: if permitted(storeId, 'finance', 'write')
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.readingType in ['X', 'Z'];
+      allow update, delete: if false;
+    }
+    match /stores/{storeId}/finance/cashDrawerLocks/records/{terminalId} {
+      allow read: if permitted(storeId, 'finance', 'read');
+      allow create, update: if permitted(storeId, 'finance', 'write')
+        && request.resource.data.updatedBy == request.auth.uid;
+      allow delete: if false;
+    }
+    match /stores/{storeId}/finance/zLocks/records/{businessDate} {
+      allow read: if permitted(storeId, 'finance', 'read');
+      allow create: if permitted(storeId, 'finance', 'write')
+        && request.resource.data.locked == true
+        && request.resource.data.createdBy == request.auth.uid;
+      allow update, delete: if false;
+    }
+    match /stores/{storeId}/finance/zCounters/current {
+      allow read: if permitted(storeId, 'finance', 'read');
+      allow create, update: if permitted(storeId, 'finance', 'write')
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.lastNumber is int;
+      allow delete: if false;
+    }
+    match /stores/{storeId}/finance/safeBalance/current {
+      allow read: if permitted(storeId, 'finance', 'read');
+      allow create, update: if permitted(storeId, 'finance', 'write')
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.balance is number
+        && request.resource.data.balance >= 0;
+      allow delete: if false;
+    }
+    match /stores/{storeId}/finance/safeDeposits/records/{depositId} {
+      allow read: if permitted(storeId, 'finance', 'read');
+      allow create: if permitted(storeId, 'finance', 'write')
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.amount is number
+        && request.resource.data.amount > 0;
+      allow update, delete: if false;
+    }
+    match /stores/{storeId}/finance/expenses/records/{expenseId} {
+      allow read: if permitted(storeId, 'finance', 'read');
+      allow create: if permitted(storeId, 'finance', 'write')
+        && request.resource.data.createdBy == request.auth.uid;
+      allow update, delete: if false;
+    }
     match /stores/{storeId}/finance/{doc=**} {
       allow read: if permitted(storeId, 'finance', 'read');
-      allow write: if permitted(storeId, 'finance', 'write');
+      allow write: if false;
     }
     match /stores/{storeId}/workforce/shifts/{doc=**} {
       allow read: if permitted(storeId, 'workforce', 'read')
