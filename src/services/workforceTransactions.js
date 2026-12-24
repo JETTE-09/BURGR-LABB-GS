@@ -132,6 +132,15 @@ export async function saveEmployeeProfileTransaction({
     };
 
     tx.set(ref, data, { merge: true });
+    const auditRef = doc(collection(db, `stores/${store}/auditLogs`));
+    const auditFields = ["employeeId","displayName","employmentStatus","role","payType","baseRate","permissions","governmentIds","payout","payMultipliers","stationTags","compliance","shiftMeal"];
+    const oldValue = existing ? Object.fromEntries(auditFields.filter(k => existing[k] !== undefined).map(k => [k, existing[k]])) : null;
+    const newValue = Object.fromEntries(auditFields.filter(k => data[k] !== undefined).map(k => [k, data[k]]));
+    tx.set(auditRef, {
+      actorUid, action: existing ? "employee_profile_updated" : "employee_profile_created",
+      targetUid: employeeUid, old_value: oldValue, new_value: newValue,
+      reason: "Employee profile save", timestamp: now, createdAt: now
+    });
     return "saved";
   });
 }
