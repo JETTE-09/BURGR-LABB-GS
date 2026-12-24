@@ -769,3 +769,35 @@ small,
     --type-kpi: 22px;
   }
 }
+
+
+/* Mobile navigation recovery: always provide a visible way to reopen the sidebar. */
+.mobile-sidebar-reopen {
+  display: none;
+}
+@media (max-width: 720px) {
+  .mobile-sidebar-reopen {
+    position: fixed;
+    left: 14px;
+    bottom: max(14px, env(safe-area-inset-bottom));
+    z-index: 30;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 46px;
+    padding: 0 16px;
+    border: 1px solid #006F30;
+    border-radius: 999px;
+    background: #008F3D;
+    color: #FFFFFF;
+    box-shadow: 0 5px 18px rgba(0,0,0,.22);
+    font: 600 13px/1 Inter, system-ui, sans-serif;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .mobile-sidebar-reopen:focus-visible {
+    outline: 3px solid rgba(0,143,61,.3);
+    outline-offset: 3px;
+  }
+}
