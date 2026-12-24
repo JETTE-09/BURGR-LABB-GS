@@ -500,10 +500,26 @@ service cloud.firestore {
     match /stores/{storeId}/settings/{doc=**} {
       allow read, write: if owner(storeId);
     }
-    match /stores/{storeId}/auditLogs/{doc=**} {
+    match /stores/{storeId}/auditLogs/{eventId} {
       allow read: if owner(storeId) || permitted(storeId, 'admin', 'auditRead');
+      // Append-only client event intake. Both timestamps must be Firestore server time.
       allow create: if activeMember(storeId)
-        && request.resource.data.actorUid == request.auth.uid;
+        && request.resource.data.keys().hasAll([
+          'schemaVersion', 'actorUid', 'actorRoleAtTime', 'module', 'actionCode',
+          'severity', 'branchId', 'terminalId', 'businessDate', 'clientTimestamp',
+          'createdAt', 'serverTimestamp'
+        ])
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.schemaVersion == 1
+        && request.resource.data.module is string
+        && request.resource.data.actionCode is string
+        && request.resource.data.severity in ['INFO', 'WARNING', 'CRITICAL']
+        && request.resource.data.branchId is string
+        && request.resource.data.terminalId is string
+        && request.resource.data.businessDate is string
+        && request.resource.data.clientTimestamp is string
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.serverTimestamp == request.time;
       allow update, delete: if false;
     }
 
