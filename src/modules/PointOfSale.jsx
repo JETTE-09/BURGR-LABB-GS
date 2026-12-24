@@ -13,7 +13,7 @@ const productPrice = (p, channel) => {
   const scheduled = (p.priceSchedules || []).filter(x => x.channel === key && x.effectiveDate && x.effectiveDate <= today).sort((a,b) => String(b.effectiveDate).localeCompare(String(a.effectiveDate)))[0];
   return Number(scheduled?.price ?? p.prices?.[key] ?? p.sellingPrice ?? p.price ?? 0);
 };
-const groupsFor = p => Array.isArray(p.modifierGroups) ? p.modifierGroups : Array.isArray(p.modifiers) ? p.modifiers : [];
+const groupsFor = p => Array.isArray(p.modifierGroups) ? p.modifierGroups : Array.isArray(p.modifiers) ? p.modifiers : [];\nconst addOnGroupsFor = p => Array.isArray(p.addOnGroups) ? p.addOnGroups : Array.isArray(p.addOns) ? p.addOns : [];
 const optionsFor = g => Array.isArray(g.options) ? g.options : Array.isArray(g.choices) ? g.choices : [];
 
 export default function PointOfSale() {
@@ -86,7 +86,7 @@ export default function PointOfSale() {
     if(!cart.length||busy)return;
     setBusy(true);setError("");setNotice("");
     try{
-      const salesRef=doc(collection(db,"stores",STORE,"sales")), kitchenRef=doc(db,"stores",STORE,"kitchen");
+      const salesRef=doc(collection(db,"stores",STORE,"sales")), kitchenRef=doc(collection(db,"stores",STORE,"kitchen"));
       const orderNumber="BL-"+Date.now().toString().slice(-8);
       const items=cart.map(x=>({productId:x.id,name:x.name,quantity:x.quantity,price:x.unitPrice,basePrice:x.basePrice,category:x.category,modifiers:Object.entries(x.choices||{}).map(([k,v])=>({group:k,...v})),addOns:Object.entries(x.extras||{}).filter(([,v])=>v.quantity>0).map(([k,v])=>({name:k,quantity:v.quantity,price:v.price})),removals:x.removals||[],notes:x.kitchenNote||"",allergy:x.allergy===true,status:"new",station:x.station||"Assembly / Expo"}));
       const payload={orderNumber,serviceType:channel,channel,customerName:customer||"",guestId:guestId||"",tableNumber:table||"",queueReference:context||"",items,total:subtotal,status:"new",createdAt:serverTimestamp(),updatedAt:serverTimestamp(),createdBy:auth.currentUser?.uid||"",source:"new-pos"};
@@ -125,7 +125,8 @@ export default function PointOfSale() {
       <header><div><small>MODIFIERS & OPTIONS</small><h2>{selected.name}</h2><b>{money(productPrice(selected,channel))} · {channel}</b></div><div className="np-modal-qty"><button onClick={()=>setModalQty(v=>Math.max(1,v-1))}><Minus/></button><strong>{modalQty}</strong><button onClick={()=>setModalQty(v=>v+1)}><Plus/></button></div><button className="np-close" onClick={()=>setSelected(null)}><X/></button></header>
       <div className="np-modal-content">
         {groupsFor(selected).map((g,i)=><section className="np-rule" key={g.id||g.name||i}><h3>{g.name||"Choices"} {g.required&&<em>Required</em>}</h3><div>{optionsFor(g).map((o,j)=>{const key=g.id||g.name, value=choices[key];return <button key={o.id||o.name||j} className={(value?.name||value?.label)===(o.name||o.label)?"chosen":""} onClick={()=>setChoices(v=>({...v,[key]:{name:o.name||o.label,label:o.label||o.name,priceDelta:Number(o.priceDelta??o.price??0)}}))}>{o.name||o.label||"Option"}{Number(o.priceDelta??o.price)>0?" +"+money(o.priceDelta??o.price):""}</button>})}</div></section>)}
-        {groupsFor(selected).length===0&&<div className="np-empty">No modifier groups are configured for this menu item yet.</div>}
+        {groupsFor(selected).length===0&&<div className="np-empty">No modifier groups are configured for this menu item yet.</div>}\n        {addOnGroupsFor(selected).map((g,i)=><section className="np-rule" key={g.id||g.name||i}><h3>{g.name||"Add-ons"}</h3><div>{optionsFor(g).map((o,j)=>{const name=o.name||o.label||"Extra", current=extras[name]?.quantity||0, price=Number(o.price??o.priceDelta??0);return <div className="np-addon" key={o.id||name}><span>{name} <small>+{money(price)}</small></span><button onClick={()=>setExtras(v=>({...v,[name]:{price,quantity:Math.max(0,current-1)}}))}>−</button><b>{current}</b><button onClick={()=>setExtras(v=>({...v,[name]:{price,quantity:current+1}}))}>+</button></div>})}</div></section>)}
+
         <section className="np-rule"><h3>Removals & prep notes</h3><div>{["Onions","Pickles","Sauce","Lettuce","Tomato"].map(x=><button key={x} className={removals.includes(x)?"chosen":""} onClick={()=>setRemovals(v=>v.includes(x)?v.filter(a=>a!==x):[...v,x])}>No {x}</button>)}</div><label className="np-note"><input type="checkbox" checked={allergy} onChange={e=>setAllergy(e.target.checked)}/> Allergy / dietary warning</label><textarea value={kitchenNote} onChange={e=>setKitchenNote(e.target.value)} placeholder="Kitchen note / special preparation"/></section>
       </div>
       <footer><div><small>ITEM SUBTOTAL</small><strong>{money(modalTotal)}</strong></div><button onClick={()=>{const combo=products.find(p=>p.id===selected.comboUpgradeProductId||p.id===selected.comboProductId);if(combo){setSelected(combo);setChoices({});setExtras({})}else setNotice("No combo upgrade is configured for this item.")}}>Make It a Meal</button><button className="np-primary" onClick={addConfigured}>Add to Check</button></footer>
