@@ -147,10 +147,18 @@ export async function postSaleToLedger({
     });
     const auditRef = doc(collection(db, `stores/${store}/auditLogs`));
     tx.set(auditRef, {
-      action:"sale_posted_to_immutable_ledger", entityType:"sales_transaction",
-      entityId:id, actorUid, terminalId, shiftId:shiftId||null,
-      details:{documentNumber:header.ledgerDocumentNumber, grossSales, netSales, tenderTotal},
-      createdAt:serverTimestamp()
+      schemaVersion: 1,
+      actorUid, actorRoleAtTime: "manager", approverManagerId: null,
+      module: "FINANCE", actionCode: "finance.sale_posted_to_ledger",
+      severity: "INFO", targetRecordId: id, entityType: "sales_transaction",
+      entityId: id, summary: "Sale posted to immutable sales ledger",
+      branchId: "default", terminalId, ipAddress: null,
+      businessDate, clientTimestamp: new Date().toISOString(),
+      createdAt: serverTimestamp(), serverTimestamp: serverTimestamp(),
+      oldValue: null,
+      newValue: { documentNumber: header.ledgerDocumentNumber, grossSales, netSales, tenderTotal },
+      reasonCode: null, freeTextNote: null,
+      metadata: { shiftId: shiftId || null }
     });
     result = {id, documentNumber:header.ledgerDocumentNumber, documentSequence:documentNumber};
   });
@@ -183,9 +191,19 @@ export async function appendLedgerCorrection({
     });
     const auditRef = doc(collection(db, `stores/${store}/auditLogs`));
     tx.set(auditRef, {
-      action:`sales_ledger_${type}`, entityType:"sales_ledger_adjustment",
-      entityId:correctionRef.id, actorUid, details:{transactionId,amount:value,reason:text(reason)},
-      createdAt:serverTimestamp()
+      schemaVersion: 1,
+      actorUid, actorRoleAtTime: "manager", approverManagerId: null,
+      module: "FINANCE", actionCode: `finance.sales_ledger_${type}`,
+      severity: type === "refund" || type === "void" ? "CRITICAL" : "WARNING",
+      targetRecordId: correctionRef.id, entityType: "sales_ledger_adjustment",
+      entityId: correctionRef.id, summary: `Sales ledger ${type} recorded`,
+      branchId: "default", terminalId: "Web-Admin", ipAddress: null,
+      businessDate: new Date().toISOString().slice(0,10),
+      clientTimestamp: new Date().toISOString(),
+      createdAt: serverTimestamp(), serverTimestamp: serverTimestamp(),
+      oldValue: null, newValue: { transactionId, amount: value },
+      reasonCode: type, freeTextNote: text(reason),
+      metadata: {}
     });
   });
   return correctionRef.id;
