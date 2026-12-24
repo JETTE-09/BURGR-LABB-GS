@@ -299,7 +299,7 @@ export default function AdminSecurity({ initialTab = "roles" }) {
       "</td><td>" + escapeHTML(log.action || "event") +
       "</td><td>" + escapeHTML(log.entityType || "") + " / " + escapeHTML(log.entityId || "") +
       "</td><td>" + escapeHTML(log.summary || "") + "</td></tr>").join("");
-    const win = window.open("", "_blank", "noopener,noreferrer");
+    const win = window.open("", "_blank");
     if (!win) { setMessage("Allow pop-ups to print the audit log."); return; }
     win.document.write("<!doctype html><html><head><title>BURGR LABB Audit Log</title><style>" +
       "body{font:12px Arial,sans-serif;padding:24px;color:#222}h1{font-size:20px}" +
