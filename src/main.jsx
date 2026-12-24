@@ -8,6 +8,16 @@ import {
   Utensils, Wallet, X
 } from "lucide-react";
 import "./styles.css";
+import "./pos-redesign.css";
+import "./compact-bento.css";
+import AuthGate from "./auth/AuthGate";
+import SalesKitchen from "./modules/SalesKitchen";
+import GuestExperience from "./modules/GuestExperience";
+import InventoryHub from "./modules/InventoryHub";
+import FinanceAnalytics from "./modules/FinanceAnalytics";
+import PeopleWorkforce from "./modules/PeopleWorkforce";
+import AdminSecurity from "./modules/AdminSecurity";
+import ExecutiveDashboard from "./modules/ExecutiveDashboard";
 
 const sections = [
   {
@@ -72,11 +82,31 @@ const sections = [
 
 const quickIcons = [Utensils, ClipboardList, ChefHat, Package, Wallet, Settings];
 
+function readSavedNavigation() {
+  const params = new URLSearchParams(window.location.search);
+  const saved = (() => {
+    try { return JSON.parse(localStorage.getItem("burgr-navigation") || "null"); }
+    catch { return null; }
+  })();
+  const section = params.get("section") || saved?.section || "overview";
+  const module = params.get("module") || saved?.module || "Executive Dashboard";
+  const validSection = section === "overview" || sections.some(item => item.id === section);
+  const target = sections.find(item => item.id === section);
+  const validModule = section === "overview"
+    ? module === "Executive Dashboard" || module === "Overview"
+    : !!target && target.groups.some(group => group[0] === module);
+  return {
+    section: validSection && validModule ? section : "overview",
+    module: validSection && validModule ? module : "Executive Dashboard"
+  };
+}
+
 function App() {
   const [theme, setTheme] = useState(() => localStorage.getItem("burgr-theme") || "light");
-  const [activeSection, setActiveSection] = useState("overview");
-  const [activeModule, setActiveModule] = useState("Overview");
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [activeSection, setActiveSection] = useState(() => readSavedNavigation().section);
+  const [activeModule, setActiveModule] = useState(() => readSavedNavigation().module);
+  const [sidebarOpen, setSidebarOpen] = useState(() => localStorage.getItem("burgr-sidebar-open") !== "false");
+  const [expandedSection, setExpandedSection] = useState(() => readSavedNavigation().section);
   const [query, setQuery] = useState("");
   const [installPrompt, setInstallPrompt] = useState(null);
 
@@ -84,6 +114,30 @@ function App() {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem("burgr-theme", theme);
   }, [theme]);
+
+  useEffect(() => {
+    const saved = { section: activeSection, module: activeModule };
+    localStorage.setItem("burgr-navigation", JSON.stringify(saved));
+    const params = new URLSearchParams(window.location.search);
+    params.set("section", activeSection);
+    params.set("module", activeModule);
+    window.history.replaceState({}, "", `${window.location.pathname}?${params.toString()}${window.location.hash}`);
+  }, [activeSection, activeModule]);
+
+  useEffect(() => {
+    localStorage.setItem("burgr-sidebar-open", String(sidebarOpen));
+  }, [sidebarOpen]);
+
+  useEffect(() => {
+    const restore = () => {
+      const saved = readSavedNavigation();
+      setActiveSection(saved.section);
+      setActiveModule(saved.module);
+      setExpandedSection(saved.section);
+    };
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, []);
 
   useEffect(() => {
     const handler = (event) => { event.preventDefault(); setInstallPrompt(event); };
@@ -102,9 +156,64 @@ function App() {
     })).filter(section => section.groups.length);
   }, [query]);
 
+  const submenuConfig = {
+    sales: [
+      ["Point of Sale", "pos"],
+      ["Order Queue & Requests", "queue"],
+      ["Kitchen Display (KDS)", "kitchen"],
+      ["Prep & Batch Lists", "prep"],
+      ["Recent Orders & Receipts", "history"]
+    ],
+    guests: [
+      ["Tables & Floor Plan", "tables"],
+      ["Reservations & Waitlist", "reservations"],
+      ["Customers & House Accounts", "guests"],
+      ["Loyalty & Rewards", "loyalty"],
+      ["Promotions & Discounts", "promotions"]
+    ],
+    finance: [
+      ["Cash Management", "cash"],
+      ["Transactions & Sales Ledger", "ledger"],
+      ["Expenses & Payables", "payables"],
+      ["Accounting & Tax", "accounting"],
+      ["Business Performance", "performance"]
+    ],
+    inventory: [
+      ["Products & Menu Catalog", "catalog"],
+      ["Recipes & Costing (BOM)", "recipes"],
+      ["Inventory & Stocktakes", "stock"],
+      ["Waste & Spoilage Log", "waste"],
+      ["Suppliers", "suppliers"],
+      ["Purchasing & Receiving", "purchasing"]
+    ],
+    people: [
+      ["Staff / Employees", "staff"],
+      ["Attendance & Timekeeping", "attendance"],
+      ["HR & Payroll", "payroll"]
+    ],
+    admin: [
+      ["Roles & Permissions (RBAC)", "roles"],
+      ["Audit Log", "audit"],
+      ["Settings & Hardware", "settings"],
+      ["Data Management", "data"]
+    ]
+  };
+
   const chooseModule = (section, module) => {
-    setActiveSection(section.id);
-    setActiveModule(module);
+    const nextSection = section.id;
+    const nextModule = module;
+    const params = new URLSearchParams(window.location.search);
+    params.set("section", nextSection);
+    params.set("module", nextModule);
+    window.history.pushState({}, "", `${window.location.pathname}?${params.toString()}${window.location.hash}`);
+    setActiveSection(nextSection);
+    setActiveModule(nextModule);
+    setExpandedSection(nextSection);
+  };
+
+  const chooseSubmodule = (section, label, view) => {
+    chooseModule(section, label);
+    setExpandedSection(section.id);
   };
 
   async function installApp() {
@@ -116,25 +225,35 @@ function App() {
 
   return (
     <div className="app-shell">
-      <aside className={`sidebar ${sidebarOpen ? "" : "collapsed"}`}>
+      <aside className={`sidebar ${sidebarOpen ? "" : "collapsed"}`} onClick={() => { if (!sidebarOpen) setSidebarOpen(true); }}>
         <div className="brand">
           <div className="brand-mark">B</div>
           {sidebarOpen && <div><div className="brand-name">BURGR LABB</div><div className="brand-sub">POS + ERP</div></div>}
-          <button className="icon-button sidebar-toggle" onClick={() => setSidebarOpen(!sidebarOpen)} aria-label="Toggle sidebar">
-            <PanelLeftClose size={18}/>
-          </button>
+          {sidebarOpen && <button className="sidebar-collapse-circle" onClick={(event) => { event.stopPropagation(); setSidebarOpen(false); }} aria-label="Collapse sidebar"><span>←</span></button>}
         </div>
-        <button className={`nav-item ${activeSection === "overview" ? "active" : ""}`} onClick={() => {setActiveSection("overview");setActiveModule("Overview");}}>
-          <LayoutDashboard size={19}/>{sidebarOpen && <span>Overview</span>}
+        <button className={`nav-item ${activeSection === "overview" ? "active" : ""}`} onClick={() => chooseModule({ id: "overview" }, "Executive Dashboard")}>
+          <LayoutDashboard size={19}/>{sidebarOpen && <span>Executive Dashboard</span>}
         </button>
         {sidebarOpen && <div className="nav-label">BUSINESS MODULES</div>}
         <nav className="nav-list">
           {sections.map(section => {
             const Icon = section.icon;
-            return <button key={section.id} className={`nav-item ${activeSection === section.id ? "active" : ""}`}
-              onClick={() => chooseModule(section, section.groups[0][0])} title={section.title}>
-              <Icon size={19}/>{sidebarOpen && <><span>{section.title}</span><ChevronRight className="nav-chevron" size={15}/></>}
-            </button>;
+            const items = submenuConfig[section.id];
+            const expanded = expandedSection === section.id;
+            return <div className="nav-group" key={section.id}>
+              <button key={section.id} className={`nav-item ${activeSection === section.id ? "active" : ""}`}
+                onClick={() => items ? setExpandedSection(expanded ? "" : section.id) : chooseModule(section, section.groups[0][0])}
+                title={section.title}>
+                <Icon size={19}/>{sidebarOpen && <span>{section.title}</span>}
+              </button>
+              {sidebarOpen && items && expanded && <div className="nav-submenu">
+                {items.map(([label, view]) => <button key={view}
+                  className={`nav-subitem ${activeSection === section.id && activeModule === label ? "active" : ""}`}
+                  onClick={() => chooseSubmodule(section, label, view)}>
+                  {label}
+                </button>)}
+              </div>}
+            </div>;
           })}
         </nav>
         <div className="sidebar-bottom">
@@ -144,74 +263,39 @@ function App() {
       </aside>
 
       <main className="main-area">
-        <header className="topbar">
-          <div className="topbar-left">
-            <button className="mobile-menu icon-button" onClick={() => setSidebarOpen(!sidebarOpen)}><Menu size={20}/></button>
-            <div className="breadcrumb">BURGR LABB <ChevronRight size={14}/><span>{activeModule}</span></div>
-          </div>
-          <div className="top-actions">
-            {installPrompt && <button className="install-button" onClick={installApp}><ArrowDownToLine size={16}/> Install app</button>}
-            <button className="theme-switch" onClick={() => setTheme(theme === "light" ? "dark" : "light")} aria-label="Toggle theme">
-              {theme === "light" ? <Moon size={17}/> : <Sun size={17}/>}
-              <span>{theme === "light" ? "Dark mode" : "Light mode"}</span>
-            </button>
-            <div className="avatar">BL</div>
-          </div>
-        </header>
-
-        <div className="content">
+<div className="content">
           {activeSection === "overview" ? (
-            <>
-              <div className="welcome-row">
-                <div>
-                  <div className="eyebrow">BUSINESS OPERATIONS</div>
-                  <h1>Welcome to <span>BURGR LABB</span></h1>
-                  <p className="lead">Your POS and ERP workspace, built around the way your business runs.</p>
-                </div>
-                <div className="date-chip"><CalendarDays size={16}/> Operations workspace</div>
-              </div>
-              <section className="hero-panel">
-                <div className="hero-copy">
-                  <div className="hero-kicker">THE OPERATING SYSTEM</div>
-                  <h2>One workspace.<br/><em>Every part of service.</em></h2>
-                  <p>Sales, kitchen production, guest experience, inventory, finance, people, and administration — organized in one place.</p>
-                </div>
-                <div className="hero-orbit"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="orbit-core"><span>B</span></div><div className="orbit-dot"/></div>
-              </section>
-              <div className="section-heading"><div><div className="eyebrow">YOUR WORKSPACE</div><h2>Business categories</h2></div><span className="section-count">06 CATEGORIES</span></div>
-              <div className="category-grid">
-                {sections.map((section, i) => {
-                  const Icon = section.icon;
-                  return <button className="category-card" key={section.id} onClick={() => chooseModule(section, section.groups[0][0])}>
-                    <div className="category-top"><div className="category-icon"><Icon size={21}/></div><span>0{i+1}</span></div>
-                    <h3>{section.title}</h3><p>{section.subtitle}</p>
-                    <div className="category-foot"><span>{section.groups.length} defined areas</span><ChevronRight size={17}/></div>
-                  </button>;
-                })}
-              </div>
-              <div className="scope-note"><ShieldCheck size={18}/><div><strong>Scope locked for initial deployment</strong><span>Only the six approved business categories are included in this project foundation.</span></div></div>
-            </>
+            <ExecutiveDashboard onNavigate={(id) => { const section = sections.find(x => x.id === id); if (section) chooseModule(section, section.groups[0][0]); }} />
           ) : (
             <>
+              {activeSection === "sales" ? <SalesKitchen initialView={({ "Point of Sale":"pos", "Order Queue & Requests":"queue", "Kitchen Display (KDS)":"kitchen", "Prep & Batch Lists":"prep", "Recent Orders & Receipts":"history" })[activeModule] || "pos"} /> : activeSection === "guests" ? <GuestExperience initialTab={({ "Tables & Floor Plan":"tables", "Reservations & Waitlist":"reservations", "Customers & House Accounts":"guests", "Loyalty & Rewards":"loyalty", "Promotions & Discounts":"promotions" })[activeModule] || "reservations"} /> : activeSection === "inventory" ? <InventoryHub initialTab={({
+                "Products & Menu Catalog":"catalog",
+                "Recipes & Costing (BOM)":"recipes",
+                "Inventory & Stocktakes":"stock",
+                "Waste & Spoilage Log":"waste",
+                "Suppliers":"suppliers",
+                "Purchasing & Receiving":"purchasing",
+                "Menu & Inventory":"catalog",
+                "Stock Control":"stock",
+                "Purchasing":"purchasing",
+                "Raw Materials & Recipes":"recipes"
+              })[activeModule] || "catalog"} /> : activeSection === "finance" ? <FinanceAnalytics initialTab={({
+                "Cash Management":"cash",
+                "Transactions & Sales Ledger":"ledger",
+                "Expenses & Payables":"payables",
+                "Accounting & Tax":"accounting",
+                "Business Performance":"performance"
+              })[activeModule] || "cash"} /> : activeSection === "people" ? <PeopleWorkforce initialTab={({
+                "Staff / Employees":"staff",
+                "Attendance & Timekeeping":"attendance",
+                "HR & Payroll":"payroll"
+              })[activeModule] || "staff"} /> : activeSection === "admin" ? <AdminSecurity initialTab={({ "Roles & Permissions (RBAC)":"roles", "Audit Log":"audit", "Settings & Hardware":"settings", "Data Management":"data" })[activeModule] || "roles"} /> : <>
               <div className="module-heading">
                 <div className="eyebrow">{current?.subtitle.toUpperCase()}</div>
                 <h1>{current?.title}</h1>
-                <p className="lead">Choose an area to continue within this business category.</p>
+                <p className="lead">Select a submenu from the sidebar.</p>
               </div>
-              <div className="module-toolbar">
-                <div className="search-box"><Search size={17}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Find an area in the approved modules…"/></div>
-                <span className="section-count">{current?.groups.length || 0} AREAS</span>
-              </div>
-              <div className="module-grid">
-                {(filtered.find(s => s.id === activeSection)?.groups || []).map((group, i) => (
-                  <button className={`module-card ${activeModule === group[0] ? "selected" : ""}`} key={group[0]} onClick={() => setActiveModule(group[0])}>
-                    <div className="module-card-top"><span className="module-index">{String(i+1).padStart(2,"0")}</span><ChevronRight size={17}/></div>
-                    <h3>{group[0]}</h3>
-                    <ul>{group.slice(1).map(item => <li key={item}>{item}</li>)}</ul>
-                  </button>
-                ))}
-              </div>
-              <div className="scope-note"><Activity size={18}/><div><strong>{activeModule}</strong><span>This area is mapped in the application structure. Operational workflows and data connections will be implemented in the deployment phase, without adding unapproved modules.</span></div></div>
+              </>}
             </>
           )}
           <footer className="footer"><span>BURGR LABB · POS + ERP</span><span>FOUNDATION BUILD · 0.1.0</span></footer>
@@ -221,4 +305,4 @@ function App() {
   );
 }
 
-createRoot(document.getElementById("root")).render(<App />);
+createRoot(document.getElementById("root")).render(<AuthGate><App /></AuthGate>);

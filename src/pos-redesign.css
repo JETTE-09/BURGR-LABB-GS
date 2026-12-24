@@ -1,0 +1,253 @@
+/* BURGR LABB — Cloud Kitchen POS redesign */
+:root, :root[data-theme="light"], :root[data-theme="dark"] {
+  --bg:#F4F6F5;
+  --panel:#FFFFFF;
+  --panel2:#F4F6F5;
+  --text:#202923;
+  --muted:#65736A;
+  --line:#E4E9E6;
+  --gold:#008F3D;
+  --gold2:#006F30;
+  --goldwash:#D9EDE0;
+  --sidebar:#FFFFFF;
+  --side-text:#202923;
+  --shadow:0 5px 22px rgba(25,55,37,.055);
+  --hero:#008F3D;
+  --hero-text:#FFFFFF;
+  --control-bg:#FFFFFF;
+  --control-hover:#D9EDE0;
+  --control-text:#202923;
+  --control-border:#E4E9E6;
+  --primary-bg:#008F3D;
+  --primary-text:#FFFFFF;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:Inter,system-ui,-apple-system,sans-serif}
+.app-shell{min-height:100vh;background:var(--bg)}
+.sidebar{
+  width:250px!important;min-width:250px;background:#fff!important;
+  color:#202923!important;border-right:1px solid #E4E9E6;
+  padding:22px 15px 18px!important;box-shadow:2px 0 16px rgba(20,45,29,.025)
+}
+.sidebar.collapsed{width:76px!important;min-width:76px;padding-inline:10px!important}
+.sidebar .brand{padding:3px 8px 27px;min-height:64px}
+.brand-mark{background:#008F3D!important;color:#fff!important;border-radius:12px}
+.brand-name{color:#202923!important;font-size:13px;letter-spacing:1.1px}
+.brand-sub{color:#849188!important;letter-spacing:1.7px}
+.sidebar-toggle{color:#64746A!important}
+.sidebar .nav-label{color:#96A198!important;font-size:9px;letter-spacing:1.5px}
+.sidebar .nav-item{
+  color:#526158!important;background:transparent!important;
+  border-radius:9px;padding:11px 12px;min-height:43px;
+  font-size:12px;font-weight:600;transition:background .15s,color .15s
+}
+.sidebar .nav-item:hover{background:#F2F8F4!important;color:#008F3D!important}
+.sidebar .nav-item.active{
+  color:#006F30!important;background:#D9EDE0!important;
+  box-shadow:inset 3px 0 #008F3D!important
+}
+.sidebar .nav-chevron{color:#8B998F}
+.sidebar .sidebar-bottom{border-color:#E4E9E6;color:#829087}
+.sidebar .status-dot{background:#27A965;box-shadow:0 0 0 4px #27A96520}
+.main-area{min-width:0;background:var(--bg)}
+.topbar{
+  height:66px;padding:0 30px;background:var(--panel);
+  border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5
+}
+.breadcrumb{font-size:12px;color:var(--muted);font-weight:500}
+.breadcrumb span{color:var(--text);font-weight:700}
+.theme-switch,.install-button{
+  border:1px solid var(--line);background:var(--panel);
+  color:var(--text);border-radius:9px;padding:9px 12px;
+  font-size:11px;font-weight:650
+}
+.install-button{background:#008F3D;color:#fff;border-color:#008F3D}
+.avatar{background:#D9EDE0;color:#008F3D}
+.content{max-width:1600px;width:100%;margin:0 auto;padding:28px 30px 24px}
+.welcome-row,.module-heading{margin-bottom:22px}
+.welcome-row h1,.module-heading h1{font-size:clamp(25px,3vw,34px);letter-spacing:-.8px}
+.welcome-row h1 span{color:#008F3D}
+.eyebrow{color:#008F3D;font-weight:750;font-size:10px;letter-spacing:1.4px}
+.lead{color:var(--muted);font-size:13px;line-height:1.6}
+.hero-panel{
+  background:linear-gradient(115deg,#126C3B,#1C9854)!important;
+  border:0;border-radius:17px;padding:28px 30px;min-height:205px;
+  box-shadow:0 12px 28px rgba(22,138,74,.15)
+}
+.hero-copy{max-width:590px}
+.hero-kicker{color:#C9EBD5!important}
+.hero-copy h2{font-size:clamp(25px,3vw,35px);line-height:1.18}
+.hero-copy p{color:#E0F1E5;max-width:540px;font-size:13px;line-height:1.7}
+.hero-orbit{opacity:.55}
+.section-heading{margin:27px 0 15px}
+.section-heading h2{font-size:19px;letter-spacing:-.3px}
+.section-count{color:var(--muted);font-size:10px;letter-spacing:1px}
+.category-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.category-card,.module-card{
+  background:var(--panel)!important;color:var(--text)!important;
+  border:1px solid var(--line)!important;border-radius:13px!important;
+  box-shadow:var(--shadow);text-align:left;transition:transform .15s,border-color .15s
+}
+.category-card{padding:17px;min-height:150px}
+.category-card:hover,.module-card:hover{transform:translateY(-2px);border-color:#8ACBA4!important}
+.category-icon{background:#D9EDE0!important;color:#008F3D!important;border-radius:10px}
+.category-top>span,.module-index{color:#008F3D!important}
+.category-card h3,.module-card h3{font-size:13px;font-weight:750}
+.category-card p{color:var(--muted);font-size:11px}
+.category-foot{border-top:1px solid var(--line);padding-top:11px;color:var(--muted);font-size:10px}
+.module-toolbar{margin-bottom:16px}
+.search-box{background:var(--panel);border-color:var(--line);border-radius:10px;height:42px}
+.search-box input{color:var(--text)}
+.module-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.module-card{padding:17px;min-height:165px}
+.module-card.selected{background:var(--goldwash)!important;border-color:var(--gold)!important}
+.module-card ul{color:var(--muted);font-size:11px;line-height:1.85}
+.scope-note{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
+.footer{border-color:var(--line);color:var(--muted)}
+/* Consistent controls and action buttons across existing modules */
+input,select,textarea{
+  border-color:var(--control-border)!important;
+  background:var(--control-bg);color:var(--control-text)
+}
+input:focus,select:focus,textarea:focus{
+  outline:2px solid #008F3D30!important;border-color:#008F3D!important
+}
+button[class*="primary"],button[class*="submit"],.fa-primary,.pw-primary,.ge-primary{
+  background:#008F3D!important;color:#fff!important;border-color:#008F3D!important
+}
+button[class*="primary"]:hover,.fa-primary:hover,.pw-primary:hover,.ge-primary:hover{
+  background:#006F30!important
+}
+.fa-panel,.fa-metric,.pw-panel,.pw-summary>div,.ge-panel,.ge-stats>div{
+  background:var(--panel)!important;color:var(--text);border-color:var(--line)!important;
+  border-radius:13px;box-shadow:var(--shadow)
+}
+.fa-record,.pw-row,.ge-row{border-color:var(--line)!important}
+:root[data-theme="dark"] .sidebar{background:#fff!important;color:#202923!important}
+:root[data-theme="dark"] .sidebar .nav-item{color:#526158!important}
+:root[data-theme="dark"] .sidebar .nav-item.active{color:#006F30!important;background:#D9EDE0!important}
+@media(max-width:1050px){
+  .category-grid,.module-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .content{padding:25px 22px}
+}
+@media(max-width:720px){
+  .sidebar{position:fixed!important;left:0;top:0;bottom:0;z-index:20}
+  .topbar{height:60px;padding:0 14px}
+  .content{padding:21px 15px}
+  .category-grid,.module-grid{grid-template-columns:1fr}
+  .hero-panel{padding:23px 20px;min-height:190px}
+  .welcome-row h1{font-size:27px}
+}
+
+
+/* BURGR LABB final sidebar refinements */
+.sidebar,
+.sidebar * { color:#202923; }
+
+.sidebar { background:#fff!important; }
+.sidebar .brand-sub,
+.sidebar .nav-label,
+.sidebar .sidebar-bottom { color:#59665e!important; }
+
+.sidebar .nav-item {
+  color:#202923!important;
+  background:transparent!important;
+  border-radius:999px!important;
+}
+
+.sidebar .nav-item svg {
+  color:#008F3D!important;
+  flex-shrink:0;
+}
+
+.sidebar .nav-item:hover {
+  background:#F2F8F4!important;
+  color:#202923!important;
+}
+
+.sidebar .nav-item.active {
+  background:#D9EDE0!important;
+  color:#173D27!important;
+  box-shadow:none!important;
+  font-weight:750!important;
+}
+
+.sidebar .nav-item.active svg { color:#008F3D!important; }
+.sidebar .nav-chevron { display:none!important; }
+.sidebar .brand-mark { color:#fff!important; }
+
+/* Selected module: dark green pill */
+.sidebar .nav-item.active {
+  background: #14532D !important;
+  color: #FFFFFF !important;
+  border-radius: 999px !important;
+  box-shadow: none !important;
+}
+.sidebar .nav-item.active span { color: #FFFFFF !important; }
+.sidebar .nav-item.active svg { color: #FFFFFF !important; }
+
+/* Remove the entire application top header */
+.topbar { display:none !important; }
+.main-area { min-width:0; }
+.content { padding-top:20px !important; }
+
+/* FINAL SIDEBAR PILL COLORS */
+.sidebar > .nav-item.active {
+  background: #008F3D !important;
+  color: #FFFFFF !important;
+  border-radius: 999px !important;
+  box-shadow: none !important;
+}
+.sidebar > .nav-item.active svg,
+.sidebar > .nav-item.active span {
+  color: #FFFFFF !important;
+}
+
+.sidebar .nav-list > .nav-group > .nav-item,
+.sidebar .nav-list > .nav-group > .nav-item.active {
+  background: transparent !important;
+  color: #202923 !important;
+  box-shadow: none !important;
+}
+.sidebar .nav-list > .nav-group > .nav-item svg {
+  color: #008F3D !important;
+}
+
+.sidebar .nav-submenu .nav-subitem {
+  background: transparent !important;
+  color: #202923 !important;
+}
+.sidebar .nav-submenu .nav-subitem.active {
+  background: #D9EDE0 !important;
+  color: #006F30 !important;
+  border-radius: 999px !important;
+  font-weight: 700 !important;
+}
+
+/* Main module labels always remain black */
+.sidebar .nav-list > .nav-group > .nav-item,
+.sidebar .nav-list > .nav-group > .nav-item.active,
+.sidebar .nav-list > .nav-group > .nav-item span,
+.sidebar .nav-list > .nav-group > .nav-item.active span {
+  color: #202923 !important;
+  background: transparent !important;
+}
+
+.sidebar .nav-list > .nav-group > .nav-item svg {
+  color: #008F3D !important;
+}
+
+/* Selected submenu: soft green pill */
+.sidebar .nav-list .nav-subitem.active {
+  background: #D9EDE0 !important;
+  color: #006F30 !important;
+  border-radius: 999px !important;
+}
+
+/* Dashboard: solid green pill */
+.sidebar > .nav-item.active,
+.sidebar > .nav-item.active span,
+.sidebar > .nav-item.active svg {
+  background: #008F3D !important;
+  color: #FFFFFF !important;
+}

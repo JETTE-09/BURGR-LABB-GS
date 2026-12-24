@@ -1,0 +1,582 @@
+import React, { useEffect, useMemo, useState } from "react";
+import { auth, db } from "../firebase";
+import {
+  addDoc, collection, doc, onSnapshot, serverTimestamp,
+  updateDoc, runTransaction
+} from "firebase/firestore";
+import {
+  Users, CalendarDays, Armchair, Award, Megaphone, Plus, Search, RefreshCw
+} from "lucide-react";
+import { buildGuestPurchaseHistory } from "../services/guestPurchaseHistory.js";
+
+const STORE = "burgr-labb";
+const base = ["stores", STORE, "guests"];
+const path = (section) => collection(db, ...base, section, "records");
+const profiles = () => collection(db, ...base);
+const money = n => "₱" + Number(n || 0).toFixed(2);
+const stamp = v => v?.toDate ? v.toDate().toLocaleString() : "Just now";
+
+export default function GuestExperience({ initialTab = 'reservations' }) {
+  const [tab, setTab] = useState(initialTab);
+  useEffect(() => { setTab(initialTab); }, [initialTab]);
+  const [guests, setGuests] = useState([]);
+  const [sales, setSales] = useState([]);
+  const [salesHistoryError, setSalesHistoryError] = useState("");
+  const [salesHistoryLoading, setSalesHistoryLoading] = useState(true);
+  const [reservations, setReservations] = useState([]);
+  const [tables, setTables] = useState([]);
+  const [loyalty, setLoyalty] = useState([]);
+  const [promotions, setPromotions] = useState([]);
+  const [search, setSearch] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  const [guestForm, setGuestForm] = useState({ name: "", phone: "", email: "", notes: "" });
+  const [booking, setBooking] = useState({ guestName: "", phone: "", date: "", time: "", partySize: "2", table: "", notes: "" });
+  const [tableForm, setTableForm] = useState({ name: "", seats: "2", shape: "round" });
+  const floorZones = ["Main Dining", "Counter / Bar", "Al Fresco / Outdoor", "Takeout Waiting", "Delivery Staging"];
+  const [floorZone, setFloorZone] = useState("Main Dining");
+  const [floorDrag, setFloorDrag] = useState(null);
+  const [pointsForm, setPointsForm] = useState({ guestId: "", points: "", reason: "" });
+  const [campaign, setCampaign] = useState({ name: "", description: "", startDate: "", endDate: "", status: "draft" });
+  const [discountPromotions, setDiscountPromotions] = useState([]);
+  const [promotionForm, setPromotionForm] = useState({
+    name: "", description: "", discountType: "fixed", discountValue: "",
+    minimumSpend: "0", maximumDiscount: "", startDate: "", endDate: "",
+    status: "draft", applicationMode: "manual", stackable: false, priority: "0"
+  });
+  const [editingPromotionId, setEditingPromotionId] = useState("");
+
+  useEffect(() => {
+    const listeners = [
+      [profiles(), setGuests],
+      [path("reservations"), setReservations],
+      [path("tables"), setTables],
+      [path("loyalty"), setLoyalty],
+      [path("promotions"), setPromotions]
+    ];
+    const stops = listeners.map(([ref, setter]) => onSnapshot(ref,
+      snap => setter(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
+      err => setError("Guest Experience access error: " + err.message)
+    ));
+    return () => stops.forEach(stop => stop());
+  }, []);
+
+  useEffect(() => {
+    const stop = onSnapshot(
+      collection(db, "stores", STORE, "sales"),
+      snap => {
+        setSales(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+        setSalesHistoryError("");
+        setSalesHistoryLoading(false);
+      },
+      err => {
+        setSalesHistoryError(err.code === "permission-denied"
+          ? "Sales history requires Sales → Read permission."
+          : "Purchase history is currently unavailable.");
+        setSalesHistoryLoading(false);
+      }
+    );
+    return () => stop();
+  }, []);
+
+
+  useEffect(() => onSnapshot(
+    collection(db, "stores", STORE, "promotions"),
+    snap => setDiscountPromotions(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
+    err => setError("Discount promotions: " + err.message)
+  ), []);
+
+  const guestPurchaseHistory = useMemo(
+    () => buildGuestPurchaseHistory(sales),
+    [sales]
+  );
+
+  const filteredGuests = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return guests.filter(g => !q || [g.name, g.phone, g.email].some(v => String(v || "").toLowerCase().includes(q)));
+  }, [guests, search]);
+
+  function notify(text) {
+    setError("");
+    setMessage(text);
+  }
+
+  async function submit(action, success) {
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      await action();
+      notify(success);
+    } catch (e) {
+      setError(e.message || "The operation could not be completed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function addGuest(e) {
+    e.preventDefault();
+    if (!guestForm.name.trim()) return setError("Enter the guest's name.");
+    await submit(() => addDoc(profiles(), {
+      ...guestForm, name: guestForm.name.trim(),
+      phone: guestForm.phone.trim(), email: guestForm.email.trim(),
+      notes: guestForm.notes.trim(), loyaltyPoints: 0,
+      createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      createdBy: auth.currentUser?.uid || ""
+    }), "Guest profile created.");
+    setGuestForm({ name: "", phone: "", email: "", notes: "" });
+  }
+
+  async function addReservation(e) {
+    e.preventDefault();
+    if (!booking.guestName.trim() || !booking.date || !booking.time)
+      return setError("Enter the guest name, date and time.");
+    await submit(() => addDoc(path("reservations"), {
+      ...booking, partySize: Math.max(1, Number(booking.partySize) || 1),
+      guestName: booking.guestName.trim(), phone: booking.phone.trim(),
+      table: booking.table.trim(), notes: booking.notes.trim(),
+      status: "booked", createdAt: serverTimestamp(),
+      createdBy: auth.currentUser?.uid || ""
+    }), "Reservation saved.");
+    setBooking({ guestName: "", phone: "", date: "", time: "", partySize: "2", table: "", notes: "" });
+  }
+
+  async function reservationStatus(item, status) {
+    await submit(() => updateDoc(doc(path("reservations"), item.id), {
+      status, updatedAt: serverTimestamp(), updatedBy: auth.currentUser?.uid || ""
+    }), `Reservation marked ${status}.`);
+  }
+
+  async function addTable(e) {
+    e.preventDefault();
+    if (!tableForm.name.trim()) return setError("Enter a table name or number.");
+    const index = tables.length;
+    await submit(() => addDoc(path("tables"), {
+      name: tableForm.name.trim(),
+      seats: Math.max(1, Number(tableForm.seats) || 1),
+      status: "available",
+      zoneId: floorZone,
+      shape: tableForm.shape,
+      x: 110 + (index % 5) * 145,
+      y: 100 + (Math.floor(index / 5) % 3) * 125,
+      width: tableForm.shape === "round" ? 76 : 108,
+      height: 66,
+      createdAt: serverTimestamp(),
+      createdBy: auth.currentUser?.uid || ""
+    }), "Table added to the floor plan.");
+    setTableForm({ name: "", seats: "2", shape: "round" });
+  }
+
+  async function tableStatus(item, status) {
+    await submit(() => updateDoc(doc(path("tables"), item.id), {
+      status, updatedAt: serverTimestamp(), updatedBy: auth.currentUser?.uid || ""
+    }), `${item.name} marked ${status.replaceAll("_", " ")}.`);
+  }
+
+  function floorPoint(e) {
+    const svg = e.currentTarget;
+    const rect = svg.getBoundingClientRect();
+    return {
+      x: Math.max(42, Math.min(858, (e.clientX - rect.left) * 900 / rect.width)),
+      y: Math.max(42, Math.min(478, (e.clientY - rect.top) * 520 / rect.height))
+    };
+  }
+
+  function startFloorDrag(e, table) {
+    if (busy) return;
+    e.preventDefault();
+    const point = floorPoint(e);
+    const x = Number(table.x ?? 110);
+    const y = Number(table.y ?? 100);
+    setFloorDrag({ id: table.id, x, y, dx: point.x - x, dy: point.y - y });
+    e.currentTarget.ownerSVGElement?.setPointerCapture?.(e.pointerId);
+  }
+
+  function moveFloorDrag(e) {
+    if (!floorDrag) return;
+    const point = floorPoint(e);
+    const snap = value => Math.round(value / 10) * 10;
+    setFloorDrag({
+      ...floorDrag,
+      x: snap(Math.max(45, Math.min(855, point.x - floorDrag.dx))),
+      y: snap(Math.max(45, Math.min(475, point.y - floorDrag.dy)))
+    });
+  }
+
+  async function finishFloorDrag() {
+    if (!floorDrag) return;
+    const moved = floorDrag;
+    setFloorDrag(null);
+    const table = tables.find(t => t.id === moved.id);
+    if (!table || (Number(table.x ?? 110) === moved.x && Number(table.y ?? 100) === moved.y)) return;
+    await submit(() => updateDoc(doc(path("tables"), moved.id), {
+      x: moved.x, y: moved.y,
+      updatedAt: serverTimestamp(),
+      updatedBy: auth.currentUser?.uid || ""
+    }), `${table.name} position saved.`);
+  }
+
+  async function adjustPoints(e) {
+    e.preventDefault();
+    const change = Number(pointsForm.points);
+    const guest = guests.find(g => g.id === pointsForm.guestId);
+    if (!guest || !Number.isInteger(change) || change === 0 || !pointsForm.reason.trim())
+      return setError("Select a guest, enter a whole-number point adjustment and provide a reason.");
+    await submit(() => runTransaction(db, async tx => {
+      const guestRef = doc(db, ...base, guest.id);
+      const snap = await tx.get(guestRef);
+      if (!snap.exists()) throw new Error("Guest profile no longer exists.");
+      const before = Number(snap.data().loyaltyPoints || 0);
+      const after = before + change;
+      if (after < 0) throw new Error("Points balance cannot be negative.");
+      const ledgerRef = doc(path("loyalty"));
+      tx.update(guestRef, { loyaltyPoints: after, updatedAt: serverTimestamp() });
+      tx.set(ledgerRef, {
+        guestId: guest.id, guestName: snap.data().name || "",
+        change, before, after, reason: pointsForm.reason.trim(),
+        createdAt: serverTimestamp(), createdBy: auth.currentUser?.uid || ""
+      });
+    }), "Loyalty points updated and recorded.");
+    setPointsForm({ guestId: "", points: "", reason: "" });
+  }
+
+
+  async function saveDiscountPromotion(e) {
+    e.preventDefault();
+    const value = Number(promotionForm.discountValue);
+    const minimum = Number(promotionForm.minimumSpend || 0);
+    const maximum = promotionForm.maximumDiscount === "" ? null : Number(promotionForm.maximumDiscount);
+    const priority = Number(promotionForm.priority || 0);
+
+    if (!promotionForm.name.trim() || !Number.isFinite(value) || value <= 0)
+      return setError("Enter a promotion name and valid discount.");
+    if (promotionForm.discountType === "percentage" && value > 100)
+      return setError("Percentage discount cannot exceed 100%.");
+    if (!Number.isFinite(minimum) || minimum < 0 ||
+        (maximum !== null && (!Number.isFinite(maximum) || maximum <= 0)) ||
+        !Number.isFinite(priority))
+      return setError("Check the minimum spend, maximum discount and priority.");
+    if (promotionForm.startDate && promotionForm.endDate && promotionForm.endDate < promotionForm.startDate)
+      return setError("End date cannot be earlier than start date.");
+
+    const user = auth.currentUser;
+    if (!user) return setError("Please sign in again.");
+
+    const data = {
+      name: promotionForm.name.trim(),
+      description: promotionForm.description.trim(),
+      discountType: promotionForm.discountType,
+      discountValue: value,
+      minimumSpend: minimum,
+      maximumDiscount: maximum,
+      startDate: promotionForm.startDate,
+      endDate: promotionForm.endDate,
+      status: promotionForm.status,
+      applicationMode: promotionForm.applicationMode,
+      stackable: promotionForm.stackable === true,
+      priority,
+      updatedAt: serverTimestamp(),
+      updatedBy: user.uid
+    };
+
+    await submit(() => editingPromotionId
+      ? updateDoc(doc(db, "stores", STORE, "promotions", editingPromotionId), data)
+      : addDoc(collection(db, "stores", STORE, "promotions"), {
+          ...data, createdAt: serverTimestamp(), createdBy: user.uid
+        }), editingPromotionId ? "Promotion updated." : "Promotion saved.");
+
+    setPromotionForm({
+      name: "", description: "", discountType: "fixed", discountValue: "",
+      minimumSpend: "0", maximumDiscount: "", startDate: "", endDate: "",
+      status: "draft", applicationMode: "manual", stackable: false, priority: "0"
+    });
+    setEditingPromotionId("");
+  }
+
+  function editDiscountPromotion(p) {
+    setEditingPromotionId(p.id);
+    setPromotionForm({
+      name: p.name || "", description: p.description || "",
+      discountType: p.discountType || "fixed",
+      discountValue: String(p.discountValue ?? ""),
+      minimumSpend: String(p.minimumSpend ?? 0),
+      maximumDiscount: p.maximumDiscount == null ? "" : String(p.maximumDiscount),
+      startDate: p.startDate || "", endDate: p.endDate || "",
+      status: p.status || "draft", applicationMode: p.applicationMode || "manual",
+      stackable: p.stackable === true, priority: String(p.priority ?? 0)
+    });
+  }
+
+  async function toggleDiscountPromotion(p) {
+    await submit(() => updateDoc(doc(db, "stores", STORE, "promotions", p.id), {
+      status: p.status === "active" ? "draft" : "active",
+      updatedAt: serverTimestamp(),
+      updatedBy: auth.currentUser?.uid || ""
+    }), p.status === "active" ? "Promotion deactivated." : "Promotion activated.");
+  }
+
+  async function addCampaign(e) {
+    e.preventDefault();
+    if (!campaign.name.trim()) return setError("Enter a campaign name.");
+    await submit(() => addDoc(path("promotions"), {
+      ...campaign, name: campaign.name.trim(),
+      description: campaign.description.trim(),
+      status: campaign.status, createdAt: serverTimestamp(),
+      createdBy: auth.currentUser?.uid || ""
+    }), "Promotion campaign saved.");
+    setCampaign({ name: "", description: "", startDate: "", endDate: "", status: "draft" });
+  }
+
+  return <section className="ge-workspace">
+    <header className="ge-heading">
+      <div><div className="eyebrow">GUEST RELATIONSHIPS</div>
+        <h1>Guest Experience</h1>
+        <p className="lead">Reservations, guest profiles, table service and loyalty.</p>
+      </div>
+      <button className="ge-refresh" onClick={() => { setError(""); notify("Live Firestore sync is active."); }}>
+        <RefreshCw size={16}/> Live sync
+      </button>
+    </header>
+
+    <div className="ge-stats">
+      <div><Users/><span>Guest profiles</span><strong>{guests.length}</strong></div>
+      <div><CalendarDays/><span>Reservations</span><strong>{reservations.filter(r => ["booked", "arrived"].includes(r.status)).length}</strong></div>
+      <div><Armchair/><span>Available tables</span><strong>{tables.filter(t => t.status === "available").length}</strong></div>
+      <div><Award/><span>Loyalty members</span><strong>{guests.filter(g => Number(g.loyaltyPoints || 0) > 0).length}</strong></div>
+    </div>
+
+    {error && <div className="ge-alert error">{error}</div>}
+    {message && <div className="ge-alert success">{message}</div>}
+
+    {tab === "reservations" && <div className="ge-grid">
+      <form className="ge-panel" onSubmit={addReservation}>
+        <h2><CalendarDays size={18}/> New reservation</h2>
+        <label>Guest name<input required value={booking.guestName} onChange={e => setBooking({...booking, guestName:e.target.value})}/></label>
+        <label>Phone<input value={booking.phone} onChange={e => setBooking({...booking, phone:e.target.value})}/></label>
+        <div className="ge-row">
+          <label>Date<input type="date" required value={booking.date} onChange={e => setBooking({...booking, date:e.target.value})}/></label>
+          <label>Time<input type="time" required value={booking.time} onChange={e => setBooking({...booking, time:e.target.value})}/></label>
+        </div>
+        <div className="ge-row">
+          <label>Party size<input type="number" min="1" value={booking.partySize} onChange={e => setBooking({...booking, partySize:e.target.value})}/></label>
+          <label>Table (optional)<input value={booking.table} onChange={e => setBooking({...booking, table:e.target.value})}/></label>
+        </div>
+        <label>Notes<textarea value={booking.notes} onChange={e => setBooking({...booking, notes:e.target.value})}/></label>
+        <button className="ge-primary" disabled={busy}><Plus size={16}/> Save reservation</button>
+      </form>
+      <div className="ge-panel">
+        <h2>Reservation list</h2>
+        {!reservations.length && <p className="ge-empty">No reservations recorded yet.</p>}
+        <div className="ge-records">{reservations.slice().sort((a,b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`)).map(r =>
+          <article className="ge-record" key={r.id}>
+            <div><strong>{r.guestName}</strong><small>{r.date} · {r.time} · {r.partySize} guest(s){r.table ? ` · Table ${r.table}` : ""}</small><small>{r.phone}</small></div>
+            <div className="ge-actions"><span className={`ge-status ${r.status}`}>{r.status}</span>
+              <select aria-label="Reservation status" value={r.status || "booked"} onChange={e => reservationStatus(r,e.target.value)} disabled={busy}>
+                {["booked","arrived","seated","completed","cancelled","no_show"].map(s => <option key={s} value={s}>{s.replace("_"," ")}</option>)}
+              </select>
+            </div>
+          </article>)}</div>
+      </div>
+    </div>}
+
+    {tab === "guests" && <div className="ge-grid">
+      <form className="ge-panel" onSubmit={addGuest}>
+        <h2><Users size={18}/> Add guest profile</h2>
+        <label>Full name<input required value={guestForm.name} onChange={e => setGuestForm({...guestForm,name:e.target.value})}/></label>
+        <label>Phone<input value={guestForm.phone} onChange={e => setGuestForm({...guestForm,phone:e.target.value})}/></label>
+        <label>Email<input type="email" value={guestForm.email} onChange={e => setGuestForm({...guestForm,email:e.target.value})}/></label>
+        <label>Notes<textarea value={guestForm.notes} onChange={e => setGuestForm({...guestForm,notes:e.target.value})}/></label>
+        <button className="ge-primary" disabled={busy}><Plus size={16}/> Create profile</button>
+      </form>
+      <div className="ge-panel">
+        <h2>Guest directory</h2>
+        <div className="ge-search"><Search size={16}/><input placeholder="Search name, phone or email" value={search} onChange={e => setSearch(e.target.value)}/></div>
+        {salesHistoryLoading && <p className="ge-history-note">Loading purchase history…</p>}
+        {salesHistoryError && <p className="ge-history-note">{salesHistoryError}</p>}
+        {!filteredGuests.length && <p className="ge-empty">No matching guest profiles. Add a real guest profile to begin.</p>}
+        <div className="ge-records">{filteredGuests.map(g => <article className="ge-record" key={g.id}>
+          <div className="ge-guest-info">
+            <strong>{g.name}</strong>
+            <small>{g.phone || "No phone"} · {g.email || "No email"}</small>
+            {g.notes && <small>{g.notes}</small>}
+            {!salesHistoryError && !salesHistoryLoading && (() => {
+              const history = guestPurchaseHistory[g.id] || { orderCount: 0, totalSpend: 0, latestOrders: [] };
+              return <div className="ge-purchase-history">
+                <div className="ge-purchase-stats">
+                  <span><strong>{history.orderCount}</strong> completed orders</span>
+                  <span><strong>{money(history.totalSpend)}</strong> lifetime spend</span>
+                </div>
+                {history.latestOrders.length > 0 && <div className="ge-recent-orders">
+                  <small>Recent purchases</small>
+                  {history.latestOrders.map(order => <div key={order.id}>
+                    <small>{order.orderNumber || "Order"} · {order.completedAt?.toDate ? order.completedAt.toDate().toLocaleDateString() : "Date unavailable"}</small>
+                    <small>{money(order.total)}</small>
+                  </div>)}
+                </div>}
+              </div>;
+            })()}
+          </div>
+          <span className="ge-points">{Number(g.loyaltyPoints || 0)} pts</span>
+        </article>)}</div>
+      </div>
+    </div>}
+
+    {tab === "tables" && <div className="ge-floor">
+      <div className="ge-panel ge-floor-toolbar">
+        <div>
+          <h2><Armchair size={18}/> Floor plan</h2>
+          <p className="ge-note">Choose a zone, then drag tables to arrange your floor. Positions save automatically when released.</p>
+        </div>
+        <div className="ge-zone-tabs">
+          {floorZones.map(zone => <button type="button" key={zone}
+            className={floorZone === zone ? "active" : ""}
+            onClick={() => { setFloorZone(zone); setFloorDrag(null); }}>{zone}</button>)}
+        </div>
+      </div>
+
+      <div className="ge-floor-layout">
+        <form className="ge-panel" onSubmit={addTable}>
+          <h2><Plus size={18}/> Add table</h2>
+          <label>Table name / number
+            <input required value={tableForm.name} onChange={e => setTableForm({...tableForm,name:e.target.value})}/>
+          </label>
+          <label>Seats
+            <input type="number" min="1" value={tableForm.seats} onChange={e => setTableForm({...tableForm,seats:e.target.value})}/>
+          </label>
+          <label>Table shape
+            <select value={tableForm.shape} onChange={e => setTableForm({...tableForm,shape:e.target.value})}>
+              <option value="round">Round</option><option value="rect">Rectangle</option>
+            </select>
+          </label>
+          <button className="ge-primary" disabled={busy}><Plus size={16}/> Add to {floorZone}</button>
+          <p className="ge-note">New tables are placed automatically. Drag them to reposition and snap them to the grid.</p>
+          <div className="ge-floor-legend">
+            {[
+              ["available","Available / Clean"],["occupied","Occupied / Ordering"],
+              ["food_in_progress","Food in Progress"],["served","Served / Dining"],
+              ["awaiting_payment","Awaiting Payment"],["dirty","Needs Bussing"],
+              ["reserved","Reserved"]
+            ].map(([key,label]) => <span key={key}><i className={"ge-floor-dot " + key}/>{label}</span>)}
+          </div>
+        </form>
+
+        <div className="ge-panel ge-floor-canvas-panel">
+          <div className="ge-floor-canvas-heading">
+            <div><h2>{floorZone}</h2><small>{tables.filter(t => (t.zoneId || "Main Dining") === floorZone).length} tables in this zone</small></div>
+            <span className="ge-floor-hint">Drag a table to move it</span>
+          </div>
+          <svg className="ge-floor-canvas" viewBox="0 0 900 520" role="img"
+            aria-label={"Interactive floor plan for " + floorZone}
+            onPointerMove={moveFloorDrag} onPointerUp={finishFloorDrag}
+            onPointerCancel={finishFloorDrag}>
+            <defs><pattern id="ge-floor-grid" width="20" height="20" patternUnits="userSpaceOnUse">
+              <path d="M 20 0 L 0 0 0 20" fill="none" stroke="currentColor" opacity=".09" strokeWidth="1"/>
+            </pattern></defs>
+            <rect x="0" y="0" width="900" height="520" rx="12" fill="url(#ge-floor-grid)"/>
+            <text x="22" y="28" className="ge-floor-zone-label">{floorZone}</text>
+            {tables.filter(t => (t.zoneId || "Main Dining") === floorZone).map((t, i) => {
+              const x = floorDrag?.id === t.id ? floorDrag.x : Number(t.x ?? (110 + (i % 5) * 145));
+              const y = floorDrag?.id === t.id ? floorDrag.y : Number(t.y ?? (100 + (Math.floor(i / 5) % 3) * 125));
+              const status = t.status || "available";
+              const round = (t.shape || "round") === "round";
+              return <g key={t.id} className={"ge-floor-table " + status}
+                transform={`translate(${x},${y})`} onPointerDown={e => startFloorDrag(e,t)}>
+                {round
+                  ? <circle r="38" className="ge-floor-table-shape"/>
+                  : <rect x="-54" y="-33" width="108" height="66" rx="10" className="ge-floor-table-shape"/>}
+                <text textAnchor="middle" y="-3" className="ge-floor-table-name">{t.name}</text>
+                <text textAnchor="middle" y="15" className="ge-floor-table-seats">{t.seats || 2} seats</text>
+              </g>;
+            })}
+            {!tables.some(t => (t.zoneId || "Main Dining") === floorZone) &&
+              <text x="450" y="260" textAnchor="middle" className="ge-floor-empty">No tables in this zone yet</text>}
+          </svg>
+          <div className="ge-floor-table-list">
+            {tables.filter(t => (t.zoneId || "Main Dining") === floorZone).map(t =>
+              <div className="ge-floor-status-row" key={t.id}>
+                <strong>{t.name}</strong><small>{t.seats || 2} seats</small>
+                <select value={t.status || "available"} onChange={e => tableStatus(t,e.target.value)} disabled={busy}>
+                  {["available","occupied","food_in_progress","served","awaiting_payment","dirty","reserved"].map(status =>
+                    <option key={status} value={status}>{status.replaceAll("_"," ")}</option>)}
+                </select>
+              </div>)}
+          </div>
+        </div>
+      </div>
+    </div>}
+
+    {tab === "loyalty" && <div className="ge-grid">
+      <form className="ge-panel" onSubmit={adjustPoints}>
+        <h2><Award size={18}/> Adjust loyalty points</h2>
+        <label>Guest<select required value={pointsForm.guestId} onChange={e => setPointsForm({...pointsForm,guestId:e.target.value})}><option value="">Select a guest</option>{guests.map(g => <option key={g.id} value={g.id}>{g.name} ({Number(g.loyaltyPoints || 0)} pts)</option>)}</select></label>
+        <label>Points adjustment<input type="number" step="1" required value={pointsForm.points} onChange={e => setPointsForm({...pointsForm,points:e.target.value})} placeholder="Positive to award, negative to redeem"/></label>
+        <label>Reason<input required value={pointsForm.reason} onChange={e => setPointsForm({...pointsForm,reason:e.target.value})} placeholder="Enter actual reason"/></label>
+        <button className="ge-primary" disabled={busy}>Record adjustment</button>
+        <p className="ge-note">Every adjustment is recorded in the loyalty ledger. Balances cannot go below zero.</p>
+      </form>
+      <div className="ge-panel"><h2>Loyalty activity</h2>
+        {!loyalty.length && <p className="ge-empty">No loyalty activity recorded yet.</p>}
+        <div className="ge-records">{loyalty.slice().sort((a,b)=>(b.createdAt?.toMillis?.()||0)-(a.createdAt?.toMillis?.()||0)).map(l=><article className="ge-record" key={l.id}>
+          <div><strong>{l.guestName}</strong><small>{l.reason} · {stamp(l.createdAt)}</small></div>
+          <span className="ge-points">{l.change > 0 ? "+" : ""}{l.change} pts</span>
+        </article>)}</div>
+      </div>
+    </div>}
+
+    {tab === "promotions" && <div className="ge-grid">
+      <form className="ge-panel" onSubmit={saveDiscountPromotion}>
+        <h2><Megaphone size={18}/> {editingPromotionId ? "Edit discount promotion" : "Create discount promotion"}</h2>
+        <label>Promotion name<input required value={promotionForm.name} onChange={e => setPromotionForm({...promotionForm,name:e.target.value})}/></label>
+        <label>Description<textarea value={promotionForm.description} onChange={e => setPromotionForm({...promotionForm,description:e.target.value})}/></label>
+        <div className="ge-row">
+          <label>Discount type<select value={promotionForm.discountType} onChange={e => setPromotionForm({...promotionForm,discountType:e.target.value})}><option value="fixed">Fixed amount (₱)</option><option value="percentage">Percentage (%)</option></select></label>
+          <label>Discount value<input type="number" min="0.01" step="0.01" required value={promotionForm.discountValue} onChange={e => setPromotionForm({...promotionForm,discountValue:e.target.value})}/></label>
+        </div>
+        <div className="ge-row">
+          <label>Minimum spend (₱)<input type="number" min="0" step="0.01" value={promotionForm.minimumSpend} onChange={e => setPromotionForm({...promotionForm,minimumSpend:e.target.value})}/></label>
+          <label>Maximum discount (₱)<input type="number" min="0.01" step="0.01" value={promotionForm.maximumDiscount} onChange={e => setPromotionForm({...promotionForm,maximumDiscount:e.target.value})} placeholder="Optional"/></label>
+        </div>
+        <div className="ge-row">
+          <label>Start date<input type="date" value={promotionForm.startDate} onChange={e => setPromotionForm({...promotionForm,startDate:e.target.value})}/></label>
+          <label>End date<input type="date" value={promotionForm.endDate} onChange={e => setPromotionForm({...promotionForm,endDate:e.target.value})}/></label>
+        </div>
+        <div className="ge-row">
+          <label>Application mode<select value={promotionForm.applicationMode} onChange={e => setPromotionForm({...promotionForm,applicationMode:e.target.value})}><option value="manual">Manual</option><option value="automatic">Automatic</option><option value="both">Both</option></select></label>
+          <label>Priority<input type="number" step="1" value={promotionForm.priority} onChange={e => setPromotionForm({...promotionForm,priority:e.target.value})}/></label>
+        </div>
+        <label>Status<select value={promotionForm.status} onChange={e => setPromotionForm({...promotionForm,status:e.target.value})}><option value="draft">Draft</option><option value="active">Active</option></select></label>
+        <label><input type="checkbox" checked={promotionForm.stackable} onChange={e => setPromotionForm({...promotionForm,stackable:e.target.checked})}/> Can combine with other promotions</label>
+        <button className="ge-primary" disabled={busy}>{editingPromotionId ? "Update promotion" : "Save promotion"}</button>
+        {editingPromotionId && <button type="button" onClick={() => {setEditingPromotionId("");setPromotionForm({name:"",description:"",discountType:"fixed",discountValue:"",minimumSpend:"0",maximumDiscount:"",startDate:"",endDate:"",status:"draft",applicationMode:"manual",stackable:false,priority:"0"});}}>Cancel edit</button>}
+        <p className="ge-note">Firestore permissions restrict promotion changes to managers and owners.</p>
+      </form>
+
+      <div className="ge-panel"><h2>Discount promotions</h2>
+        {!discountPromotions.length && <p className="ge-empty">No discount promotions yet.</p>}
+        <div className="ge-records">{discountPromotions.map(p => <article className="ge-record" key={p.id}>
+          <div><strong>{p.name}</strong>
+            <small>{p.discountType === "percentage" ? `${p.discountValue}% off` : money(p.discountValue) + " off"}</small>
+            <small>{p.applicationMode || "manual"} · Priority {p.priority || 0} · {p.stackable ? "Stackable" : "Not stackable"}</small>
+            <small>{p.startDate || "No start date"} – {p.endDate || "No end date"}</small>
+            <div className="ge-row"><button type="button" disabled={busy} onClick={() => editDiscountPromotion(p)}>Edit</button><button type="button" disabled={busy} onClick={() => toggleDiscountPromotion(p)}>{p.status === "active" ? "Deactivate" : "Activate"}</button></div>
+          </div>
+          <span className={`ge-status ${p.status}`}>{p.status}</span>
+        </article>)}</div>
+      </div>
+
+      <form className="ge-panel" onSubmit={addCampaign}>
+        <h2>Legacy campaign records</h2>
+        <label>Campaign name<input required value={campaign.name} onChange={e => setCampaign({...campaign,name:e.target.value})}/></label>
+        <label>Description<textarea value={campaign.description} onChange={e => setCampaign({...campaign,description:e.target.value})}/></label>
+        <div className="ge-row"><label>Start date<input type="date" value={campaign.startDate} onChange={e => setCampaign({...campaign,startDate:e.target.value})}/></label><label>End date<input type="date" value={campaign.endDate} onChange={e => setCampaign({...campaign,endDate:e.target.value})}/></label></div>
+        <label>Status<select value={campaign.status} onChange={e => setCampaign({...campaign,status:e.target.value})}><option value="draft">Draft</option><option value="active">Active</option><option value="ended">Ended</option></select></label>
+        <button className="ge-primary" disabled={busy}><Plus size={16}/> Save campaign</button>
+        <p className="ge-note">Legacy campaign records remain separate from checkout discounts.</p>
+        <div className="ge-records">{promotions.map(p => <article className="ge-record" key={p.id}><div><strong>{p.name}</strong><small>{p.description}</small></div><span className={`ge-status ${p.status}`}>{p.status}</span></article>)}</div>
+      </form>
+    </div>}
+  </section>;
+}

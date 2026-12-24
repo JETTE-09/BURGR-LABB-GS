@@ -1,0 +1,386 @@
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  addDoc, collection, doc, onSnapshot, serverTimestamp, Timestamp
+} from "firebase/firestore";
+import {
+  openCashDrawerTransaction, closeCashDrawerTransaction, normalizeDrawerName
+} from "../services/financeTransactions";
+import { auth, db } from "../firebase";
+import SupplierPayables from "./SupplierPayables";
+import FinanceReports from "./FinanceReports";
+import {
+  Activity, ArrowDownRight, ArrowUpRight, CalendarDays,
+  ClipboardList, FileText, Plus, Receipt, RefreshCw, Wallet
+} from "lucide-react";
+
+const STORE = "burgr-labb";
+const DENOMS = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
+const money = n => "₱" + Number(n || 0).toLocaleString("en-PH", {
+  minimumFractionDigits: 2, maximumFractionDigits: 2
+});
+const asDate = v => v?.toDate ? v.toDate() : v instanceof Date ? v : null;
+const dateLabel = v => {
+  const d = asDate(v);
+  return d ? d.toLocaleDateString("en-PH", {year:"numeric",month:"short",day:"numeric"}) : "Date unavailable";
+};
+const localDate = () => {
+  const d = new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0,10);
+};
+const tabs = [
+  ["cash", "Cash Management"],
+  ["ledger", "Transactions & Sales Ledger"],
+  ["payables", "Expenses & Payables"],
+  ["accounting", "Accounting & Tax"],
+  ["performance", "Business Performance"],
+  ["reports", "Reports & Exports"]
+];
+
+function CountFields({value, onChange, prefix}) {
+  return <div className="fa-denoms">
+    {DENOMS.map(d => <label key={d}>
+      <span>₱{d.toLocaleString("en-PH")}</span>
+      <input type="number" min="0" step="1" value={value[d] ?? ""}
+        placeholder="0" onChange={e => onChange({...value,[d]:e.target.value})}/>
+    </label>)}
+  </div>;
+}
+const countTotal = counts => DENOMS.reduce((sum,d) => sum + d * Math.max(0,Number(counts[d]) || 0),0);
+
+export default function FinanceAnalytics({initialTab = "cash"}) {
+  const [tab,setTab] = useState(initialTab);
+  const [sales,setSales] = useState([]);
+  const [expenses,setExpenses] = useState([]);
+  const [sessions,setSessions] = useState([]);
+  const [orders,setOrders] = useState([]);
+  const [bills,setBills] = useState([]);
+  const [payments,setPayments] = useState([]);
+  const [inventory,setInventory] = useState([]);
+  const [reportAccess,setReportAccess] = useState({purchasing:false,inventory:false});
+  const [range,setRange] = useState("today");
+  const [loading,setLoading] = useState(true);
+  const [error,setError] = useState("");
+  const [message,setMessage] = useState("");
+  const [busy,setBusy] = useState(false);
+  const [financeAccess,setFinanceAccess] = useState({ready:false,read:false,write:false});
+
+  const [drawerName,setDrawerName] = useState("Main Drawer");
+  const [cashierName,setCashierName] = useState("");
+  const [openingCounts,setOpeningCounts] = useState({});
+  const [closingCounts,setClosingCounts] = useState({});
+
+  const [description,setDescription] = useState("");
+  const [category,setCategory] = useState("Operating expense");
+  const [amount,setAmount] = useState("");
+  const [expenseDate,setExpenseDate] = useState(localDate);
+
+  useEffect(() => setTab(initialTab),[initialTab]);
+
+  useEffect(() => {
+    const user = auth.currentUser;
+    if (!user) {
+      setFinanceAccess({ready:true,read:false,write:false});
+      setLoading(false);
+      setError("Please sign in again.");
+      return;
+    }
+
+    let dataStops = [];
+    const stopMember = onSnapshot(
+      doc(db,"stores",STORE,"members",user.uid),
+      snap => {
+        dataStops.forEach(stop => stop());
+        dataStops = [];
+        const member = snap.exists() ? snap.data() : null;
+        const active = member?.active === true;
+        const owner = active && member?.role === "owner";
+        const permissions = member?.permissions || {};
+        const canRead = owner || (active && permissions.finance?.read === true);
+        const canWrite = owner || (active && permissions.finance?.write === true);
+        setFinanceAccess({ready:true,read:canRead,write:canWrite});
+
+        if (!canRead) {
+          setSales([]); setExpenses([]); setSessions([]); setOrders([]);
+          setBills([]); setPayments([]); setInventory([]);
+          setReportAccess({purchasing:false,inventory:false});
+          setLoading(false);
+          setError("You do not have permission to view Finance.");
+          return;
+        }
+
+        setError("");
+        setLoading(true);
+        const watch = (path,setter,label) => {
+          dataStops.push(onSnapshot(collection(db,...path), snap => {
+            setter(snap.docs.map(d => ({id:d.id,...d.data()})));
+            setLoading(false);
+          }, err => {
+            setLoading(false);
+            setError(label + ": " + err.message);
+          }));
+        };
+        if (owner || permissions.sales?.read === true)
+          watch(["stores",STORE,"sales"],setSales,"Sales data");
+        else setSales([]);
+        watch(["stores",STORE,"finance","expenses","records"],setExpenses,"Expense data");
+        watch(["stores",STORE,"finance","cashSessions","records"],setSessions,"Cash session data");
+        const canPurchasing = owner || permissions.purchasing?.read === true;
+        const canInventory = owner || permissions.inventory?.read === true;
+        setReportAccess({purchasing:canPurchasing,inventory:canInventory});
+        if (canPurchasing) {
+          watch(["stores",STORE,"purchasing","orders","records"],setOrders,"Purchase order data");
+          watch(["stores",STORE,"purchasing","bills","records"],setBills,"Supplier bill data");
+          watch(["stores",STORE,"purchasing","payments","records"],setPayments,"Supplier payment data");
+        } else { setOrders([]); setBills([]); setPayments([]); }
+        if (canInventory) watch(["stores",STORE,"inventory"],setInventory,"Inventory report data");
+        else setInventory([]);
+      },
+      err => {
+        setFinanceAccess({ready:true,read:false,write:false});
+        setLoading(false);
+        setError("Could not verify Finance access: " + err.message);
+      }
+    );
+    return () => {
+      stopMember();
+      dataStops.forEach(stop => stop());
+    };
+  },[]);
+
+  const summary = useMemo(() => {
+    const now = new Date();
+    let start = null;
+    if (range === "today") {
+      start = new Date(now); start.setHours(0,0,0,0);
+    } else if (range === "7" || range === "30") {
+      start = new Date(now); start.setHours(0,0,0,0);
+      start.setDate(start.getDate() - Number(range) + 1);
+    }
+    const inside = v => {
+      const d = asDate(v);
+      return !!d && (!start || d >= start) && d <= now;
+    };
+    const completed = sales.filter(o => o.status === "completed" && inside(o.completedAt || o.createdAt));
+    const costs = expenses.filter(e => inside(e.incurredAt || e.createdAt));
+    const revenue = completed.reduce((n,o) => n + Math.max(0,Number(o.total)||0),0);
+    const expenseTotal = costs.reduce((n,e) => n + Math.max(0,Number(e.amount)||0),0);
+    return {completed,costs,revenue,expenseTotal,difference:revenue-expenseTotal};
+  },[sales,expenses,range]);
+
+  const activeSession = sessions
+    .filter(s => s.status === "open" &&
+      normalizeDrawerName(s.drawerName) === normalizeDrawerName(drawerName))
+    .sort((a,b) => (asDate(b.startedAt)?.getTime()||0)-(asDate(a.startedAt)?.getTime()||0))[0];
+
+  async function openDrawer(e) {
+    e.preventDefault();
+    if (!financeAccess.write) return setError('Finance write permission is required to open a drawer.'); setError(""); setMessage("");
+    if (!drawerName.trim() || !cashierName.trim()) return setError("Enter the drawer and cashier name.");
+    if (!auth.currentUser) return setError("Your session has expired. Sign in again.");
+    setBusy(true);
+    try {
+      await openCashDrawerTransaction({
+        db, store: STORE, drawerName, cashierName, openingCounts,
+        openingFloat: countTotal(openingCounts), actorUid: auth.currentUser.uid
+      });
+      setOpeningCounts({});
+      setMessage("Cash drawer session opened and recorded.");
+    } catch(err) { setError("Could not open cash session: "+err.message); }
+    finally { setBusy(false); }
+  }
+
+  async function closeDrawer(e) {
+    e.preventDefault();
+    if (!financeAccess.write) return setError('Finance write permission is required to close a drawer.'); setError(""); setMessage("");
+    if (!activeSession) return setError("There is no open drawer session.");
+    if (!auth.currentUser) return setError("Your session has expired. Sign in again.");
+    setBusy(true);
+    try {
+      await closeCashDrawerTransaction({
+        db, store: STORE, sessionId: activeSession.id, drawerName,
+        closingCounts, closingFloat: countTotal(closingCounts),
+        actorUid: auth.currentUser.uid
+      });
+      setClosingCounts({});
+      setMessage("Cash drawer closing count recorded.");
+    } catch(err) { setError("Could not close cash session: "+err.message); }
+    finally { setBusy(false); }
+  }
+
+  async function saveExpense(e) {
+    e.preventDefault();
+    if (!financeAccess.write) return setError('Finance write permission is required to record an expense.'); setError(""); setMessage("");
+    const value = Number(amount);
+    if (!description.trim()) return setError("Enter an expense description.");
+    if (!Number.isFinite(value) || value <= 0) return setError("Enter an amount greater than zero.");
+    if (!expenseDate) return setError("Choose the expense date.");
+    if (!auth.currentUser) return setError("Your session has expired. Sign in again.");
+    setBusy(true);
+    try {
+      await addDoc(collection(db,"stores",STORE,"finance","expenses","records"),{
+        description:description.trim(),category,amount:value,
+        incurredAt:Timestamp.fromDate(new Date(expenseDate+"T12:00:00")),
+        createdAt:serverTimestamp(),createdBy:auth.currentUser.uid
+      });
+      setDescription(""); setAmount(""); setMessage("Expense recorded.");
+    } catch(err) { setError("Could not save expense: "+err.message); }
+    finally { setBusy(false); }
+  }
+
+  const period = range==="today" ? "Today" : range==="7" ? "Last 7 days" : range==="30" ? "Last 30 days" : "All recorded dates";
+  const salesSorted = [...summary.completed].sort((a,b) =>
+    (asDate(b.completedAt||b.createdAt)?.getTime()||0)-(asDate(a.completedAt||a.createdAt)?.getTime()||0));
+  const expensesSorted = [...summary.costs].sort((a,b) =>
+    (asDate(b.incurredAt||b.createdAt)?.getTime()||0)-(asDate(a.incurredAt||a.createdAt)?.getTime()||0));
+
+  const topItems = useMemo(() => {
+    const map = {};
+    summary.completed.forEach(order => (order.items||[]).forEach(item => {
+      const name = item.name || item.productName || "Unidentified item";
+      const qty = Number(item.quantity)||0;
+      const revenue = qty * (Number(item.price)||0);
+      map[name] = map[name] || {name,qty:0,revenue:0};
+      map[name].qty += qty; map[name].revenue += revenue;
+    }));
+    return Object.values(map).sort((a,b)=>b.revenue-a.revenue).slice(0,8);
+  },[summary.completed]);
+
+  if (!financeAccess.ready) return <section className="fa-workspace"><p className="fa-empty">Checking Finance access…</p></section>;
+  if (!financeAccess.read) return <section className="fa-workspace"><div className="fa-alert error">{error || "Finance access is restricted."}</div></section>;
+
+  return <section className="fa-workspace">
+    <div className="fa-heading">
+      <div><div className="eyebrow">FINANCIAL OPERATIONS</div><h1>Finance & Analytics</h1>
+        <p className="lead">Cash operations, sales records, expenses and business reporting.</p></div>
+      <span className="fa-live"><RefreshCw size={15}/> Live data</span>
+    </div>
+
+    <nav className="fa-tabs" aria-label="Finance sections">
+      {tabs.map(([id,label])=><button key={id} className={tab===id?"active":""} onClick={()=>{setTab(id);setError("");setMessage("");}}>{label}</button>)}
+    </nav>
+
+    {error && <div className="fa-alert error">{error}</div>}
+    {message && <div className="fa-alert success">{message}</div>}
+    {loading && <p className="fa-empty">Loading finance records…</p>}
+
+    {tab==="cash" && <div className="fa-grid">
+      <section className="fa-panel">
+        <div className="fa-panel-title"><div><h2><Wallet size={18}/> {activeSession?"Active drawer session":"Open a drawer session"}</h2>
+          <p>{activeSession ? `${activeSession.drawerName} · ${activeSession.cashierName}` : "Record the opening cash float before a shift."}</p></div></div>
+        <label>Drawer name</label>
+        <input value={drawerName} onChange={e=>setDrawerName(e.target.value)} required/>
+        {activeSession ? <div className="fa-session-summary">
+          <strong>Opening float: {money(activeSession.openingFloat)}</strong>
+          <small>Started {dateLabel(activeSession.startedAt)}</small>
+          <p>Count the physical drawer below to record its closing float.</p>
+          <form className="fa-form" onSubmit={closeDrawer}>
+            <label>Closing bill and coin count</label>
+            <CountFields value={closingCounts} onChange={setClosingCounts}/>
+            <strong>Closing total: {money(countTotal(closingCounts))}</strong>
+            <button className="fa-primary" disabled={busy || !financeAccess.write}>{busy?"Saving…":"Close drawer session"}</button>
+          </form>
+        </div> : <form className="fa-form" onSubmit={openDrawer}>
+          <label>Cashier name</label><input value={cashierName} onChange={e=>setCashierName(e.target.value)} required/>
+          <label>Opening bill and coin count</label>
+          <CountFields value={openingCounts} onChange={setOpeningCounts}/>
+          <strong>Opening float: {money(countTotal(openingCounts))}</strong>
+          <button className="fa-primary" disabled={busy || !financeAccess.write}>{busy?"Saving…":"Record opening float"}</button>
+        </form>}
+      </section>
+      <section className="fa-panel">
+        <div className="fa-panel-title"><div><h2><ClipboardList size={18}/> Drawer session history</h2><p>Recorded opening and closing counts.</p></div></div>
+        {!sessions.length?<p className="fa-empty">No drawer sessions recorded yet.</p>:<div className="fa-record-list">
+          {[...sessions].sort((a,b)=>(asDate(b.startedAt)?.getTime()||0)-(asDate(a.startedAt)?.getTime()||0)).slice(0,15).map(s=>
+            <div className="fa-record" key={s.id}><div><strong>{s.drawerName||"Drawer"} · {s.cashierName||"Cashier"}</strong>
+              <small>{s.status==="open"?"Open":"Closed"} · {dateLabel(s.startedAt)}</small></div>
+              <b>{money(s.openingFloat)}{s.status==="closed"?" / "+money(s.closingFloat):""}</b></div>)}
+        </div>}
+      </section>
+      <p className="fa-disclaimer">This records opening and closing counts only. POS lockout, safe drops, paid-in/out, no-sale approvals, manager PIN signoff, X/Z readings and over/short reconciliation are not yet integrated.</p>
+    </div>}
+
+    {tab==="ledger" && <>
+      <div className="fa-toolbar"><label>Reporting period</label><select value={range} onChange={e=>setRange(e.target.value)}>
+        <option value="today">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="all">All recorded dates</option>
+      </select><span>{period}</span></div>
+      <div className="fa-metrics">
+        <article className="fa-metric"><span><ArrowUpRight size={17}/> Completed sales</span><strong>{money(summary.revenue)}</strong><small>{summary.completed.length} completed orders</small></article>
+        <article className="fa-metric"><span><Receipt size={17}/> Average ticket</span><strong>{money(summary.completed.length?summary.revenue/summary.completed.length:0)}</strong><small>Completed sales only</small></article>
+        <article className="fa-metric"><span><ClipboardList size={17}/> Purchase orders</span><strong>{orders.length}</strong><small>Purchase orders on record</small></article>
+      </div>
+      <section className="fa-panel fa-sales-panel"><div className="fa-panel-title"><div><h2><Receipt size={18}/> Completed sales ledger</h2><p>Sales are counted when a POS order is completed.</p></div></div>
+        {!salesSorted.length?<p className="fa-empty">No completed sales for this period.</p>:<div className="fa-record-list">
+          {salesSorted.map(o=><div className="fa-record" key={o.id}><div><strong>{o.orderNumber||o.id}</strong>
+            <small>{o.serviceType||"POS"} · {dateLabel(o.completedAt||o.createdAt)} · {(o.items||[]).length} item types</small></div><b>{money(o.total)}</b></div>)}
+        </div>}
+      </section>
+      <p className="fa-disclaimer">Payment methods, payment references, merchant fees, delivery commissions, discounts, refunds, sequential SI/OR numbers and VAT classifications are not currently captured by the POS, so they cannot be reconciled or reported here.</p>
+    </>}
+
+    {tab==="payables" && <div className="fa-grid">
+      <section className="fa-panel"><div className="fa-panel-title"><div><h2><Plus size={18}/> Record an expense</h2><p>Enter an actual business expense.</p></div></div>
+        <form className="fa-form" onSubmit={saveExpense}>
+          <label>Description</label><input value={description} onChange={e=>setDescription(e.target.value)} placeholder="What was paid for?" maxLength={120}/>
+          <div className="fa-form-row"><div><label>Category</label><select value={category} onChange={e=>setCategory(e.target.value)}>
+            {["Operating expense","Rent","Utilities","LPG / fuel","Internet","Payroll","Marketing","Repairs & maintenance","Permits & licenses","Packaging & supplies","Delivery & transport","Other"].map(v=><option key={v}>{v}</option>)}
+          </select></div><div><label>Amount (₱)</label><input type="number" min="0.01" step="0.01" value={amount} onChange={e=>setAmount(e.target.value)} placeholder="0.00"/></div></div>
+          <label>Expense date</label><input type="date" value={expenseDate} onChange={e=>setExpenseDate(e.target.value)}/>
+          <button className="fa-primary" disabled={busy || !financeAccess.write}>{busy?"Saving…":"Save expense"}</button>
+        </form>
+      </section>
+      <section className="fa-panel"><div className="fa-panel-title"><div><h2><Receipt size={18}/> Expense ledger</h2><p>{period} · Actual entries</p></div></div>
+        {!expensesSorted.length?<p className="fa-empty">No expenses recorded for this period.</p>:<div className="fa-record-list">
+          {expensesSorted.map(e=><div className="fa-record" key={e.id}><div><strong>{e.description||"Expense"}</strong>
+            <small>{e.category||"Uncategorised"} · {dateLabel(e.incurredAt||e.createdAt)}</small></div><b>{money(e.amount)}</b></div>)}
+        </div>}
+      </section>
+      <SupplierPayables />
+      <section className="fa-panel"><div className="fa-panel-title"><div><h2><FileText size={18}/> Purchasing orders</h2><p>Existing purchase orders, not supplier bills.</p></div></div>
+        {!orders.length?<p className="fa-empty">No purchase orders found.</p>:<div className="fa-record-list">
+          {orders.slice(0,12).map(o=><div className="fa-record" key={o.id}><div><strong>{o.reference||o.supplier||o.id}</strong>
+            <small>{o.supplier||"Supplier"} · {o.status||"Unspecified status"}</small></div><b>{money(o.total)}</b></div>)}
+        </div>}
+      </section>
+      <p className="fa-disclaimer">Supplier invoices, three-way PO/GRN/invoice matching, accounts-payable aging, bill payments, withholding tax and BIR 2307 are not yet implemented. Purchase orders are not treated as paid expenses.</p>
+    </div>}
+
+    {tab==="accounting" && <>
+      <div className="fa-toolbar"><label>Reporting period</label><select value={range} onChange={e=>setRange(e.target.value)}>
+        <option value="today">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="all">All recorded dates</option>
+      </select><span>{period}</span></div>
+      <div className="fa-metrics">
+        <article className="fa-metric"><span><ArrowUpRight size={17}/> Recorded sales</span><strong>{money(summary.revenue)}</strong><small>Completed POS orders</small></article>
+        <article className="fa-metric"><span><ArrowDownRight size={17}/> Recorded expenses</span><strong>{money(summary.expenseTotal)}</strong><small>Entered expense records</small></article>
+        <article className="fa-metric"><span><Activity size={17}/> Sales less expenses</span><strong className={summary.difference<0?"negative":""}>{money(summary.difference)}</strong><small>Not net profit</small></article>
+      </div>
+      <section className="fa-panel"><div className="fa-panel-title"><div><h2><FileText size={18}/> Accounting snapshot</h2><p>{period} · Based on available operational records</p></div></div>
+        <div className="fa-record"><strong>Completed POS sales</strong><b>{money(summary.revenue)}</b></div>
+        <div className="fa-record"><strong>Recorded expenses</strong><b>{money(summary.expenseTotal)}</b></div>
+        <div className="fa-record"><strong>Sales less recorded expenses</strong><b>{money(summary.difference)}</b></div>
+      </section>
+      <p className="fa-disclaimer">This is not a statutory Profit & Loss statement or cash-flow statement. Chart of accounts, accruals, inventory COGS, payroll liabilities, receivables, VAT, senior/PWD discount books, BIR exports and tax filings are not yet available from the current data.</p>
+    </>}
+
+    {tab==="reports" && <FinanceReports
+      sales={sales} expenses={expenses} bills={bills} payments={payments}
+      inventory={inventory} access={reportAccess} range={range}
+    />}
+
+    {tab==="performance" && <>
+      <div className="fa-toolbar"><label>Reporting period</label><select value={range} onChange={e=>setRange(e.target.value)}>
+        <option value="today">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="all">All recorded dates</option>
+      </select><span>{period}</span></div>
+      <div className="fa-metrics">
+        <article className="fa-metric"><span><ArrowUpRight size={17}/> Sales revenue</span><strong>{money(summary.revenue)}</strong><small>Completed POS orders</small></article>
+        <article className="fa-metric"><span><Receipt size={17}/> Average ticket</span><strong>{money(summary.completed.length?summary.revenue/summary.completed.length:0)}</strong><small>Revenue ÷ completed orders</small></article>
+        <article className="fa-metric"><span><ClipboardList size={17}/> Completed orders</span><strong>{summary.completed.length}</strong><small>Within selected period</small></article>
+      </div>
+      <section className="fa-panel"><div className="fa-panel-title"><div><h2><Activity size={18}/> Best-selling items by recorded revenue</h2><p>Calculated from completed POS order items.</p></div></div>
+        {!topItems.length?<p className="fa-empty">No completed item sales for this period.</p>:<div className="fa-record-list">
+          {topItems.map((item,i)=><div className="fa-record" key={item.name}><div><strong>{i+1}. {item.name}</strong><small>{item.qty} units recorded</small></div><b>{money(item.revenue)}</b></div>)}
+        </div>}
+      </section>
+      <p className="fa-disclaimer">Prime cost, labor productivity, hourly heatmaps, KDS ticket times, table turns, theoretical food cost variance, voids, comps and waste percentages require additional source data and are not calculated from incomplete records.</p>
+    </>}
+  </section>;
+}

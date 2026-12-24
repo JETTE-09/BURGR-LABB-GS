@@ -1,0 +1,139 @@
+import { before, after, test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
+import { doc, getDoc, setDoc, collection, getDocs } from "firebase/firestore";
+import { updateOrderStatusTransaction } from "../src/services/orderTransactions.js";
+
+const projectId = "burgr-labb-gs";
+const store = "burgr-labb";
+let env;
+let sequence = 0;
+
+before(async () => {
+  env = await initializeTestEnvironment({
+    projectId,
+    firestore: {
+      host: "127.0.0.1", port: 8080,
+      rules: fs.readFileSync("firestore.rules", "utf8")
+    }
+  });
+  await env.withSecurityRulesDisabled(async ctx => {
+    await setDoc(doc(ctx.firestore(), `stores/${store}/members/manager`), {
+      active: true, role: "manager",
+      permissions: Object.fromEntries(
+        ["sales","kitchen","guests","inventory","purchasing","finance","workforce","admin"]
+          .map(x => [x, { read: true, write: true, manage: true, auditRead: true }])
+      )
+    });
+  });
+});
+
+after(async () => { await env?.cleanup(); });
+
+async function fixture({ mode = "made_to_order", recipe = [{ ingredientId: "bun", quantity: 1 }],
+  stock = 10, menuStock = 10, status = "ready", quantity = 2 } = {}) {
+  const id = `tx-test-${++sequence}`;
+  const ingredientId = `bun-${id}`;
+  recipe = recipe.map(line => ({
+    ...line,
+    ingredientId: line.ingredientId === "bun" ? ingredientId : line.ingredientId
+  }));
+  const db = env.authenticatedContext("manager").firestore();
+  const base = `stores/${store}`;
+  await env.withSecurityRulesDisabled(async ctx => {
+    const admin = ctx.firestore();
+    await setDoc(doc(admin, `${base}/inventory/burger`), {
+      name: "Classic Burger", isMenuItem: true, active: true,
+      stockMode: mode, recipe, stockOnHand: menuStock
+    });
+    await setDoc(doc(admin, `${base}/inventory/${ingredientId}`), {
+      name: "Bun", recordType: "raw_material", unit: "piece",
+      stockOnHand: stock
+    });
+    await setDoc(doc(admin, `${base}/sales/${id}`), {
+      orderNumber: id, status,
+      items: [{
+        id: "burger", name: "Classic Burger", quantity,
+        stockMode: mode, recipe
+      }]
+    });
+    await setDoc(doc(admin, `${base}/kitchen/${id}`), { status });
+  });
+  return { db, id, base, ingredientId };
+}
+
+async function complete(f) {
+  return updateOrderStatusTransaction({
+    db: f.db, store, orderId: f.id, status: "completed", actorUid: "manager"
+  });
+}
+
+async function read(f, path) {
+  return (await getDoc(doc(f.db, `${f.base}/${path}`))).data();
+}
+
+test("uses saved recipe snapshot after menu recipe is changed", async () => {
+  const f = await fixture({
+    recipe: [{ ingredientId: "bun", quantity: 2 }], stock: 10, quantity: 2
+  });
+  await env.withSecurityRulesDisabled(async ctx => {
+    await setDoc(doc(ctx.firestore(), `${f.base}/inventory/burger`), {
+      name: "Classic Burger", isMenuItem: true, active: true,
+      stockMode: "made_to_order",
+      recipe: [{ ingredientId: "bun", quantity: 9 }]
+    });
+  });
+  await complete(f);
+  assert.equal((await read(f, `inventory/${f.ingredientId}`)).stockOnHand, 6);
+});
+
+test("deducts recipe ingredients and records a movement", async () => {
+  const f = await fixture({ stock: 10, quantity: 2 });
+  await complete(f);
+  assert.equal((await read(f, `inventory/${f.ingredientId}`)).stockOnHand, 8);
+  const movements = await getDocs(collection(f.db, `${f.base}/inventory/${f.ingredientId}/movements`));
+  assert.equal(movements.size, 1);
+  assert.equal(movements.docs[0].data().quantityChange, -2);
+});
+
+test("insufficient stock rejects completion without partial writes", async () => {
+  const f = await fixture({ stock: 1, quantity: 2 });
+  await assert.rejects(() => complete(f), /Insufficient/);
+  assert.equal((await read(f, `inventory/${f.ingredientId}`)).stockOnHand, 1);
+  assert.equal((await read(f, `sales/${f.id}`)).status, "ready");
+  const movements = await getDocs(collection(f.db, `${f.base}/inventory/${f.ingredientId}/movements`));
+  assert.equal(movements.size, 0);
+});
+
+test("cancelled orders do not deduct inventory", async () => {
+  const f = await fixture({ status: "new", stock: 10 });
+  await updateOrderStatusTransaction({
+    db: f.db, store, orderId: f.id, status: "cancelled", actorUid: "manager"
+  });
+  assert.equal((await read(f, `inventory/${f.ingredientId}`)).stockOnHand, 10);
+  await assert.rejects(() => complete(f), /Cancelled/);
+  assert.equal((await read(f, `inventory/${f.ingredientId}`)).stockOnHand, 10);
+});
+
+test("repeated completion deducts stock only once", async () => {
+  const f = await fixture({ stock: 10, quantity: 2 });
+  await complete(f);
+  const result = await complete(f);
+  assert.equal(result, "already-completed");
+  assert.equal((await read(f, `inventory/${f.ingredientId}`)).stockOnHand, 8);
+  const movements = await getDocs(collection(f.db, `${f.base}/inventory/${f.ingredientId}/movements`));
+  assert.equal(movements.size, 1);
+});
+
+test("stocked products deduct finished stock, not recipe ingredients", async () => {
+  const f = await fixture({
+    mode: "stocked", recipe: [], stock: 10, menuStock: 5, quantity: 2
+  });
+  await complete(f);
+  assert.equal((await read(f, "inventory/burger")).stockOnHand, 3);
+  assert.equal((await read(f, `inventory/${f.ingredientId}`)).stockOnHand, 10);
+  const movements = await getDocs(collection(f.db, `${f.base}/inventory/burger/movements`));
+  assert.equal(movements.size, 1);
+  assert.equal(movements.docs[0].data().type, "sale");
+});

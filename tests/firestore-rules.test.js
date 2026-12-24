@@ -1,0 +1,215 @@
+import { before, after, test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {
+  initializeTestEnvironment,
+  assertSucceeds,
+  assertFails
+} from '@firebase/rules-unit-testing';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, runTransaction } from 'firebase/firestore';
+
+const projectId = 'burgr-labb-gs';
+const store = 'burgr-labb';
+let env;
+
+const permissions = Object.fromEntries(
+  ['sales','kitchen','guests','inventory','purchasing','finance','workforce','admin']
+  .map(module => [module, { read: false, write: false, manage: false, auditRead: false }])
+);
+permissions.sales = { read: true, write: true, manage: false, auditRead: false };
+permissions.inventory = { read: true, write: true, manage: false, auditRead: false };
+
+before(async () => {
+  env = await initializeTestEnvironment({
+    projectId,
+    firestore: {
+      host: '127.0.0.1',
+      port: 8080,
+      rules: fs.readFileSync('firestore.rules', 'utf8')
+    }
+  });
+
+  await env.withSecurityRulesDisabled(async ctx => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, `stores/${store}/members/owner`), {
+      active: true, role: 'owner', permissions
+    });
+    await setDoc(doc(db, `stores/${store}/members/manager`), {
+      active: true, role: 'manager', permissions
+    });
+    await setDoc(doc(db, `stores/${store}/members/inactive`), {
+      active: false, role: 'manager', permissions
+    });
+    const cashierPermissions = structuredClone(permissions);
+    cashierPermissions.inventory = { read: true, write: false, manage: false, auditRead: false };
+    cashierPermissions.kitchen = { read: true, write: true, manage: false, auditRead: false };
+    cashierPermissions.sales = { read: true, write: true, manage: false, auditRead: false };
+    cashierPermissions.guests = { read: true, write: true, manage: false, auditRead: false };
+    await setDoc(doc(db, `stores/${store}/members/cashier`), {
+      active: true, role: 'cashier', permissions: cashierPermissions
+    });
+  });
+});
+
+after(async () => {
+  await env?.cleanup();
+});
+
+test('owner can access owner-only settings', async () => {
+  const db = env.authenticatedContext('owner').firestore();
+  await assertSucceeds(setDoc(doc(db, `stores/${store}/settings/test`), { value: 1 }));
+});
+
+test('manager cannot access owner-only settings', async () => {
+  const db = env.authenticatedContext('manager').firestore();
+  await assertFails(setDoc(doc(db, `stores/${store}/settings/test`), { value: 1 }));
+});
+
+test('manager with inventory permission can write inventory', async () => {
+  const db = env.authenticatedContext('manager').firestore();
+  await assertSucceeds(setDoc(doc(db, `stores/${store}/inventory/test`), { name: 'Test' }));
+});
+
+test('manager with sales permission can read and write sales', async () => {
+  const db = env.authenticatedContext('manager').firestore();
+  const ref = doc(db, `stores/${store}/sales/test`);
+  await assertSucceeds(setDoc(ref, { status: 'new' }));
+  await assertSucceeds(getDoc(ref));
+});
+
+test('inactive member cannot access sales', async () => {
+  const db = env.authenticatedContext('inactive').firestore();
+  await assertFails(getDoc(doc(db, `stores/${store}/sales/test`)));
+});
+
+test("active member can create paired attendance event and state", async () => {
+  const db = env.authenticatedContext("manager").firestore();
+  const ref = doc(db, `stores/${store}/workforce/attendance/records/manager-test`);
+  const state = doc(db, `stores/${store}/workforce/attendanceState/records/manager`);
+  await assertSucceeds(runTransaction(db, async tx => {
+    tx.set(ref, { employeeUid: "manager", type: "clock_in" });
+    tx.set(state, { employeeUid: "manager", status: "working", lastEventId: "manager-test", lastEventType: "clock_in" });
+  }));
+  await assertSucceeds(getDoc(ref));
+  await assertSucceeds(getDoc(state));
+  await assertFails(updateDoc(ref, { type: "clock_out" }));
+  await assertFails(deleteDoc(ref));
+});
+
+test('member cannot read another employee attendance', async () => {
+  const db = env.authenticatedContext('manager').firestore();
+  await env.withSecurityRulesDisabled(async ctx => {
+    await setDoc(doc(ctx.firestore(), `stores/${store}/workforce/attendance/records/other-test`), {
+      employeeUid: 'another-user', event: 'clock-in'
+    });
+  });
+  await assertFails(getDoc(doc(db, `stores/${store}/workforce/attendance/records/other-test`)));
+});
+
+test('manager with inventory permission can create and read production batches', async () => {
+  const db = env.authenticatedContext('manager').firestore();
+  const ref = doc(db, `stores/${store}/prepBatches/test-batch`);
+  await assertSucceeds(setDoc(ref, { name: 'Prepared patties', actualYield: 10 }));
+  await assertSucceeds(getDoc(ref));
+});
+
+test('inactive member cannot create production batches', async () => {
+  const db = env.authenticatedContext('inactive').firestore();
+  await assertFails(setDoc(
+    doc(db, `stores/${store}/prepBatches/blocked-batch`),
+    { name: 'Blocked batch' }
+  ));
+});
+
+
+test('manager can write waste records and inventory movements', async () => {
+  const db = env.authenticatedContext('manager').firestore();
+  await assertSucceeds(setDoc(
+    doc(db, `stores/${store}/inventory/waste/records/test-waste`),
+    { itemName: 'Test bun', quantity: 1 }
+  ));
+  await assertSucceeds(setDoc(
+    doc(db, `stores/${store}/inventory/test-item/movements/test-movement`),
+    { type: 'waste', quantityChange: -1 }
+  ));
+});
+
+test('inactive member cannot write waste records or inventory movements', async () => {
+  const db = env.authenticatedContext('inactive').firestore();
+  await assertFails(setDoc(
+    doc(db, `stores/${store}/inventory/waste/records/blocked-waste`),
+    { itemName: 'Blocked', quantity: 1 }
+  ));
+  await assertFails(setDoc(
+    doc(db, `stores/${store}/inventory/test-item/movements/blocked-movement`),
+    { type: 'waste' }
+  ));
+});
+
+
+test('cashier can read inventory but cannot manually edit stock or movements', async () => {
+  const db = env.authenticatedContext('cashier').firestore();
+  const item = doc(db, `stores/${store}/inventory/cashier-test-item`);
+  await env.withSecurityRulesDisabled(async ctx => {
+    await setDoc(doc(ctx.firestore(), `stores/${store}/inventory/cashier-test-item`), {
+      name: 'Test bun', stockOnHand: 5
+    });
+  });
+  await assertSucceeds(getDoc(item));
+  await assertFails(updateDoc(item, { stockOnHand: 4 }));
+  await assertFails(setDoc(
+    doc(db, `stores/${store}/inventory/cashier-test-item/movements/manual`),
+    { type: 'waste', quantityChange: -1 }
+  ));
+});
+
+test('cashier can complete an order with a linked stock deduction and movement', async () => {
+  const db = env.authenticatedContext('cashier').firestore();
+  const orderId = 'cashier-completion-test';
+  const itemId = 'cashier-stock-test';
+  const sales = doc(db, `stores/${store}/sales/${orderId}`);
+  const kitchen = doc(db, `stores/${store}/kitchen/${orderId}`);
+  const item = doc(db, `stores/${store}/inventory/${itemId}`);
+  const movement = doc(db, `stores/${store}/inventory/${itemId}/movements/sale_${orderId}`);
+
+  await env.withSecurityRulesDisabled(async ctx => {
+    const admin = ctx.firestore();
+    const orderItems = [{ id: itemId, quantity: 1 }];
+    await setDoc(doc(admin, `stores/${store}/sales/${orderId}`), {
+      status: 'ready', createdBy: 'cashier',
+      items: orderItems, total: 50
+    });
+    await setDoc(doc(admin, `stores/${store}/kitchen/${orderId}`), {
+      status: 'ready', createdBy: 'cashier',
+      items: orderItems, total: 50
+    });
+    await setDoc(doc(admin, `stores/${store}/inventory/${itemId}`), {
+      name: 'Test bun', stockOnHand: 5
+    });
+  });
+
+  await assertSucceeds(runTransaction(db, async tx => {
+    await tx.get(sales);
+    await tx.get(kitchen);
+    await tx.get(item);
+    const now = new Date();
+    tx.update(sales, {
+      status: 'completed', completedBy: 'cashier',
+      completedAt: now, updatedAt: now
+    });
+    tx.update(kitchen, {
+      status: 'completed', completedBy: 'cashier',
+      completedAt: now, updatedAt: now
+    });
+    tx.update(item, {
+      stockOnHand: 4, updatedAt: now, updatedBy: 'cashier',
+      lastSaleOrderId: orderId,
+      lastSaleMovementId: `sale_${orderId}`
+    });
+    tx.set(movement, {
+      type: 'sale', quantityBefore: 5, quantityChange: -1,
+      quantityAfter: 4, salesOrderId: orderId, productId: itemId,
+      actorUid: 'cashier', createdAt: now
+    });
+  }));
+});

@@ -1,5 +1,7 @@
 {
   "projects": {
-    "default": "burgr-labb-gs"
+    "default": "burgr-labb-gs",
+    "development": "burgr-labb-gs",
+    "production": "off-burgrlabb"
   }
 }

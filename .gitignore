@@ -76,3 +76,14 @@ burgr-labb-pwa.zip
 *.key
 *.pem
 *service-account*.json
+
+# Local recovery backups
+*.bak*
+*.backup*
+*.before-*
+*.pre-*
+
+# Historical recovery snapshots
+*backup*
+*.finance-fix-*
+*.finance-backup-*

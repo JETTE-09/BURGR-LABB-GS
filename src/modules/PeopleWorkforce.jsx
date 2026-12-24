@@ -1,0 +1,487 @@
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  addDoc, collection, doc, onSnapshot, query, where, serverTimestamp, setDoc
+} from "firebase/firestore";
+import { auth, db } from "../firebase";
+import { recordAttendanceTransaction, updatePayrollStatusTransaction, saveEmployeeProfileTransaction, setEmployeeActiveTransaction, payrollTransitions } from "../services/workforceTransactions";
+import { Users, CalendarDays, Clock3, UserPlus, RefreshCw, Wallet, ClipboardList } from "lucide-react";
+
+const STORE = "burgr-labb";
+const ROOT = ["stores", STORE];
+const memberRef = () => collection(db, ...ROOT, "members");
+const shiftsRef = () => collection(db, ...ROOT, "workforce", "shifts", "records");
+const attendanceRef = () => collection(db, ...ROOT, "workforce", "attendance", "records");
+const attendanceStatesRef = () => collection(db, ...ROOT, "workforce", "attendanceState", "records");
+const payrollRef = () => collection(db, ...ROOT, "workforce", "payroll", "runs");
+const stamp = value => value?.toDate ? value.toDate() : null;
+const dateTime = value => stamp(value)?.toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) || "Pending";
+const today = () => {
+  const d = new Date(Date.now() - new Date().getTimezoneOffset() * 60000);
+  return d.toISOString().slice(0, 10);
+};
+const rolePermissions = role => {
+  if (role === "manager") return { sales:{read:true,write:true}, kitchen:{read:true,write:true}, guests:{read:true,write:true}, inventory:{read:true,write:true}, purchasing:{read:true,write:true}, finance:{read:true,write:false}, workforce:{read:true,write:true}, admin:{auditRead:true} };
+  if (role === "cashier") return { sales:{read:true,write:true}, kitchen:{read:true,write:false}, guests:{read:true,write:true}, inventory:{read:true,write:false}, purchasing:{read:false,write:false}, finance:{read:false,write:false}, workforce:{read:false,write:false}, admin:{auditRead:false} };
+  if (role === "kitchen") return { sales:{read:true,write:false}, kitchen:{read:true,write:true}, guests:{read:false,write:false}, inventory:{read:true,write:false}, purchasing:{read:false,write:false}, finance:{read:false,write:false}, workforce:{read:false,write:false}, admin:{auditRead:false} };
+  return { sales:{read:true,write:false}, kitchen:{read:true,write:false}, guests:{read:false,write:false}, inventory:{read:false,write:false}, purchasing:{read:false,write:false}, finance:{read:false,write:false}, workforce:{read:false,write:false}, admin:{auditRead:false} };
+};
+const money = value => `₱${Number(value || 0).toLocaleString("en-PH", {minimumFractionDigits:2, maximumFractionDigits:2})}`;
+const views = {
+  staff: { title: "Staff / Employees", subtitle: "Employee profiles, employment details and shift planning." },
+  attendance: { title: "Attendance & Timekeeping", subtitle: "Clock events and break records. Original attendance events are never edited." },
+  payroll: { title: "HR & Payroll", subtitle: "Payroll setup and manually reviewed payroll runs." }
+};
+
+export default function PeopleWorkforce({ initialTab = "staff" }) {
+  const [members,setMembers] = useState([]);
+  const [shifts,setShifts] = useState([]);
+  const [attendance,setAttendance] = useState([]);
+  const [attendanceState,setAttendanceState] = useState(null);
+  const [attendanceStates,setAttendanceStates] = useState([]);
+  const [payroll,setPayroll] = useState([]);
+  const [profile,setProfile] = useState(null);
+  const [isOwner,setIsOwner] = useState(false);
+  const [loading,setLoading] = useState(true);
+  const [busy,setBusy] = useState(false);
+  const [error,setError] = useState("");
+  const [message,setMessage] = useState("");
+
+  const [uid,setUid] = useState("");
+  const [email,setEmail] = useState("");
+  const [name,setName] = useState("");
+  const [mobile,setMobile] = useState("");
+  const [address,setAddress] = useState("");
+  const [emergency,setEmergency] = useState("");
+  const [hireDate,setHireDate] = useState(today());
+  const [employmentStatus,setEmploymentStatus] = useState("Probationary");
+  const [branch,setBranch] = useState("Main");
+  const [role,setRole] = useState("cashier");
+  const [roleAssignments,setRoleAssignments] = useState("Cashier");
+  const [station,setStation] = useState("Front of House");
+  const [payType,setPayType] = useState("hourly");
+  const [baseRate,setBaseRate] = useState("");
+
+  const [shiftUid,setShiftUid] = useState("");
+  const [shiftDate,setShiftDate] = useState(today());
+  const [start,setStart] = useState("09:00");
+  const [end,setEnd] = useState("17:00");
+  const [shiftStation,setShiftStation] = useState("Front of House");
+  const [shiftRate,setShiftRate] = useState("");
+  const [shiftNote,setShiftNote] = useState("");
+
+  const [attendanceNote,setAttendanceNote] = useState("");
+  const [periodStart,setPeriodStart] = useState(today());
+  const [periodEnd,setPeriodEnd] = useState(today());
+  const [payrollLabel,setPayrollLabel] = useState("Weekly");
+  const [payrollGross,setPayrollGross] = useState("");
+  const [payrollDeductions,setPayrollDeductions] = useState("0");
+  const [payrollNotes,setPayrollNotes] = useState("");
+
+  const tab = views[initialTab] ? initialTab : "staff";
+  const user = auth.currentUser;
+
+  useEffect(() => {
+    if (!user) {
+      setLoading(false);
+      setError("Please sign in again.");
+      return;
+    }
+    return onSnapshot(doc(db, ...ROOT, "members", user.uid), snap => {
+      const data = snap.exists() ? snap.data() : null;
+      setProfile(data);
+      setIsOwner(data?.active === true && data?.role === "owner");
+      if (!data?.active) setError("Your staff profile is inactive or unavailable.");
+      else setError("");
+      setLoading(false);
+    }, err => {
+      setLoading(false);
+      setError("Could not verify staff access: " + err.message);
+    });
+  }, [user?.uid]);
+
+  useEffect(() => {
+    if (!user || !profile?.active) return;
+    const shiftQuery = isOwner ? shiftsRef() : query(shiftsRef(), where("employeeUid", "==", user.uid));
+    const attendanceQuery = isOwner ? attendanceRef() : query(attendanceRef(), where("employeeUid", "==", user.uid));
+    const stopShifts = onSnapshot(shiftQuery, snap => {
+      setShifts(snap.docs.map(d => ({id:d.id,...d.data()})).sort((a,b) => (a.date || "").localeCompare(b.date || "")));
+    }, err => setError("Shift access error: " + err.message));
+    const stopAttendance = onSnapshot(attendanceQuery, snap => {
+      setAttendance(snap.docs.map(d => ({id:d.id,...d.data()})).sort((a,b) => (stamp(b.createdAt)?.getTime() || 0) - (stamp(a.createdAt)?.getTime() || 0)));
+    }, err => setError("Attendance access error: " + err.message));
+    const stopAttendanceState = onSnapshot(
+      doc(db,...ROOT,"workforce","attendanceState","records",user.uid),
+      snap => setAttendanceState(snap.exists() ? snap.data() : null),
+      err => setError("Attendance status error: " + err.message)
+    );
+    return () => { stopShifts(); stopAttendance(); stopAttendanceState(); };
+  }, [user?.uid, profile?.active, isOwner]);
+
+  useEffect(() => {
+    if (!isOwner) {
+      setMembers([]);
+      setPayroll([]);
+      return;
+    }
+    const stopMembers = onSnapshot(memberRef(), snap => {
+      setMembers(snap.docs.map(d => ({uid:d.id,...d.data()})).sort((a,b) => (a.displayName || "").localeCompare(b.displayName || "")));
+    }, err => setError("Staff directory access error: " + err.message));
+    const stopPayroll = onSnapshot(payrollRef(), snap => {
+      setPayroll(snap.docs.map(d => ({id:d.id,...d.data()})).sort((a,b) => (stamp(b.createdAt)?.getTime() || 0) - (stamp(a.createdAt)?.getTime() || 0)));
+    }, err => setError("Payroll access error: " + err.message));
+    return () => { stopMembers(); stopPayroll(); };
+  }, [isOwner]);
+
+  useEffect(() => {
+    if (!user || !isOwner) {
+      setAttendanceStates([]);
+      return;
+    }
+    return onSnapshot(attendanceStatesRef(), snap => {
+      setAttendanceStates(snap.docs.map(d => ({id:d.id,...d.data()})));
+    }, err => setError("Attendance audit access error: " + err.message));
+  }, [user?.uid, isOwner]);
+
+  const activeMembers = useMemo(() => members.filter(m => m.active === true), [members]);
+
+  const attendanceAudit = useMemo(() => {
+    if (!isOwner) return [];
+
+    const validTypes = {
+      clock_in: "working",
+      break_start: "break",
+      break_end: "working",
+      clock_out: "out"
+    };
+    const transitions = {
+      out: ["clock_in"],
+      working: ["break_start", "clock_out"],
+      break: ["break_end"]
+    };
+    const stateByUid = new Map(attendanceStates.map(s => [s.id, s]));
+    const eventsByUid = new Map();
+
+    for (const event of attendance) {
+      if (!event.employeeUid) continue;
+      if (!eventsByUid.has(event.employeeUid)) eventsByUid.set(event.employeeUid, []);
+      eventsByUid.get(event.employeeUid).push(event);
+    }
+
+    return members.map(member => {
+      const uid = member.uid;
+      const savedState = stateByUid.get(uid);
+      const events = [...(eventsByUid.get(uid) || [])];
+
+      if (savedState) {
+        const validState = ["out", "working", "break"].includes(savedState.status);
+        return {
+          uid,
+          name: member.displayName || member.email || uid,
+          classification: validState ? "Already initialized" : "Needs review",
+          detail: validState ? "State document exists." : "State document has an invalid status."
+        };
+      }
+
+      if (!events.length) {
+        return {
+          uid,
+          name: member.displayName || member.email || uid,
+          classification: "Needs review",
+          detail: "No attendance history; current status cannot be established."
+        };
+      }
+
+      if (events.some(e => !stamp(e.createdAt))) {
+        return {
+          uid,
+          name: member.displayName || member.email || uid,
+          classification: "Needs review",
+          detail: "One or more events have missing or invalid timestamps."
+        };
+      }
+
+      events.sort((a,b) => stamp(a.createdAt).getTime() - stamp(b.createdAt).getTime());
+
+      for (let i = 1; i < events.length; i++) {
+        if (stamp(events[i-1].createdAt).getTime() === stamp(events[i].createdAt).getTime()) {
+          return {
+            uid,
+            name: member.displayName || member.email || uid,
+            classification: "Needs review",
+            detail: "Two or more events share the same timestamp."
+          };
+        }
+      }
+
+      let status = "out";
+      for (const event of events) {
+        if (!validTypes[event.type] || !transitions[status]?.includes(event.type)) {
+          return {
+            uid,
+            name: member.displayName || member.email || uid,
+            classification: "Needs review",
+            detail: `Invalid event sequence at ${event.type || "unknown event"}.`
+          };
+        }
+        status = validTypes[event.type];
+      }
+
+      return {
+        uid,
+        name: member.displayName || member.email || uid,
+        classification: "Safe candidate",
+        detail: `History consistently ends at: ${status}. No state document exists.`,
+        proposedStatus: status
+      };
+    });
+  }, [isOwner, members, attendance, attendanceStates]);
+  const myEvents = attendance.filter(a => a.employeeUid === user?.uid);
+  const latestMyEvent = myEvents[0];
+  const liveStatus = attendanceState?.status || (
+    latestMyEvent?.type === "clock_in" || latestMyEvent?.type === "break_start" || latestMyEvent?.type === "break_end"
+      ? (latestMyEvent.type === "break_start" ? "break" : "working")
+      : "out"
+  );
+  const isClockedIn = ["working","break"].includes(liveStatus);
+  const onBreak = liveStatus === "break";
+  const weekEnd = new Date(`${shiftDate}T12:00:00`);
+  weekEnd.setDate(weekEnd.getDate() + 6);
+  const weekEndText = `${weekEnd.getFullYear()}-${String(weekEnd.getMonth()+1).padStart(2,"0")}-${String(weekEnd.getDate()).padStart(2,"0")}`;
+  const weekShifts = shifts.filter(s => s.date >= shiftDate && s.date <= weekEndText);
+  const scheduledCost = weekShifts.reduce((sum,s) => {
+    const [sh,sm] = (s.startTime || "00:00").split(":").map(Number);
+    const [eh,em] = (s.endTime || "00:00").split(":").map(Number);
+    const hours = Math.max(0, (eh*60+em)-(sh*60+sm))/60;
+    return sum + (Number(s.payRate) > 0 ? hours * Number(s.payRate) : 0);
+  }, 0);
+
+  async function addStaff(e) {
+    e.preventDefault();
+    if (!isOwner) return;
+    const cleanUid = uid.trim();
+    if (!cleanUid || !name.trim() || !email.trim()) return setError("Enter the existing Firebase Auth UID, staff name and email.");
+    if (baseRate !== "" && (!Number.isFinite(Number(baseRate)) || Number(baseRate) < 0)) return setError("Enter a valid non-negative pay rate.");
+    setBusy(true); setError(""); setMessage("");
+    try {
+      await saveEmployeeProfileTransaction({ db, store:STORE, employeeUid:cleanUid, actorUid:user.uid, profile:{ displayName:name.trim(), email:email.trim().toLowerCase(), mobile:mobile.trim(), homeAddress:address.trim(), emergencyContact:emergency.trim(), hireDate, employmentStatus, branch:branch.trim(), role, roleAssignments:roleAssignments.split(",").map(x=>x.trim()).filter(Boolean), station, payType, baseRate:baseRate === "" ? null : Number(baseRate), permissions:rolePermissions(role) } });
+      setUid(""); setEmail(""); setName(""); setMobile(""); setAddress(""); setEmergency(""); setBaseRate("");
+      setMessage("Employee profile saved. Existing profile fields and permissions were merged, not replaced.");
+    } catch(err) { setError("Could not save employee profile: " + err.message); }
+    finally { setBusy(false); }
+  }
+
+  async function toggleStaff(member) {
+    if (!isOwner || member.role === "owner") return;
+    setError(""); setMessage("");
+    try {
+      await setEmployeeActiveTransaction({ db, store:STORE, employeeUid:member.uid, actorUid:user.uid, active:member.active !== true });
+      setMessage("Employee status updated.");
+    } catch(err) { setError("Could not update employee: " + err.message); }
+  }
+
+  async function addShift(e) {
+    e.preventDefault();
+    const employee = activeMembers.find(m => m.uid === shiftUid);
+    if (!isOwner || !employee) return setError("Select an active employee.");
+    if (!shiftDate || !start || !end || end <= start) return setError("Enter a valid date and end time later than start time.");
+    const rate = shiftRate === "" ? Number(employee.baseRate || 0) : Number(shiftRate);
+    if (!Number.isFinite(rate) || rate < 0) return setError("Enter a valid shift pay rate.");
+    setBusy(true); setError(""); setMessage("");
+    try {
+      await addDoc(shiftsRef(), {
+        employeeUid:employee.uid, employeeName:employee.displayName || employee.email,
+        date:shiftDate, startTime:start, endTime:end, station:shiftStation,
+        payRate:rate, note:shiftNote.trim(), status:"scheduled",
+        createdAt:serverTimestamp(), createdBy:user.uid
+      });
+      setShiftNote(""); setMessage("Shift scheduled.");
+    } catch(err) { setError("Could not save shift: " + err.message); }
+    finally { setBusy(false); }
+  }
+
+  async function attendanceEvent(type) {
+    if (!user || !profile?.active) return setError("An active staff profile is required.");
+    setBusy(true); setError(""); setMessage("");
+    try {
+      await recordAttendanceTransaction({ db, store:STORE, employeeUid:user.uid, employeeName:profile.displayName || user.displayName || user.email, type, note:attendanceNote.trim(), actorUid:user.uid });
+      setAttendanceNote("");
+      setMessage(`${type.replace("_"," ")} recorded.`);
+    } catch(err) { setError("Could not record attendance: " + err.message); }
+    finally { setBusy(false); }
+  }
+
+  async function createPayroll(e) {
+    e.preventDefault();
+    const gross = Number(payrollGross);
+    const deductions = Number(payrollDeductions);
+    if (!isOwner) return;
+    if (!periodStart || !periodEnd || periodEnd < periodStart) return setError("Enter a valid payroll period.");
+    if (!Number.isFinite(gross) || gross < 0 || !Number.isFinite(deductions) || deductions < 0 || deductions > gross) return setError("Check gross pay and deductions.");
+    setBusy(true); setError(""); setMessage("");
+    try {
+      await addDoc(payrollRef(), {
+        periodStart, periodEnd, frequency:payrollLabel,
+        grossPay:gross, deductions, netPay:gross-deductions,
+        notes:payrollNotes.trim(), status:"Draft",
+        createdAt:serverTimestamp(), createdBy:user.uid,
+        updatedAt:serverTimestamp()
+      });
+      setPayrollGross(""); setPayrollDeductions("0"); setPayrollNotes("");
+      setMessage("Draft payroll run saved for owner review.");
+    } catch(err) { setError("Could not create payroll run: " + err.message); }
+    finally { setBusy(false); }
+  }
+
+  async function updatePayrollStatus(run, status) {
+    if (!isOwner) return;
+    setBusy(true); setError(""); setMessage("");
+    try {
+      await updatePayrollStatusTransaction({ db, store:STORE, runId:run.id, status, actorUid:user.uid });
+      setMessage(`Payroll run moved to ${status}.`);
+    } catch(err) { setError("Could not update payroll status: " + err.message); }
+    finally { setBusy(false); }
+  }
+
+  if (loading) return <section className="pw-workspace"><p>Loading workforce records…</p></section>;
+  if (!profile?.active) return <section className="pw-workspace"><div className="pw-alert error">{error || "An active employee profile is required."}</div></section>;
+
+  return <section className="pw-workspace">
+    <div className="pw-heading">
+      <div><div className="eyebrow">TEAM OPERATIONS</div><h1>People & Workforce</h1><p className="lead">{views[tab].subtitle}</p></div>
+      <span className="pw-live"><RefreshCw size={15}/> Live sync</span>
+    </div>
+    {error && <div className="pw-alert error">{error}</div>}
+    {message && <div className="pw-alert success">{message}</div>}
+
+    {tab === "staff" && <>
+      <div className="pw-summary">
+        <div><Users/><span>Active staff</span><strong>{isOwner ? activeMembers.length : "—"}</strong></div>
+        <div><CalendarDays/><span>Scheduled shifts</span><strong>{shifts.length}</strong></div>
+        <div><Clock3/><span>My attendance events</span><strong>{myEvents.length}</strong></div>
+      </div>
+      {isOwner && <section className="pw-panel">
+        <div className="pw-panel-title"><div><h2><UserPlus size={18}/> Employee profile</h2><p>Create or update a profile for an existing Firebase Authentication account.</p></div></div>
+        <form className="pw-form" onSubmit={addStaff}>
+          <div className="pw-form-row">
+            <div><label>Firebase Auth UID</label><input value={uid} onChange={e=>setUid(e.target.value)} placeholder="Existing user's Auth UID" required/></div>
+            <div><label>Full name</label><input value={name} onChange={e=>setName(e.target.value)} placeholder="Employee name" required/></div>
+          </div>
+          <div className="pw-form-row">
+            <div><label>Email</label><input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="Account email" required/></div>
+            <div><label>Mobile number</label><input value={mobile} onChange={e=>setMobile(e.target.value)} placeholder="Contact number"/></div>
+          </div>
+          <label>Home address</label><input value={address} onChange={e=>setAddress(e.target.value)} placeholder="Home address"/>
+          <label>Emergency contact</label><input value={emergency} onChange={e=>setEmergency(e.target.value)} placeholder="Name and contact number"/>
+          <div className="pw-form-row">
+            <div><label>Hire date</label><input type="date" value={hireDate} onChange={e=>setHireDate(e.target.value)}/></div>
+            <div><label>Employment status</label><select value={employmentStatus} onChange={e=>setEmploymentStatus(e.target.value)}><option>Probationary</option><option>Regular</option><option>Part-Time / Seasonal</option><option>Resigned</option><option>Terminated</option></select></div>
+          </div>
+          <div className="pw-form-row">
+            <div><label>Branch / store</label><input value={branch} onChange={e=>setBranch(e.target.value)} placeholder="Main branch"/></div>
+            <div><label>Primary access role</label><select value={role} onChange={e=>setRole(e.target.value)}><option value="cashier">Cashier</option><option value="kitchen">Kitchen</option><option value="manager">Manager</option><option value="staff">Staff</option></select></div>
+          </div>
+          <label>Additional job roles (comma-separated)</label><input value={roleAssignments} onChange={e=>setRoleAssignments(e.target.value)} placeholder="Cashier, Grill, Prep"/>
+          <div className="pw-form-row">
+            <div><label>Primary station</label><select value={station} onChange={e=>setStation(e.target.value)}><option>Front of House</option><option>Cashier</option><option>Grill</option><option>Fryer</option><option>Prep</option><option>Kitchen</option><option>Supervisor</option></select></div>
+            <div><label>Pay structure</label><select value={payType} onChange={e=>setPayType(e.target.value)}><option value="hourly">Hourly</option><option value="daily">Daily</option><option value="monthly">Monthly</option></select></div>
+          </div>
+          <label>Base pay rate (PHP; optional)</label><input type="number" min="0" step="0.01" value={baseRate} onChange={e=>setBaseRate(e.target.value)} placeholder="Enter rate for the selected pay structure"/>
+          <p className="pw-hint">This profile stores ordinary contact and employment details only. Do not enter TIN, SSS, PhilHealth, Pag-IBIG, bank/e-wallet details, POS PINs or medical documents here.</p>
+          <button className="pw-primary" disabled={busy}>Save employee profile</button>
+        </form>
+      </section>}
+      {isOwner && <section className="pw-panel">
+        <div className="pw-panel-title"><div><h2><Users size={18}/> Employee directory</h2><p>Existing employee records are retained. Profile status is shown below.</p></div></div>
+        {!members.length ? <p className="pw-empty">No staff profiles found.</p> : <div className="pw-list">{members.map(m=><div className="pw-row" key={m.uid}>
+          <div><strong>{m.displayName || "Unnamed employee"}</strong><small>{m.email} · {m.role || "staff"} · {m.branch || "Branch not set"}</small><small>{m.employmentStatus || (m.active ? "Active" : "Inactive")} · {(m.roleAssignments || []).join(", ") || "No additional roles"} · {m.station || "Station not set"}</small></div>
+          <div className="pw-row-actions"><span className={`pw-status ${m.active ? "active" : "inactive"}`}>{m.active ? "Active" : "Inactive"}</span>{m.role !== "owner" && <button disabled={busy} onClick={()=>toggleStaff(m)}>{m.active ? "Deactivate" : "Reactivate"}</button>}</div>
+        </div>)}</div>}
+      </section>}
+      {isOwner && <section className="pw-panel">
+        <div className="pw-panel-title"><div><h2><CalendarDays size={18}/> Schedule a shift</h2><p>Assign a station and optional pay rate to an employee.</p></div></div>
+        <form className="pw-form" onSubmit={addShift}>
+          <label>Employee</label><select value={shiftUid} onChange={e=>setShiftUid(e.target.value)} required><option value="">Select employee</option>{activeMembers.map(m=><option key={m.uid} value={m.uid}>{m.displayName || m.email}</option>)}</select>
+          <div className="pw-form-row"><div><label>Date</label><input type="date" value={shiftDate} onChange={e=>setShiftDate(e.target.value)} required/></div><div><label>Station</label><select value={shiftStation} onChange={e=>setShiftStation(e.target.value)}><option>Front of House</option><option>Cashier</option><option>Grill</option><option>Fryer</option><option>Prep</option><option>Kitchen</option><option>Supervisor</option></select></div></div>
+          <div className="pw-form-row"><div><label>Start</label><input type="time" value={start} onChange={e=>setStart(e.target.value)} required/></div><div><label>End</label><input type="time" value={end} onChange={e=>setEnd(e.target.value)} required/></div></div>
+          <label>Hourly pay rate for this shift (optional)</label><input type="number" min="0" step="0.01" value={shiftRate} onChange={e=>setShiftRate(e.target.value)} placeholder="Uses employee base rate if blank"/>
+          <label>Shift note</label><input value={shiftNote} onChange={e=>setShiftNote(e.target.value)} placeholder="Handover or coverage note"/>
+          <button className="pw-primary" disabled={busy || !activeMembers.length}>Save shift</button>
+        </form>
+      </section>}
+      <section className="pw-panel">
+        <div className="pw-panel-title"><div><h2><CalendarDays size={18}/> Weekly roster</h2><p>Seven-day view from the selected date, grouped by scheduled shift.</p></div></div>
+        <label className="pw-label">Week starting</label><input className="pw-input" type="date" value={shiftDate} onChange={e=>setShiftDate(e.target.value)}/>
+        <p className="pw-hint">Scheduled labor estimate: {money(scheduledCost)}. This includes only shifts with a saved pay rate; no sales forecast or labor-to-sales target is currently recorded.</p>
+        {!weekShifts.length ? <p className="pw-empty">No shifts in this seven-day period.</p> : <div className="pw-list">{weekShifts.map(s=><div className="pw-row" key={s.id}><div><strong>{s.employeeName}</strong><small>{s.date} · {s.startTime}–{s.endTime} · {s.station || "Station not set"}</small></div><div><span className="pw-status active">{s.status || "scheduled"}</span><small>{Number(s.payRate)>0 ? `${money(s.payRate)}/hr` : "Rate not set"}</small></div></div>)}</div>}
+      </section>
+    </>}
+
+    {tab === "attendance" && <>
+      <div className="pw-summary">
+        <div><Clock3/><span>Current status</span><strong>{onBreak ? "On break" : isClockedIn ? "Clocked in" : "Clocked out"}</strong></div>
+        <div><ClipboardList/><span>My events</span><strong>{myEvents.length}</strong></div>
+        <div><Users/><span>Staff visible</span><strong>{isOwner ? members.length : "1"}</strong></div>
+      </div>
+      {isOwner && <section className="pw-panel">
+        <div className="pw-panel-title"><div><h2><ClipboardList size={18}/> Read-only attendance migration audit</h2><p>No records are created, changed or deleted by this audit.</p></div></div>
+        <div className="pw-summary">
+          <div><span>Safe candidates</span><strong>{attendanceAudit.filter(a=>a.classification==="Safe candidate").length}</strong></div>
+          <div><span>Needs review</span><strong>{attendanceAudit.filter(a=>a.classification==="Needs review").length}</strong></div>
+          <div><span>Initialized</span><strong>{attendanceAudit.filter(a=>a.classification==="Already initialized").length}</strong></div>
+        </div>
+        {!attendanceAudit.length ? <p className="pw-empty">Waiting for employee and attendance records.</p> : <div className="pw-list">{attendanceAudit.map(a=><div className="pw-row" key={a.uid}>
+          <div><strong>{a.name}</strong><small>{a.detail}</small></div>
+          <span className={`pw-status ${a.classification==="Safe candidate" || a.classification==="Already initialized" ? "active" : "inactive"}`}>{a.classification}</span>
+        </div>)}</div>}
+        <p className="pw-hint">Safe candidates are based on a complete, valid event sequence replayed from clocked out. This is an audit result only, not approval to migrate. Review every result before any state initialization.</p>
+      </section>}
+      <section className="pw-panel">
+        <div className="pw-panel-title"><div><h2><Clock3 size={18}/> My time clock</h2><p>Each action creates a new attendance event. Existing events cannot be edited or deleted.</p></div></div>
+        <div className="pw-clock-state">{onBreak ? "Currently on break" : isClockedIn ? "Currently clocked in" : "Currently clocked out"}</div>
+        <label className="pw-label">Note (optional)</label><input className="pw-input" value={attendanceNote} onChange={e=>setAttendanceNote(e.target.value)} placeholder="Add an attendance note"/>
+        <div className="pw-actions">
+          {!isClockedIn ? <button className="pw-primary" disabled={busy} onClick={()=>attendanceEvent("clock_in")}>Clock in</button> : <>
+            {!onBreak ? <button className="pw-primary" disabled={busy} onClick={()=>attendanceEvent("break_start")}>Start break</button> : <button className="pw-primary" disabled={busy} onClick={()=>attendanceEvent("break_end")}>End break</button>}
+            <button className="pw-secondary" disabled={busy || onBreak} onClick={()=>attendanceEvent("clock_out")}>Clock out</button>
+          </>}
+        </div>
+        <p className="pw-hint">This records self-reported events only. Device locking, geofence/Wi-Fi checks, selfie verification, schedule grace periods and manager-approved punch corrections are not enabled.</p>
+      </section>
+      <section className="pw-panel">
+        <div className="pw-panel-title"><div><h2><ClipboardList size={18}/> Attendance history</h2><p>{isOwner ? "Store attendance events." : "Your attendance events."}</p></div></div>
+        {!attendance.length ? <p className="pw-empty">No attendance events recorded yet.</p> : <div className="pw-list">{attendance.slice(0,100).map(a=><div className="pw-row" key={a.id}><div><strong>{a.employeeName || a.employeeUid}</strong><small>{dateTime(a.createdAt)}{a.note ? ` · ${a.note}` : ""}</small></div><span className={`pw-status ${a.type === "clock_out" ? "inactive" : "active"}`}>{(a.type || "event").replaceAll("_"," ")}</span></div>)}</div>}
+      </section>
+    </>}
+
+    {tab === "payroll" && <>
+      {!isOwner ? <section className="pw-panel"><h2>Payroll access restricted</h2><p className="pw-hint">Payroll runs and pay details are visible to the store owner only. Contact the owner for your payslip.</p></section> : <>
+        <div className="pw-summary">
+          <div><Wallet/><span>Payroll runs</span><strong>{payroll.length}</strong></div>
+          <div><ClipboardList/><span>Draft / review</span><strong>{payroll.filter(p=>["Draft","Review Exceptions"].includes(p.status)).length}</strong></div>
+          <div><Users/><span>Active employees</span><strong>{activeMembers.length}</strong></div>
+        </div>
+        <section className="pw-panel">
+          <div className="pw-panel-title"><div><h2><Wallet size={18}/> Create payroll run</h2><p>Enter reviewed totals. This does not calculate statutory contributions or legal premiums.</p></div></div>
+          <form className="pw-form" onSubmit={createPayroll}>
+            <div className="pw-form-row"><div><label>Period start</label><input type="date" value={periodStart} onChange={e=>setPeriodStart(e.target.value)} required/></div><div><label>Period end</label><input type="date" value={periodEnd} onChange={e=>setPeriodEnd(e.target.value)} required/></div></div>
+            <label>Pay frequency</label><select value={payrollLabel} onChange={e=>setPayrollLabel(e.target.value)}><option>Weekly</option><option>Semi-monthly</option><option>Monthly</option></select>
+            <div className="pw-form-row"><div><label>Gross pay (PHP)</label><input type="number" min="0" step="0.01" value={payrollGross} onChange={e=>setPayrollGross(e.target.value)} required/></div><div><label>Total deductions (PHP)</label><input type="number" min="0" step="0.01" value={payrollDeductions} onChange={e=>setPayrollDeductions(e.target.value)} required/></div></div>
+            <label>Notes / reconciliation details</label><textarea rows="2" value={payrollNotes} onChange={e=>setPayrollNotes(e.target.value)} placeholder="Record the basis of the reviewed totals"/>
+            <p className="pw-hint">Net pay is gross less the manually entered deductions. No automatic SSS, PhilHealth, Pag-IBIG, withholding tax, overtime, night differential, holiday premium, tip pool or payslip generation is performed.</p>
+            <button className="pw-primary" disabled={busy}>Save draft payroll run</button>
+          </form>
+        </section>
+        <section className="pw-panel">
+          <div className="pw-panel-title"><div><h2><ClipboardList size={18}/> Payroll register</h2><p>Owner-only payroll records and review status.</p></div></div>
+          {!payroll.length ? <p className="pw-empty">No payroll runs saved.</p> : <div className="pw-list">{payroll.map(run=><div className="pw-row" key={run.id}>
+            <div><strong>{run.frequency || "Payroll"} · {run.periodStart} to {run.periodEnd}</strong><small>Gross {money(run.grossPay)} · Deductions {money(run.deductions)} · Net {money(run.netPay)}</small><small>{run.notes || "No notes"}</small></div>
+            <div className="pw-payroll-actions"><span className="pw-status active">{run.status || "Draft"}</span><select aria-label="Payroll status" value={run.status || "Draft"} disabled={busy} onChange={e=>updatePayrollStatus(run,e.target.value)}>
+              {Array.from(new Set([run.status || "Draft",...(payrollTransitions[run.status || "Draft"] || [])])).map(status=><option key={status} value={status}>{status}</option>)}
+            </select></div>
+          </div>)}</div>}
+        </section>
+      </>}
+    </>}
+    <p className="pw-hint">Protected payroll records are owner-only. Sensitive government identifiers, payout credentials, PIN/RFID credentials and medical documents are intentionally not collected in this module.</p>
+  </section>;
+}

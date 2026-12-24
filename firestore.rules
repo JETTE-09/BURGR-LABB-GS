@@ -1,0 +1,269 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function memberPath(storeId) {
+      return /databases/$(database)/documents/stores/$(storeId)/members/$(request.auth.uid);
+    }
+
+    function activeMember(storeId) {
+      return signedIn()
+        && exists(memberPath(storeId))
+        && get(memberPath(storeId)).data.active == true;
+    }
+
+    function owner(storeId) {
+      return activeMember(storeId)
+        && get(memberPath(storeId)).data.role == 'owner';
+    }
+
+    function permitted(storeId, module, action) {
+      return owner(storeId)
+        || (activeMember(storeId)
+          && get(memberPath(storeId)).data.permissions[module][action] == true);
+    }
+
+    match /stores/{storeId}/members/{uid} {
+      allow get: if (signedIn() && request.auth.uid == uid) || owner(storeId);
+      allow list: if owner(storeId);
+      allow create, update, delete: if owner(storeId);
+    }
+
+    function managerOrOwner(storeId) {
+      return activeMember(storeId)
+        && (
+          get(memberPath(storeId)).data.role == 'owner'
+          || get(memberPath(storeId)).data.role == 'manager'
+        );
+    }
+
+    match /stores/{storeId}/promotions/{doc=**} {
+      allow read: if activeMember(storeId);
+      allow create, update, delete: if managerOrOwner(storeId);
+    }
+
+    match /stores/{storeId}/sales/{orderId} {
+      allow read: if permitted(storeId, 'sales', 'read');
+      allow create: if permitted(storeId, 'sales', 'write')
+        && (!cashierMember(storeId) || cashierSaleCreate(storeId, orderId));
+      allow update: if permitted(storeId, 'sales', 'write')
+        && (!cashierMember(storeId) || cashierOrderStatusUpdate(storeId, orderId));
+      allow delete: if permitted(storeId, 'sales', 'write')
+        && !cashierMember(storeId);
+    }
+    match /stores/{storeId}/kitchen/{orderId} {
+      allow read: if permitted(storeId, 'kitchen', 'read');
+      allow create: if permitted(storeId, 'kitchen', 'write')
+        && (!cashierMember(storeId) || cashierKitchenCreate(storeId, orderId));
+      allow update: if permitted(storeId, 'kitchen', 'write')
+        && (!cashierMember(storeId) || cashierOrderStatusUpdate(storeId, orderId));
+      allow delete: if permitted(storeId, 'kitchen', 'write')
+        && !cashierMember(storeId);
+    }
+    match /stores/{storeId}/guests/{doc=**} {
+      allow read: if permitted(storeId, 'guests', 'read');
+      allow write: if permitted(storeId, 'guests', 'write');
+    }
+    function cashierMember(storeId) {
+      return activeMember(storeId)
+        && get(memberPath(storeId)).data.role == 'cashier';
+    }
+
+    function cashierSaleCreate(storeId, orderId) {
+      let kitchenPath = /databases/$(database)/documents/stores/$(storeId)/kitchen/$(orderId);
+      return cashierMember(storeId)
+        && request.resource.data.keys().hasAll([
+          'orderNumber', 'items', 'serviceType', 'customerName', 'guestId',
+          'guestPhone', 'tableNumber', 'notes', 'subtotal', 'discountAmount',
+          'appliedPromotions', 'total', 'status', 'createdAt', 'updatedAt', 'createdBy'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'orderNumber', 'items', 'serviceType', 'customerName', 'guestId',
+          'guestPhone', 'tableNumber', 'notes', 'subtotal', 'discountAmount',
+          'appliedPromotions', 'total', 'status', 'createdAt', 'updatedAt', 'createdBy'
+        ])
+        && request.resource.data.status == 'new'
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && getAfter(kitchenPath).data.salesOrderId == orderId
+        && getAfter(kitchenPath).data.diff(request.resource.data)
+          .affectedKeys().hasOnly(['salesOrderId']);
+    }
+
+    function cashierKitchenCreate(storeId, orderId) {
+      let salesPath = /databases/$(database)/documents/stores/$(storeId)/sales/$(orderId);
+      return cashierMember(storeId)
+        && request.resource.data.keys().hasAll([
+          'orderNumber', 'items', 'serviceType', 'customerName', 'guestId',
+          'guestPhone', 'tableNumber', 'notes', 'subtotal', 'discountAmount',
+          'appliedPromotions', 'total', 'status', 'createdAt', 'updatedAt',
+          'createdBy', 'salesOrderId'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'orderNumber', 'items', 'serviceType', 'customerName', 'guestId',
+          'guestPhone', 'tableNumber', 'notes', 'subtotal', 'discountAmount',
+          'appliedPromotions', 'total', 'status', 'createdAt', 'updatedAt',
+          'createdBy', 'salesOrderId'
+        ])
+        && request.resource.data.status == 'new'
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.salesOrderId == orderId
+        && getAfter(salesPath).data.diff(request.resource.data)
+          .affectedKeys().hasOnly(['salesOrderId']);
+    }
+
+    function cashierOrderStatusUpdate(storeId, orderId) {
+      let salesPath = /databases/$(database)/documents/stores/$(storeId)/sales/$(orderId);
+      let kitchenPath = /databases/$(database)/documents/stores/$(storeId)/kitchen/$(orderId);
+      return cashierMember(storeId)
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'updatedAt', 'completedAt', 'completedBy'])
+        && (
+          (resource.data.status == 'new'
+            && request.resource.data.status in ['preparing', 'cancelled'])
+          || (resource.data.status == 'preparing'
+            && request.resource.data.status in ['ready', 'cancelled'])
+          || (resource.data.status == 'ready'
+            && request.resource.data.status in ['completed', 'cancelled'])
+        )
+        && getAfter(salesPath).data.status == request.resource.data.status
+        && getAfter(kitchenPath).data.status == request.resource.data.status
+        && getAfter(salesPath).data.items == getAfter(kitchenPath).data.items
+        && getAfter(salesPath).data.total == getAfter(kitchenPath).data.total
+        && getAfter(salesPath).data.createdBy == getAfter(kitchenPath).data.createdBy
+        && (
+          request.resource.data.status != 'completed'
+          || (
+            request.resource.data.completedBy == request.auth.uid
+            && getAfter(salesPath).data.completedBy == request.auth.uid
+            && getAfter(kitchenPath).data.completedBy == request.auth.uid
+          )
+        );
+    }
+
+    function cashierSaleStockUpdate(storeId, itemId) {
+      let orderId = request.resource.data.lastSaleOrderId;
+      let movementId = 'sale_' + orderId;
+      let salesPath = /databases/$(database)/documents/stores/$(storeId)/sales/$(orderId);
+      let movementPath = /databases/$(database)/documents/stores/$(storeId)/inventory/$(itemId)/movements/$(movementId);
+      return cashierMember(storeId)
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['stockOnHand', 'updatedAt', 'updatedBy', 'lastSaleOrderId', 'lastSaleMovementId'])
+        && request.resource.data.stockOnHand is number
+        && resource.data.stockOnHand is number
+        && request.resource.data.stockOnHand < resource.data.stockOnHand
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.lastSaleMovementId == movementId
+        && getAfter(salesPath).data.status == 'completed'
+        && getAfter(salesPath).data.completedBy == request.auth.uid
+        && getAfter(movementPath).data.salesOrderId == orderId
+        && getAfter(movementPath).data.productId == itemId
+        && getAfter(movementPath).data.actorUid == request.auth.uid
+        && getAfter(movementPath).data.quantityBefore == resource.data.stockOnHand
+        && getAfter(movementPath).data.quantityAfter == request.resource.data.stockOnHand
+        && getAfter(movementPath).data.quantityChange ==
+          request.resource.data.stockOnHand - resource.data.stockOnHand
+        && getAfter(movementPath).data.type in ['sale', 'recipe_sale'];
+    }
+
+    function cashierSaleMovementCreate(storeId, itemId, movementId) {
+      let inventoryPath = /databases/$(database)/documents/stores/$(storeId)/inventory/$(itemId);
+      return cashierMember(storeId)
+        && movementId == 'sale_' + request.resource.data.salesOrderId
+        && request.resource.data.productId == itemId
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.type in ['sale', 'recipe_sale']
+        && getAfter(inventoryPath).data.lastSaleOrderId == request.resource.data.salesOrderId
+        && getAfter(inventoryPath).data.lastSaleMovementId == movementId
+        && getAfter(inventoryPath).data.stockOnHand == request.resource.data.quantityAfter;
+    }
+
+    match /stores/{storeId}/inventory/{itemId} {
+      allow read: if permitted(storeId, 'inventory', 'read');
+      allow create, delete: if permitted(storeId, 'inventory', 'write');
+      allow update: if permitted(storeId, 'inventory', 'write')
+        || cashierSaleStockUpdate(storeId, itemId);
+    }
+
+    match /stores/{storeId}/inventory/{itemId}/movements/{movementId} {
+      allow read: if permitted(storeId, 'inventory', 'read');
+      allow create: if permitted(storeId, 'inventory', 'write')
+        || cashierSaleMovementCreate(storeId, itemId, movementId);
+      allow update, delete: if permitted(storeId, 'inventory', 'write');
+    }
+
+    match /stores/{storeId}/inventory/waste/records/{recordId} {
+      allow read, write: if permitted(storeId, 'inventory', 'write');
+    }
+    match /stores/{storeId}/prepTasks/{taskId} {
+      allow read: if permitted(storeId, 'inventory', 'read');
+      allow create, update, delete: if permitted(storeId, 'inventory', 'write');
+    }
+
+    match /stores/{storeId}/prepBatches/{doc=**} {
+      allow read: if permitted(storeId, 'inventory', 'read');
+      allow write: if permitted(storeId, 'inventory', 'write');
+    }
+    match /stores/{storeId}/purchasing/{doc=**} {
+      allow read: if permitted(storeId, 'purchasing', 'read');
+      allow write: if permitted(storeId, 'purchasing', 'write');
+    }
+    match /stores/{storeId}/finance/{doc=**} {
+      allow read: if permitted(storeId, 'finance', 'read');
+      allow write: if permitted(storeId, 'finance', 'write');
+    }
+    match /stores/{storeId}/workforce/shifts/{doc=**} {
+      allow read: if permitted(storeId, 'workforce', 'read')
+        || (signedIn() && resource.data.employeeUid == request.auth.uid);
+      allow write: if permitted(storeId, 'workforce', 'write');
+    }
+    match /stores/{storeId}/workforce/attendance/records/{eventId} {
+      allow read: if permitted(storeId, "workforce", "read")
+        || (signedIn() && resource.data.employeeUid == request.auth.uid);
+      allow create: if activeMember(storeId)
+        && request.resource.data.employeeUid == request.auth.uid
+        && existsAfter(/databases/$(database)/documents/stores/$(storeId)/workforce/attendanceState/records/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/stores/$(storeId)/workforce/attendanceState/records/$(request.auth.uid)).data.lastEventId == eventId
+        && getAfter(/databases/$(database)/documents/stores/$(storeId)/workforce/attendanceState/records/$(request.auth.uid)).data.lastEventType == request.resource.data.type;
+      allow update, delete: if false;
+    }
+    match /stores/{storeId}/workforce/attendanceState/records/{employeeUid} {
+      allow read: if permitted(storeId, "workforce", "read")
+        || (signedIn() && request.auth.uid == employeeUid);
+      allow create, update: if activeMember(storeId)
+        && request.auth.uid == employeeUid
+        && request.resource.data.employeeUid == employeeUid
+        && !exists(/databases/$(database)/documents/stores/$(storeId)/workforce/attendance/records/$(request.resource.data.lastEventId))
+        && existsAfter(/databases/$(database)/documents/stores/$(storeId)/workforce/attendance/records/$(request.resource.data.lastEventId))
+        && getAfter(/databases/$(database)/documents/stores/$(storeId)/workforce/attendance/records/$(request.resource.data.lastEventId)).data.employeeUid == employeeUid
+        && getAfter(/databases/$(database)/documents/stores/$(storeId)/workforce/attendance/records/$(request.resource.data.lastEventId)).data.type == request.resource.data.lastEventType
+        && (
+          (request.resource.data.lastEventType == "clock_in" && request.resource.data.status == "working" && (!exists(/databases/$(database)/documents/stores/$(storeId)/workforce/attendanceState/records/$(employeeUid)) || resource.data.status == "out"))
+          || (request.resource.data.lastEventType == "break_start" && request.resource.data.status == "break" && resource.data.status == "working")
+          || (request.resource.data.lastEventType == "break_end" && request.resource.data.status == "working" && resource.data.status == "break")
+          || (request.resource.data.lastEventType == "clock_out" && request.resource.data.status == "out" && resource.data.status == "working")
+        );
+      allow delete: if false;
+    }
+    match /stores/{storeId}/workforce/payroll/runs/{doc=**} {
+      allow read, write: if owner(storeId);
+    }
+    match /stores/{storeId}/settings/{doc=**} {
+      allow read, write: if owner(storeId);
+    }
+    match /stores/{storeId}/auditLogs/{doc=**} {
+      allow read: if owner(storeId) || permitted(storeId, 'admin', 'auditRead');
+      allow create: if activeMember(storeId)
+        && request.resource.data.actorUid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    match /{doc=**} {
+      allow read, write: if false;
+    }
+  }
+}
