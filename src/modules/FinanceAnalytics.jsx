@@ -29,14 +29,6 @@ const localDate = () => {
   const d = new Date();
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0,10);
 };
-const tabs = [
-  ["cash", "Cash Management"],
-  ["ledger", "Transactions & Sales Ledger"],
-  ["payables", "Expenses & Payables"],
-  ["accounting", "Accounting & Tax"],
-  ["business", "Business Report & Performance"]
-];
-
 function CountFields({value, onChange, prefix}) {
   return <div className="fa-denoms">
     {DENOMS.map(d => <label key={d}>
@@ -50,6 +42,7 @@ const countTotal = counts => DENOMS.reduce((sum,d) => sum + d * Math.max(0,Numbe
 
 export default function FinanceAnalytics({initialTab = "cash"}) {
   const [tab,setTab] = useState(initialTab);
+  useEffect(() => { setTab(initialTab); }, [initialTab]);
   const [sales,setSales] = useState([]);
   const [ledgerTransactions,setLedgerTransactions] = useState([]);
   const [ledgerAdjustments,setLedgerAdjustments] = useState([]);
@@ -324,10 +317,6 @@ export default function FinanceAnalytics({initialTab = "cash"}) {
         <p className="lead">Cash operations, sales records, expenses and business reporting.</p></div>
       <span className="fa-live"><RefreshCw size={15}/> Live data</span>
     </div>
-
-    <nav className="fa-tabs" aria-label="Finance sections">
-      {tabs.map(([id,label])=><button key={id} className={tab===id?"active":""} onClick={()=>{setTab(id);setError("");setMessage("");}}>{label}</button>)}
-    </nav>
 
     {error && <div className="fa-alert error">{error}</div>}
     {message && <div className="fa-alert success">{message}</div>}
