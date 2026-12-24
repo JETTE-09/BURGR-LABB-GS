@@ -429,6 +429,13 @@ service cloud.firestore {
         && request.resource.data.updatedBy == request.auth.uid;
       allow delete: if false;
     }
+    match /stores/{storeId}/finance/accountingSettings {
+      allow read: if permitted(storeId, 'finance', 'read');
+      allow create, update: if owner(storeId)
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.taxRegime in ['vat_registered', 'non_vat', 'bmbe'];
+      allow delete: if false;
+    }
     match /stores/{storeId}/finance/{doc=**} {
       allow read: if permitted(storeId, 'finance', 'read');
       allow write: if false;
