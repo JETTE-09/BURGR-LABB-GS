@@ -86,7 +86,7 @@ export default function SalesKitchen({ initialView = 'pos' }) {
       const catalog = all.map(data => {
         const name = data.name || data.productName || data.title;
         const price = Number(data.sellingPrice ?? data.price);
-        if (data.isMenuItem !== true || data.active === false ||
+        if (data.isMenuItem !== true || data.active === false || data.outOfStock === true ||
             !name || !Number.isFinite(price) || price < 0) return null;
         let available = null;
         if (data.stockMode === "stocked") {
@@ -211,8 +211,8 @@ export default function SalesKitchen({ initialView = 'pos' }) {
           const data = snap.data();
           const name = data.name || data.productName || data.title;
           const price = Number(data.sellingPrice ?? data.price);
-          if (data.isMenuItem !== true || data.active === false)
-            throw new Error(`${name || id} is not an active menu product.`);
+          if (data.isMenuItem !== true || data.active === false || data.outOfStock === true)
+            throw new Error(`${name || id} is not currently available in the menu.`);
           if (!name || !Number.isFinite(price) || price < 0)
             throw new Error(`${name || id} has an invalid selling price.`);
           const stockMode = data.stockMode === "stocked" ? "stocked" : "made_to_order";
