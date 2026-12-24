@@ -47,7 +47,7 @@ jobs:
       - name: Build PWA for development
         run: npm run build -- --mode development
         env:
-          VITE_FIREBASE_API_KEY: ${{ secrets.DEV_FIREBASE_API_KEY }}
+          VITE_FIREBASE_API_KEY: AIzaSyCZU8Ux2_qALbidaDFYRUSwomsUMMk_geU
           VITE_FIREBASE_AUTH_DOMAIN: burgr-labb-gs.firebaseapp.com
           VITE_FIREBASE_PROJECT_ID: burgr-labb-gs
           VITE_FIREBASE_STORAGE_BUCKET: burgr-labb-gs.firebasestorage.app
