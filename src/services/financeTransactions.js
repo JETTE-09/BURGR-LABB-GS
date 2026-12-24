@@ -1,105 +1,201 @@
-import { collection, doc, runTransaction, serverTimestamp } from "firebase/firestore";
+import {
+  collection, doc, runTransaction, serverTimestamp
+} from "firebase/firestore";
+
+const round = value => Number(Number(value || 0).toFixed(2));
+const clean = value => String(value || "").trim();
+const countsTotal = counts => Object.entries(counts || {}).reduce((sum,[denom,qty]) => {
+  const d=Number(denom), q=Number(qty);
+  if (!Number.isFinite(d) || d <= 0 || !Number.isInteger(q) || q < 0) {
+    throw new Error("Cash denomination counts must be non-negative whole numbers.");
+  }
+  return sum+d*q;
+},0);
 
 export function normalizeDrawerName(name) {
-  return String(name || "").trim().replace(/\s+/g, " ").toLowerCase();
+  return clean(name).replace(/\\s+/g," ").toLowerCase();
 }
-
 function drawerKey(name) {
-  const normalized = normalizeDrawerName(name);
-  if (!normalized) throw new Error("Enter a drawer name.");
-  let hash = 2166136261;
-  for (let i = 0; i < normalized.length; i++) {
-    hash = Math.imul(hash ^ normalized.charCodeAt(i), 16777619) >>> 0;
-  }
-  const slug = normalized.normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "").slice(0, 36) || "drawer";
+  const normalized=normalizeDrawerName(name);
+  if(!normalized) throw new Error("Enter a drawer name.");
+  let hash=2166136261;
+  for(let i=0;i<normalized.length;i++) hash=Math.imul(hash^normalized.charCodeAt(i),16777619)>>>0;
+  const slug=normalized.normalize("NFKD").replace(/[\\u0300-\\u036f]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,36)||"drawer";
   return `${slug}-${hash.toString(36)}`;
 }
+function refs(db,store) {
+  const root=`stores/${store}/finance`;
+  return {
+    sessions:collection(db,`${root}/cashSessions/records`),
+    movements:collection(db,`${root}/cashMovements/records`),
+    readings:collection(db,`${root}/cashReadings/records`),
+    locks:collection(db,`${root}/cashDrawerLocks/records`),
+    audit:collection(db,`stores/${store}/auditLogs`),
+    safe:doc(db,`${root}/safeBalance/current`),
+    counter:doc(db,`${root}/zCounters/current`)
+  };
+}
+function assertActor(actorUid) { if(!clean(actorUid)) throw new Error("A signed-in employee is required."); }
+function assertMoney(value,label="Amount") {
+  const n=Number(value);
+  if(!Number.isFinite(n)||n<0) throw new Error(`${label} must be zero or greater.`);
+  return round(n);
+}
+function audit(tx,db,store,{action,entityType,entityId,actorUid,terminalId,shiftId,managerApprovalId=null,details={}}) {
+  const ref=doc(collection(db,`stores/${store}/auditLogs`));
+  tx.set(ref,{action,entityType,entityId,actorUid,terminalId:terminalId||null,shiftId:shiftId||null,managerApprovalId,details,createdAt:serverTimestamp()});
+}
+function sessionPath(db,store,id){return doc(db,`stores/${store}/finance/cashSessions/records/${id}`);}
+function movementPath(db,store,id){return doc(db,`stores/${store}/finance/cashMovements/records/${id}`);}
 
+/** Open a cashier shift on a terminal. The terminal lock enforces one drawer owner. */
 export async function openCashDrawerTransaction({
-  db, store, drawerName, cashierName, openingCounts, openingFloat, actorUid
+  db,store,drawerName,cashierName,openingCounts,openingFloat,actorUid,
+  terminalId="default",managerApprovalId=null,previousLeftInDrawer=null,
+  businessDate=new Date().toISOString().slice(0,10)
 }) {
-  if (!actorUid || !String(cashierName || "").trim()) {
-    throw new Error("Drawer and cashier details are required.");
+  assertActor(actorUid);
+  const name=clean(drawerName).replace(/\\s+/g," ");
+  const cashier=clean(cashierName);
+  if(!name||!cashier||!clean(terminalId)) throw new Error("Drawer, cashier and terminal are required.");
+  const total=assertMoney(openingFloat??countsTotal(openingCounts),"Opening float");
+  if(openingCounts && Math.abs(countsTotal(openingCounts)-total)>0.01) throw new Error("Opening denomination count does not match the opening float.");
+  if(previousLeftInDrawer!==null && Math.abs(total-assertMoney(previousLeftInDrawer,"Previous drawer balance"))>0.01 && !managerApprovalId) {
+    throw new Error("Manager approval is required when the opening float differs from the previous shift's left-in-drawer amount.");
   }
-
-  const name = String(drawerName || "").trim().replace(/\s+/g, " ");
-  const key = drawerKey(name);
-  const base = `stores/${store}/finance`;
-  const lockRef = doc(db, `${base}/cashDrawerLocks/records/${key}`);
-  const sessionRef = doc(collection(db, `${base}/cashSessions/records`));
-
-  await runTransaction(db, async tx => {
-    const lock = await tx.get(lockRef);
-    if (lock.exists() && lock.data().active === true) {
-      throw new Error(`The ${name} already has an open session.`);
-    }
-
-    tx.set(sessionRef, {
-      drawerName: name,
-      cashierName: String(cashierName).trim(),
-      openingCounts: openingCounts || {},
-      openingFloat: Number(openingFloat) || 0,
-      status: "open",
-      startedAt: serverTimestamp(),
-      startedBy: actorUid,
-      createdAt: serverTimestamp()
+  const key=drawerKey(terminalId), base=`stores/${store}/finance`;
+  const lockRef=doc(db,`${base}/cashDrawerLocks/records/${key}`);
+  const sessionRef=doc(collection(db,`${base}/cashSessions/records`));
+  await runTransaction(db,async tx=>{
+    const lock=await tx.get(lockRef);
+    if(lock.exists()&&lock.data().active===true) throw new Error("This terminal already has an active cashier shift.");
+    tx.set(sessionRef,{
+      drawerName:name,cashierName:cashier,cashierUid:actorUid,terminalId,
+      openingCounts:openingCounts||{},openingFloat:total,leftInDrawer:total,
+      cashSales:0,cashRefunds:0,payIns:0,cashDrops:0,payouts:0,
+      businessDate,status:"open",startedAt:serverTimestamp(),startedBy:actorUid,
+      managerApprovalId:managerApprovalId||null,createdAt:serverTimestamp()
     });
-
-    tx.set(lockRef, {
-      active: true,
-      sessionId: sessionRef.id,
-      drawerName: name,
-      updatedAt: serverTimestamp(),
-      updatedBy: actorUid
-    });
+    tx.set(lockRef,{active:true,sessionId:sessionRef.id,terminalId,drawerName:name,updatedAt:serverTimestamp(),updatedBy:actorUid});
+    audit(tx,db,store,{action:"cash_shift_opened",entityType:"cash_shift",entityId:sessionRef.id,actorUid,terminalId,shiftId:sessionRef.id,managerApprovalId,details:{openingFloat:total,businessDate}});
   });
-
   return sessionRef.id;
 }
 
-export async function closeCashDrawerTransaction({
-  db, store, sessionId, drawerName, closingCounts, closingFloat, actorUid
+/** Compatibility alias used by the existing Finance screen. */
+export async function closeCashDrawerTransaction({db,store,sessionId,drawerName,closingCounts,closingFloat,actorUid,terminalId="default"}) {
+  return closeCashShiftTransaction({db,store,sessionId,closingCounts,actualCash:closingFloat,actorUid,terminalId});
+}
+
+export async function recordCashMovement({
+  db,store,shiftId,type,amount,reason,category="",accountCode=null,
+  actorUid,terminalId="default",managerApprovalId=null,receiptUrl=null,
+  reference="",businessDate=null
 }) {
-  if (!sessionId || !actorUid) throw new Error("Session details are incomplete.");
-
-  const key = drawerKey(drawerName);
-  const base = `stores/${store}/finance`;
-  const lockRef = doc(db, `${base}/cashDrawerLocks/records/${key}`);
-  const sessionRef = doc(db, `${base}/cashSessions/records/${sessionId}`);
-
-  await runTransaction(db, async tx => {
-    const [session, lock] = await Promise.all([
-      tx.get(sessionRef),
-      tx.get(lockRef)
-    ]);
-
-    if (!session.exists() || session.data().status !== "open") {
-      throw new Error("This drawer session is no longer open.");
-    }
-    if (!lock.exists() || lock.data().active !== true ||
-        lock.data().sessionId !== sessionId) {
-      throw new Error("Drawer lock mismatch. Refresh before closing.");
-    }
-
-    tx.update(sessionRef, {
-      closingCounts: closingCounts || {},
-      closingFloat: Number(closingFloat) || 0,
-      status: "closed",
-      closedAt: serverTimestamp(),
-      closedBy: actorUid
-    });
-
-    tx.set(lockRef, {
-      active: false,
-      sessionId: null,
-      drawerName: String(drawerName).trim(),
-      updatedAt: serverTimestamp(),
-      updatedBy: actorUid
-    });
+  assertActor(actorUid);
+  const allowed=["pay_in","safe_drop","payout","cash_refund","no_sale"];
+  if(!allowed.includes(type)) throw new Error("Unsupported cash movement type.");
+  const value=assertMoney(amount);
+  if(type!=="no_sale"&&value<=0) throw new Error("Enter an amount greater than zero.");
+  if(!clean(reason)) throw new Error("A reason is required for every drawer movement.");
+  if(type==="payout"&&!clean(category)) throw new Error("A payout category is required.");
+  const r=refs(db,store), movementRef=doc(r.movements);
+  await runTransaction(db,async tx=>{
+    const sessionRef=sessionPath(db,store,shiftId),snap=await tx.get(sessionRef);
+    if(!snap.exists()||snap.data().status!=="open") throw new Error("Cash movement requires an open shift.");
+    const s=snap.data();
+    if(s.terminalId!==terminalId) throw new Error("This shift belongs to another terminal.");
+    if(type==="payout"&&value>=500&&!managerApprovalId) throw new Error("Manager approval is required for payouts of ₱500 or more.");
+    if(type==="payout"&&!receiptUrl) throw new Error("Upload the payout receipt before recording this payout.");
+    if(type==="no_sale"&&!managerApprovalId) throw new Error("Manager approval is required to open the drawer without a sale.");
+    const change={pay_in:"payIns",safe_drop:"cashDrops",payout:"payouts",cash_refund:"cashRefunds"}[type];
+    if(change) tx.update(sessionRef,{[change]:(Number(s[change])||0)+value,updatedAt:serverTimestamp()});
+    tx.set(movementRef,{type,amount:value,reason:clean(reason),category:clean(category),accountCode,receiptUrl,reference:clean(reference),shiftId,terminalId,actorUid,managerApprovalId:managerApprovalId||null,businessDate:businessDate||s.businessDate||null,createdAt:serverTimestamp()});
+    audit(tx,db,store,{action:`cash_${type}`,entityType:"cash_movement",entityId:movementRef.id,actorUid,terminalId,shiftId,managerApprovalId,details:{amount:value,reason:clean(reason),category:clean(category)}});
   });
+  return movementRef.id;
+}
 
-  return "closed";
+/** X reading is a non-resetting snapshot; it does not close or reset the shift. */
+export async function createXReading({db,store,shiftId,actorUid,terminalId="default",totals={},businessDate}) {
+  assertActor(actorUid);
+  const r=refs(db,store),readingRef=doc(r.readings);
+  await runTransaction(db,async tx=>{
+    const sessionRef=sessionPath(db,store,shiftId),snap=await tx.get(sessionRef);
+    if(!snap.exists()||snap.data().status!=="open") throw new Error("X-Reading requires an open shift.");
+    const s=snap.data();
+    if(s.terminalId!==terminalId) throw new Error("Shift terminal mismatch.");
+    const expected=round((Number(s.openingFloat)||0)+(Number(s.cashSales)||0)+(Number(s.payIns)||0)-(Number(s.cashRefunds)||0)-(Number(s.cashDrops)||0)-(Number(s.payouts)||0));
+    tx.set(readingRef,{readingType:"X",shiftId,terminalId,businessDate:businessDate||s.businessDate||null,totals,openingFloat:Number(s.openingFloat)||0,movementTotals:{payIns:Number(s.payIns)||0,cashDrops:Number(s.cashDrops)||0,payouts:Number(s.payouts)||0,cashRefunds:Number(s.cashRefunds)||0},expectedDrawerCash:expected,createdBy:actorUid,createdAt:serverTimestamp()});
+    audit(tx,db,store,{action:"x_reading_created",entityType:"cash_reading",entityId:readingRef.id,actorUid,terminalId,shiftId,details:{expectedDrawerCash:expected}});
+  });
+  return readingRef.id;
+}
+
+/** Blind close: actual count is written before expected cash/variance are returned. */
+export async function closeCashShiftTransaction({db,store,sessionId,closingCounts={},actualCash,actorUid,terminalId="default",nonCashReconciliation={}}) {
+  assertActor(actorUid);
+  const actual=assertMoney(actualCash??countsTotal(closingCounts),"Actual cash count");
+  if(closingCounts&&Math.abs(countsTotal(closingCounts)-actual)>0.01) throw new Error("Closing denomination count does not match actual cash.");
+  const base=`stores/${store}/finance`,lockRef=doc(db,`${base}/cashDrawerLocks/records/${drawerKey(terminalId)}`);
+  let result;
+  await runTransaction(db,async tx=>{
+    const sessionRef=sessionPath(db,store,sessionId),[snap,lock]=await Promise.all([tx.get(sessionRef),tx.get(lockRef)]);
+    if(!snap.exists()||snap.data().status!=="open") throw new Error("This shift is already closed or does not exist.");
+    const s=snap.data();
+    if(s.terminalId!==terminalId||!lock.exists()||lock.data().sessionId!==sessionId) throw new Error("Terminal lock mismatch.");
+    const expected=round((Number(s.openingFloat)||0)+(Number(s.cashSales)||0)+(Number(s.payIns)||0)-(Number(s.cashRefunds)||0)-(Number(s.cashDrops)||0)-(Number(s.payouts)||0));
+    const variance=round(actual-expected);
+    tx.update(sessionRef,{closingCounts,actualCash:actual,expectedCash:expected,cashVariance:variance,nonCashReconciliation,status:"closed",closedAt:serverTimestamp(),closedBy:actorUid});
+    tx.set(lockRef,{active:false,sessionId:null,terminalId,updatedAt:serverTimestamp(),updatedBy:actorUid});
+    audit(tx,db,store,{action:"cash_shift_closed",entityType:"cash_shift",entityId:sessionId,actorUid,terminalId,shiftId:sessionId,details:{actualCash:actual,expectedCash:expected,cashVariance:variance}});
+    result={actualCash:actual,expectedCash:expected,cashVariance:variance};
+  });
+  return result;
+}
+
+/** Generate a single immutable Z-reading only after all shifts and unpaid checks are resolved. */
+export async function createZReading({
+  db,store,businessDate,actorUid,totals={},invoiceRange={},retainedFloat=0,
+  safeDeposit=0,openUnpaidChecks=0,allowRollover=false,rolloverNote=""
+}) {
+  assertActor(actorUid);
+  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(clean(businessDate))) throw new Error("Business date must use YYYY-MM-DD.");
+  if(Number(openUnpaidChecks)>0&&!allowRollover) throw new Error("Z-Reading is blocked while unpaid checks remain open.");
+  if(allowRollover&&!clean(rolloverNote)) throw new Error("A rollover note is required when unpaid checks are carried forward.");
+  const r=refs(db,store),zRef=doc(r.readings),lockRef=doc(db,`stores/${store}/finance/zLocks/records/${businessDate}`);
+  let zNumber;
+  await runTransaction(db,async tx=>{
+    const [lock,sessions,counter]=await Promise.all([
+      tx.get(lockRef),tx.get(r.sessions),tx.get(r.counter)
+    ]);
+    if(lock.exists()) throw new Error("A Z-Reading has already been issued for this business date.");
+    const open=sessions.docs.filter(d=>d.data().businessDate===businessDate&&d.data().status==="open");
+    if(open.length) throw new Error("Close every cashier shift before generating the Z-Reading.");
+    const previous=Number(counter.data()?.lastNumber)||0;
+    zNumber=previous+1;
+    const retained=assertMoney(retainedFloat,"Retained float"),deposit=assertMoney(safeDeposit,"Safe deposit");
+    const netCash=round(Number(totals.cashTendered||0)-Number(totals.cashRefunds||0));
+    if(retained+deposit>netCash+0.01) throw new Error("Retained float plus safe deposit cannot exceed net cash tendered.");
+    tx.set(zRef,{readingType:"Z",zNumber,zLabel:`Z-${String(zNumber).padStart(4,"0")}`,businessDate,totals,invoiceRange,retainedFloat:retained,safeDeposit:deposit,netCashDeposit:round(netCash-retained),openUnpaidChecks:Number(openUnpaidChecks)||0,rollover:!!allowRollover,rolloverNote:clean(rolloverNote),createdBy:actorUid,createdAt:serverTimestamp()});
+    tx.set(lockRef,{readingId:zRef.id,zNumber,locked:true,createdBy:actorUid,createdAt:serverTimestamp()});
+    tx.set(r.counter,{lastNumber:zNumber,updatedAt:serverTimestamp(),updatedBy:actorUid});
+    audit(tx,db,store,{action:"z_reading_issued",entityType:"cash_reading",entityId:zRef.id,actorUid,terminalId:null,shiftId:null,details:{zNumber,businessDate}});
+  });
+  return {id:zRef.id,zNumber,zLabel:`Z-${String(zNumber).padStart(4,"0")}`};
+}
+
+export async function recordSafeDeposit({db,store,amount,depositSlipUrl,bankReference,actorUid}) {
+  assertActor(actorUid);
+  const value=assertMoney(amount);
+  if(value<=0||!clean(depositSlipUrl)) throw new Error("A positive deposit and deposit slip image are required.");
+  const r=refs(db,store),depositRef=doc(collection(db,`stores/${store}/finance/safeDeposits/records`));
+  await runTransaction(db,async tx=>{
+    const safe=await tx.get(r.safe),balance=Number(safe.data()?.balance)||0;
+    if(value>balance+0.001) throw new Error("Deposit exceeds the recorded safe balance.");
+    tx.update(r.safe,{balance:round(balance-value),updatedAt:serverTimestamp(),updatedBy:actorUid});
+    tx.set(depositRef,{amount:value,depositSlipUrl,bankReference:clean(bankReference),status:"deposited",actorUid,createdAt:serverTimestamp()});
+    audit(tx,db,store,{action:"safe_to_bank_deposit",entityType:"safe_deposit",entityId:depositRef.id,actorUid,details:{amount:value,bankReference:clean(bankReference)}});
+  });
+  return depositRef.id;
 }
