@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { auth, db } from "../firebase";
-import { addDoc, collection, doc, onSnapshot, serverTimestamp, updateDoc } from "firebase/firestore";
+import { addDoc, collection, doc, onSnapshot, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
 import { Plus, Truck, Search, Save, History, ShieldCheck } from "lucide-react";
 
 const STORE = "burgr-labb";
@@ -75,7 +75,7 @@ export default function Suppliers() {
         setMessage("Supplier profile updated and audit event recorded.");
       }else{
         const ref=doc(collection(db,...path("purchasing","suppliers","records")));
-        await addDoc(collection(db,...path("purchasing","suppliers","records")),{...data,active:data.status==="active",createdAt:serverTimestamp(),createdBy:auth.currentUser?.uid||null});
+        await setDoc(ref,{...data,active:data.status==="active",createdAt:serverTimestamp(),createdBy:auth.currentUser?.uid||null});
         await addDoc(collection(db,...path("auditLogs")),{entityType:"supplier",entityId:ref.id,action:"supplier_created",actorUid:auth.currentUser?.uid||null,newValue:{name:data.name,status:data.status,categories:data.categories},createdAt:serverTimestamp()});
         setSelected(ref.id);setMessage("Supplier profile created.");
       }
