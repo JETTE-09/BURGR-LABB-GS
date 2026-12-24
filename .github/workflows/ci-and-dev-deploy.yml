@@ -63,6 +63,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npm install --global firebase-tools
       - name: Prepare development Firebase credentials
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_BURGR_LABB_GS }}
@@ -97,6 +98,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npm install --global firebase-tools
       - name: Validate production Firebase configuration
         env:
           VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY_OFF_BURGRLABB }}
