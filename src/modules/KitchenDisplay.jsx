@@ -27,7 +27,7 @@ export default function KitchenDisplay(){
  const [tickets,setTickets]=useState([]),[catalog,setCatalog]=useState({}),[station,setStation]=useState("grill");
  const [now,setNow]=useState(Date.now()),[dark,setDark]=useState(true),[sound,setSound]=useState(true);
  const [busy,setBusy]=useState(""),[error,setError]=useState(""),[recall,setRecall]=useState([]),[ack,setAck]=useState({});
- const [holdCourse,setHoldCourse]=useState(true),[rushReason,setRushReason]=useState({});
+ const [rushReason,setRushReason]=useState({});
  useEffect(()=>{const t=setInterval(()=>setNow(Date.now()),15000);return()=>clearInterval(t)},[]);
  useEffect(()=>{
   const stop1=onSnapshot(collection(db,"stores",STORE,"kitchen"),s=>setTickets(s.docs.map(d=>({id:d.id,...d.data()})).filter(t=>!["completed","cancelled"].includes(t.status))),e=>setError("Kitchen tickets: "+e.message));
@@ -46,13 +46,13 @@ export default function KitchenDisplay(){
    const kitchenRef=doc(db,"stores",STORE,"kitchen",ticket.id);
    const salesRef=doc(db,"stores",STORE,"sales",ticket.id);
    await runTransaction(db,async tx=>{
-    const ks=await tx.get(kitchenRef);if(!ks.exists())throw new Error("Kitchen ticket no longer exists.");
+    const [ks,ss]=await Promise.all([tx.get(kitchenRef),tx.get(salesRef)]);if(!ks.exists())throw new Error("Kitchen ticket no longer exists.");
     const data=ks.data(),items=[...(data.items||[])];
     if(!items[itemIndex])throw new Error("Ticket item no longer exists.");
     items[itemIndex]={...items[itemIndex],...patch};
     const allDone=items.every((it,idx)=>(it.kdsStatus||"queued")==="done" || idx===itemIndex&&patch.kdsStatus==="done");
     tx.update(kitchenRef,{items,updatedAt:serverTimestamp(),...(allDone?{allStationsBumpedAt:serverTimestamp()}: {})});
-    const ss=await tx.get(salesRef);if(ss.exists())tx.update(salesRef,{items,updatedAt:serverTimestamp()});
+    if(ss.exists())tx.update(salesRef,{items,updatedAt:serverTimestamp()});
    });
   }catch(e){setError(e.message)}finally{setBusy("")}
  }
@@ -126,7 +126,7 @@ export default function KitchenDisplay(){
        {it.doneness&&<b className="kds-spec">DONENESS: {it.doneness}</b>}{it.cheese&&<b className="kds-spec">CHEESE: {it.cheese}</b>}
        {it.notes&&<div className="kds-notes">{it.notes}</div>}
        {isHold&&<span className="kds-hold"><Pause/> HOLD COURSE</span>}
-       {station!=="expo"&&<div className="kds-item-actions"><button disabled={busy===t.id+":"+index||it._status==="done"||isHold} onClick={()=>changeItem(t,index,{kdsStatus:"done",stationBumpedAt:serverTimestamp(),stationBumpedBy:auth.currentUser?.uid||""})}>{it._status==="done"?"DONE":"BUMP ITEM"}</button><button className="kds-86" onClick={()=>toggle86(it)}>86 ITEM</button></div>}
+       {station!=="expo"&&<div className="kds-item-actions"><button disabled={busy===t.id+":"+index||it._status==="done"||isHold} onClick={()=>changeItem(t,index,{kdsStatus:"done",stationBumpedAt:Timestamp.now(),stationBumpedBy:auth.currentUser?.uid||""})}>{it._status==="done"?"DONE":"BUMP ITEM"}</button><button className="kds-86" onClick={()=>toggle86(it)}>86 ITEM</button></div>}
       </div>
      })}
      {station!=="expo"?<button className="kds-ticket-bump" disabled={busy===t.id||stationItems.every(i=>i._status==="done")} onClick={()=>bumpStation(t)}>BUMP ENTIRE {station.toUpperCase()} TICKET</button>:<div className="kds-expo"><div>{t.items.map(i=><span key={i._key} className={i._status==="done"?"done":""}>{i._status==="done"?"✓":"○"} {i._station}</span>)}</div><button disabled={!allDone||busy===t.id||!!allergy&&!(t.allergyAcknowledgedAt||ack[t.id])} onClick={()=>expoRelease(t)}>{allDone?"READY TO SERVE":"WAITING FOR ALL STATIONS"}</button></div>}
