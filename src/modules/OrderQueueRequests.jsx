@@ -32,7 +32,8 @@ const itemsSummary = order => (order.items||[]).map(x => (Number(x.quantity)||1)
 const ts = value => value?.toDate ? value.toDate().toLocaleString() : "Not recorded";
 
 export default function OrderQueueRequests() {
-  const [orders,setOrders]=useState([]);\n  const [kitchenDocs,setKitchenDocs]=useState({});
+  const [orders,setOrders]=useState([]);
+  const [kitchenDocs,setKitchenDocs]=useState({});
   const [waitlist,setWaitlist]=useState([]);
   const [tables,setTables]=useState([]);
   const [inventory,setInventory]=useState([]);
@@ -65,7 +66,8 @@ export default function OrderQueueRequests() {
     return()=>stops.forEach(stop=>stop());
   },[]);
 
-  const liveOrders=useMemo(()=>orders.map(o=>({...o,kitchen:kitchenDocs[o.id]||o.kitchen})),[orders,kitchenDocs]);\n  const active=useMemo(()=>liveOrders.filter(o=>!["completed","cancelled","rejected","voided"].includes(String(o.status||"").toLowerCase())),[liveOrders]);
+  const liveOrders=useMemo(()=>orders.map(o=>({...o,kitchen:kitchenDocs[o.id]||o.kitchen})),[orders,kitchenDocs]);
+  const active=useMemo(()=>liveOrders.filter(o=>!["completed","cancelled","rejected","voided"].includes(String(o.status||"").toLowerCase())),[liveOrders]);
   const incoming=active.filter(o=>["new","pending_acceptance","pending"].includes(String(o.status||"").toLowerCase()));
   const preparing=active.filter(o=>["preparing","cooking","in_progress"].includes(String(o.status||"").toLowerCase()));
   const ready=active.filter(o=>["ready","packed"].includes(String(o.status||"").toLowerCase()));
@@ -90,7 +92,8 @@ export default function OrderQueueRequests() {
         if(!s.exists())throw new Error("Order no longer exists.");
         const payload={status:next,updatedAt:serverTimestamp(),...extra};
         tx.update(salesRef,payload);
-        if(k.exists())tx.update(kitchenRef,payload);\n        else tx.set(kitchenRef,{orderNumber:s.data().orderNumber||s.data().queueNumber||order.orderNumber||order.id.slice(-7),items:s.data().items||order.items||[],serviceType:s.data().serviceType||order.serviceType||"",channel:s.data().channel||order.channel||"",customerName:s.data().customerName||order.customerName||"",tableNumber:s.data().tableNumber||order.tableNumber||"",total:Number(s.data().total??order.total??0),createdAt:s.data().createdAt||order.createdAt||serverTimestamp(),createdBy:s.data().createdBy||auth.currentUser?.uid||"",...payload});
+        if(k.exists())tx.update(kitchenRef,payload);
+        else tx.set(kitchenRef,{orderNumber:s.data().orderNumber||s.data().queueNumber||order.orderNumber||order.id.slice(-7),items:s.data().items||order.items||[],serviceType:s.data().serviceType||order.serviceType||"",channel:s.data().channel||order.channel||"",customerName:s.data().customerName||order.customerName||"",tableNumber:s.data().tableNumber||order.tableNumber||"",total:Number(s.data().total??order.total??0),createdAt:s.data().createdAt||order.createdAt||serverTimestamp(),createdBy:s.data().createdBy||auth.currentUser?.uid||"",...payload});
       });
       setSelected(current=>current?.id===order.id?{...order,status:next,...extra}:current);
       setRejecting(null);
@@ -133,6 +136,9 @@ export default function OrderQueueRequests() {
     const stale=lane==="ready"&&readyStale(order);
     const title=order.queueNumber||order.buzzerNumber||order.orderNumber||order.id.slice(-7);
     const lines=(order.items||[]).reduce((n,x)=>n+(Number(x.quantity)||1),0);
+    const stationItems=order.kitchen?.items||order.kitchen?.ticketItems||[];
+    const stationNames=[...new Set(stationItems.map(x=>x.station||x.kdsStation||x.prepStation).filter(Boolean))];
+    const proof=order.paymentReference||order.paymentProofUrl||order.paymentProof||order.gcashReference;
     return <article className={"oq-ticket "+(stale?"is-stale":"")} key={order.id} onClick={()=>setSelected(order)}>
       <div className="oq-ticket-top"><strong>{title}</strong><span className={"oq-state "+String(order.status||"new")}>{String(order.status||"new").replaceAll("_"," ")}</span></div>
       <div className="oq-ticket-meta"><span>{labelChannel(order)}</span><span>{order.tableNumber?"Table "+order.tableNumber:order.customerName||"Walk-in"}</span></div>
