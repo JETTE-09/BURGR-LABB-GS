@@ -21,9 +21,20 @@ service cloud.firestore {
     }
 
     function permitted(storeId, module, action) {
+      let member = get(memberPath(storeId)).data;
+      let hasGranularModule = 'actionPermissions' in member
+        && member.actionPermissions is map
+        && member.actionPermissions.keys().hasAny([module]);
+      let granularAllowed = !hasGranularModule
+        || (action == 'read' && member.actionPermissions[module].view == true)
+        || (action == 'write' && (
+          member.actionPermissions[module].create == true
+          || member.actionPermissions[module].edit == true
+        ));
       return owner(storeId)
         || (activeMember(storeId)
-          && get(memberPath(storeId)).data.permissions[module][action] == true);
+          && member.permissions[module][action] == true
+          && granularAllowed);
     }
 
     match /stores/{storeId}/members/{uid} {
