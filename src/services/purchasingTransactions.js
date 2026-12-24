@@ -25,7 +25,7 @@ export async function postGoodsReceipt({db,store,orderId=null,receiptId,lines,ac
       if(orderRef){
         const po=poLines.find(x=>x.productId===l.productId);
         if(!po) throw new Error("Receipt SKU is not on this purchase order.");
-        const outstanding=Number(po.orderedQty)-Number(po.receivedQty||0)-Number(po.cancelledQty||0);
+        const outstanding=Number(po.orderedQty)-Number(po.receivedQty||0)-Number(po.rejectedQty||0)-Number(po.cancelledQty||0);
         if(l.receivedQty>outstanding+0.000001) throw new Error("Received quantity exceeds outstanding PO quantity for "+l.productName+".");
         po.receivedQty=round(Number(po.receivedQty||0)+l.acceptedQty);
         po.rejectedQty=round(Number(po.rejectedQty||0)+l.rejectedQty);
@@ -37,16 +37,22 @@ export async function postGoodsReceipt({db,store,orderId=null,receiptId,lines,ac
         tx.set(moves[i],{type:"purchase_receipt",quantityBefore:before,quantityChange:accepted,quantityAfter:stock,baseUnit:item.baseUnit||item.unit||"unit",unitCost:round(newCost),totalCost:round(accepted*newCost),purchaseOrderId:orderId,receiptId,actorUid,createdAt:serverTimestamp()});
       }
       acceptedTotal+=accepted*newCost;
+      if(l.rejectedQty>0){
+        const creditRef=doc(db,...root,"credits","records",receiptId+"_"+l.productId);
+        tx.set(creditRef,{supplierId:order.supplierId||supplier?.id||null,supplierName:order.supplierName||supplier?.name||"",purchaseOrderId:orderId,grnId:receiptId,productId:l.productId,productName:item.name||l.productName,rejectedQty:l.rejectedQty,rejectionReason:l.rejectionReason||"Quality rejection",unitCost:round(newCost),requestedCredit:round(l.rejectedBaseQty*newCost),status:"pending",createdBy:actorUid,createdAt:serverTimestamp()});
+      }
       receiptLines.push({...l,productName:item.name||l.productName,baseUnit:item.baseUnit||item.unit||"unit",quantityChange:accepted,quantityBefore:before,quantityAfter:stock,costPerBaseUnit:round(newCost),wacAfter:round(wac)});
     });
     let status=null;
     if(orderRef){
-      const closed=poLines.every(l=>Number(l.receivedQty||0)+Number(l.cancelledQty||0)>=Number(l.orderedQty));
+      const closed=poLines.every(l=>Number(l.receivedQty||0)+Number(l.rejectedQty||0)+Number(l.cancelledQty||0)>=Number(l.orderedQty));
       const partial=poLines.some(l=>Number(l.receivedQty||0)>0||Number(l.rejectedQty||0)>0);
       status=closed?"fully_received":partial?"partially_received":order.status;
       tx.update(orderRef,{lines:poLines,status,updatedAt:serverTimestamp(),updatedBy:actorUid,lastGrnId:receiptId});
     }
     tx.set(receiptRef,{receiptId,grnNumber:receiptId,purchaseOrderId:orderId,supplierId:supplier?.id||order.supplierId||null,supplierName:supplier?.name||order.supplierName||"",direct,lines:receiptLines,acceptedTotal:round(acceptedTotal),invoiceNumber:invoice.number||"",invoiceDate:invoice.date||receivedAt.slice(0,10),invoiceAmount:Number(invoice.amount||acceptedTotal),paymentMode,receivedAt,notes,attachments,receivedBy:actorUid,createdAt:serverTimestamp(),status:"confirmed"});
+    const auditRef=doc(collection(db,"stores",store,"auditLogs"));
+    tx.set(auditRef,{entityType:"goods_receipt",entityId:receiptId,action:"grn_confirmed",actorUid:actorUid,oldValue:null,newValue:{purchaseOrderId:orderId,supplierId:supplier?.id||order.supplierId||null,acceptedTotal:round(acceptedTotal),direct},createdAt:serverTimestamp()});
     if(invoice.number&&paymentMode!=="COD"&&paymentMode!=="Petty Cash"){
       const billId=invoice.id||receiptId,billRef=doc(db,...root,"bills","records",billId),days=Number(invoice.termsDays||0),due=new Date((invoice.date||receivedAt.slice(0,10))+"T12:00:00");
       due.setDate(due.getDate()+days);
