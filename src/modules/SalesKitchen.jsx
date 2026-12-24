@@ -136,7 +136,7 @@ export default function SalesKitchen({ initialView = 'pos' }) {
   const eligibleManualPromotions = useMemo(
     () => promotions.filter(p =>
       ["manual", "both"].includes(p.applicationMode) &&
-      isPromotionEligible(p, total)
+      isPromotionEligible(p, total, new Date(), { channel: service, orderType: service, items: cart })
     ),
     [promotions, total]
   );
@@ -305,6 +305,7 @@ export default function SalesKitchen({ initialView = 'pos' }) {
           appliedPromotions: verifiedPromotions.appliedPromotions,
           total: netAmount,
           net_amount: netAmount,
+          promotionTimeBasis: "opened", promotionEvaluatedAt: new Date(),
           status: "new",
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
