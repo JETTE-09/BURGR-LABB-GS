@@ -118,8 +118,8 @@ export async function postSaleToLedger({
     const id = saleId;
     const header = {
       transactionId: id, sourceSaleId: saleId,
-      officialDocumentNumber: `${text(invoicePrefix)||"BL"}-${String(documentNumber).padStart(8,"0")}`,
-      documentSequence: documentNumber, documentType: "sales_invoice",
+      ledgerDocumentNumber: `${text(invoicePrefix)||"BL"}-${String(documentNumber).padStart(8,"0")}`,
+      documentSequence: documentNumber, documentType: "internal_sales_record",
       terminalId, shiftId: shiftId || null, zCounter: null,
       openedAt: sale.createdAt || null, paidAt: serverTimestamp(),
       cashierId: actorUid, serverId: sale.createdBy || null,
@@ -148,7 +148,7 @@ export async function postSaleToLedger({
     tx.set(auditRef, {
       action:"sale_posted_to_immutable_ledger", entityType:"sales_transaction",
       entityId:id, actorUid, terminalId, shiftId:shiftId||null,
-      details:{documentNumber:header.officialDocumentNumber, grossSales, netSales, tenderTotal},
+      details:{documentNumber:header.ledgerDocumentNumber, grossSales, netSales, tenderTotal},
       createdAt:serverTimestamp()
     });
     result = {id, documentNumber:header.officialDocumentNumber, documentSequence:documentNumber};
@@ -177,7 +177,7 @@ export async function appendLedgerCorrection({
       correctionId:correctionRef.id, transactionId, type, amount:value,
       reason:text(reason), referenceNumber:text(referenceNumber)||null,
       lines, status:type==="chargeback"||type==="dispute"?"disputed":"posted",
-      originalDocumentNumber:data.officialDocumentNumber || null,
+      originalDocumentNumber:data.ledgerDocumentNumber || null,
       createdBy:actorUid, createdAt:serverTimestamp(), schemaVersion:1
     });
     const auditRef = doc(collection(db, `stores/${store}/auditLogs`));
