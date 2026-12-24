@@ -50,6 +50,10 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
     status: "draft", applicationMode: "manual", stackable: false, priority: "0"
   });
   const [editingPromotionId, setEditingPromotionId] = useState("");
+  const [waitlist, setWaitlist] = useState([]);
+  const [waitForm, setWaitForm] = useState({ guestName: "", phone: "", partySize: "2", zone: "Main Dining", notes: "" });
+  const waitPath = () => collection(db, ...base, "waitlist", "records");
+
 
   useEffect(() => {
     const listeners = [
@@ -57,7 +61,8 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
       [path("reservations"), setReservations],
       [path("tables"), setTables],
       [path("loyalty"), setLoyalty],
-      [path("promotions"), setPromotions]
+      [path("promotions"), setPromotions],
+      [waitPath(), setWaitlist]
     ];
     const stops = listeners.map(([ref, setter]) => onSnapshot(ref,
       snap => setter(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
@@ -155,6 +160,57 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
     await submit(() => updateDoc(doc(path("reservations"), item.id), {
       status, updatedAt: serverTimestamp(), updatedBy: auth.currentUser?.uid || ""
     }), `Reservation marked ${status}.`);
+  }
+
+
+  async function addToWaitlist(e) {
+    e.preventDefault();
+    if (!waitForm.guestName.trim()) return setError("Enter the guest name for the waitlist.");
+    const partySize = Math.max(1, Number(waitForm.partySize) || 1);
+    await submit(() => addDoc(waitPath(), {
+      guestName: waitForm.guestName.trim(), phone: waitForm.phone.trim(),
+      partySize, zone: waitForm.zone, notes: waitForm.notes.trim(),
+      status: "waiting", joinedAt: serverTimestamp(),
+      createdBy: auth.currentUser?.uid || ""
+    }), "Guest added to the waitlist.");
+    setWaitForm({ guestName: "", phone: "", partySize: "2", zone: "Main Dining", notes: "" });
+  }
+
+  function estimateWait(entry) {
+    const ahead = waitlist.filter(w => w.status === "waiting" &&
+      (w.joinedAt?.toMillis?.() || 0) < (entry.joinedAt?.toMillis?.() || 0)).length;
+    const occupied = tables.filter(t => ["occupied","food_in_progress","served","awaiting_payment"].includes(t.status) &&
+      (t.zoneId || "Main Dining") === (entry.zone || "Main Dining")).length;
+    const available = tables.filter(t => (t.status || "available") === "available" &&
+      (t.zoneId || "Main Dining") === (entry.zone || "Main Dining") &&
+      Number(t.seats || 2) >= Number(entry.partySize || 2)).length;
+    if (available) return ahead ? Math.ceil(ahead / Math.max(1, available)) * 10 : 0;
+    return Math.max(10, Math.ceil((occupied + ahead + 1) / Math.max(1, tables.filter(t => (t.zoneId || "Main Dining") === (entry.zone || "Main Dining")).length || 1)) * 25);
+  }
+
+  async function updateWaitlist(item, status, table = null) {
+    await submit(async () => {
+      if (status === "seated") {
+        if (!table) throw new Error("Choose an available table before seating this party.");
+        const tableRef = doc(path("tables"), table.id);
+        const waitRef = doc(waitPath(), item.id);
+        await runTransaction(db, async tx => {
+          const [tableSnap, waitSnap] = await Promise.all([tx.get(tableRef), tx.get(waitRef)]);
+          if (!tableSnap.exists() || tableSnap.data().status !== "available")
+            throw new Error("That table is no longer available. Refresh and choose another.");
+          if (!waitSnap.exists() || waitSnap.data().status !== "waiting")
+            throw new Error("This waitlist entry is no longer waiting.");
+          if (Number(tableSnap.data().seats || 2) < Number(item.partySize || 2))
+            throw new Error("Selected table is too small for this party.");
+          tx.update(tableRef, { status: "occupied", currentGuestName: item.guestName,
+            currentGuestCount: Number(item.partySize || 1), seatedAt: serverTimestamp() });
+          tx.update(waitRef, { status: "seated", table: table.name, seatedAt: serverTimestamp(),
+            updatedAt: serverTimestamp() });
+        });
+      } else {
+        await updateDoc(doc(waitPath(), item.id), { status, updatedAt: serverTimestamp() });
+      }
+    }, status === "seated" ? `${item.guestName} seated at ${table.name}. Open POS to start the check.` : `Waitlist entry marked ${status.replace("_"," ")}.`);
   }
 
   async function addTable(e) {
@@ -416,6 +472,24 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
           <p className="ge-note">Empty track space indicates unbooked table time. Timeline covers 09:00–22:00; assign a table to place a booking.</p>
         </div>}
       </div>
+    </div>}
+
+
+    {tab === "reservations" && <div className="ge-panel ge-waitlist-panel">
+      <div className="ge-reservation-toolbar"><div><h2>Walk-in waitlist</h2><p className="ge-note">Live queue estimates include tables awaiting payment as still occupied.</p></div><strong>{waitlist.filter(w => w.status === "waiting").length} waiting</strong></div>
+      <form className="ge-waitlist-form" onSubmit={addToWaitlist}>
+        <label>Guest name<input required value={waitForm.guestName} onChange={e => setWaitForm({...waitForm,guestName:e.target.value})}/></label>
+        <label>Phone<input value={waitForm.phone} onChange={e => setWaitForm({...waitForm,phone:e.target.value})}/></label>
+        <label>Party size<input type="number" min="1" value={waitForm.partySize} onChange={e => setWaitForm({...waitForm,partySize:e.target.value})}/></label>
+        <label>Preferred area<select value={waitForm.zone} onChange={e => setWaitForm({...waitForm,zone:e.target.value})}>{floorZones.map(z=><option key={z}>{z}</option>)}</select></label>
+        <label>Notes<input value={waitForm.notes} onChange={e => setWaitForm({...waitForm,notes:e.target.value})}/></label>
+        <button className="ge-primary" disabled={busy}><Plus size={16}/> Add to queue</button>
+      </form>
+      <div className="ge-records">{waitlist.filter(w => ["waiting","hold"].includes(w.status)).slice().sort((a,b)=>(a.joinedAt?.toMillis?.()||0)-(b.joinedAt?.toMillis?.()||0)).map((w,i)=>{
+        const candidates=tables.filter(t=>(t.status||"available")==="available"&&(t.zoneId||"Main Dining")===(w.zone||"Main Dining")&&Number(t.seats||2)>=Number(w.partySize||2)).sort((a,b)=>Number(a.seats||2)-Number(b.seats||2));
+        const eta=estimateWait(w);
+        return <article className="ge-record ge-wait-record" key={w.id}><div><strong>{i+1}. {w.guestName}</strong><small>{w.partySize} guest(s) · {w.zone} · {w.phone||"No phone"}</small><small>{eta===0?"Table available":`Estimated wait: ${eta} min`}{w.notes?` · ${w.notes}`:""}</small><span className={`ge-status ${w.status}`}>{w.status}</span></div><div className="ge-actions">{w.status==="waiting"&&<><select aria-label="Available table" id={`wait-table-${w.id}`} defaultValue={candidates[0]?.id||""}><option value="">Choose table</option>{candidates.map(t=><option key={t.id} value={t.id}>{t.name} · {t.seats||2} seats</option>)}</select><button type="button" disabled={busy||!candidates.length} onClick={()=>{const id=document.getElementById(`wait-table-${w.id}`)?.value;const chosen=candidates.find(t=>t.id===id);if(chosen)updateWaitlist(w,"seated",chosen);}}>Seat</button><button type="button" disabled={busy} onClick={()=>updateWaitlist(w,"hold")}>Hold</button></>}{w.status==="hold"&&<button type="button" disabled={busy} onClick={()=>updateWaitlist(w,"waiting")}>Re-queue</button>}<button type="button" disabled={busy} onClick={()=>updateWaitlist(w,"left")}>Walked away</button></div></article>;
+      })}{!waitlist.some(w=>["waiting","hold"].includes(w.status))&&<p className="ge-empty">The waitlist is clear.</p>}</div>
     </div>}
 
     {tab === "guests" && <div className="ge-grid">
