@@ -10,6 +10,7 @@ import {
 import "./styles.css";
 import "./compact-bento.css";
 import AuthGate from "./auth/AuthGate";
+import PointOfSale from "./modules/PointOfSale";
 import OrderQueueRequests from "./modules/OrderQueueRequests";
 import KitchenDisplay from "./modules/KitchenDisplay";
 import PrepBatchLists from "./modules/PrepBatchLists";
@@ -27,6 +28,7 @@ const sections = [
   {
     id: "sales", title: "Sales & Kitchen", subtitle: "Front-of-house & production", icon: ShoppingBag,
     groups: [
+      ["Point of Sale (POS)", "Two-column order workspace", "Modifier popup modal", "Live menu and channel price books"],
       ["Order Queue & Requests", "Incoming online / delivery requests", "Table waitlists", "Buzzer / queue numbers"],
       ["Kitchen Display (KDS)", "Grill station", "Fryer station", "Assembly / Expo station", "Drinks station", "Bump screens & prep timers"],
       ["Prep & Batch Lists", "Daily production sheets", "Par-cooked fries", "Sliced toppings", "House sauces", "Portioned patties", "Shelf-life / hold timers"],
@@ -161,6 +163,7 @@ function App() {
 
   const submenuConfig = {
     sales: [
+      ["Point of Sale (POS)", "pos"],
       ["Order Queue & Requests", "queue"],
       ["Kitchen Display (KDS)", "kitchen"],
       ["Prep & Batch Lists", "prep"],
@@ -271,7 +274,7 @@ function App() {
             <ExecutiveDashboard onNavigate={(id, module) => { const section = sections.find(x => x.id === id); if (section) chooseModule(section, module || section.groups[0][0]); }} />
           ) : (
             <>
-              {activeSection === "sales" ? (activeModule === "Order Queue & Requests" ? <OrderQueueRequests /> : activeModule === "Kitchen Display (KDS)" ? <KitchenDisplay /> : activeModule === "Prep & Batch Lists" ? <PrepBatchLists /> : activeModule === "Recent Orders & Receipts" ? <RecentOrdersReceipts /> : <OrderQueueRequests />) : activeSection === "guests" ? <GuestExperience initialTab={({ "Tables & Floor Plan":"tables", "Reservations & Waitlist":"reservations", "Customers & House Accounts":"guests", "Loyalty & Rewards":"loyalty", "Promotions & Discounts":"promotions" })[activeModule] || "reservations"} /> : activeSection === "inventory" ? <InventoryHub initialTab={({
+              {activeSection === "sales" ? (activeModule === "Point of Sale (POS)" ? <PointOfSale /> : activeModule === "Order Queue & Requests" ? <OrderQueueRequests /> : activeModule === "Kitchen Display (KDS)" ? <KitchenDisplay /> : activeModule === "Prep & Batch Lists" ? <PrepBatchLists /> : activeModule === "Recent Orders & Receipts" ? <RecentOrdersReceipts /> : <OrderQueueRequests />) : activeSection === "guests" ? <GuestExperience initialTab={({ "Tables & Floor Plan":"tables", "Reservations & Waitlist":"reservations", "Customers & House Accounts":"guests", "Loyalty & Rewards":"loyalty", "Promotions & Discounts":"promotions" })[activeModule] || "reservations"} /> : activeSection === "inventory" ? <InventoryHub initialTab={({
                 "Products & Menu Catalog":"catalog",
                 "Recipes & Costing (BOM)":"recipes",
                 "Inventory & Stocktakes":"stock",
