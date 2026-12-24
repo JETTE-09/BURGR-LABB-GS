@@ -466,16 +466,40 @@ export default function SalesKitchen({ initialView = 'pos' }) {
                 id: menuId, quantity: soldQty, name: snapshot.name || menu.name || menuId
               });
             } else if (Array.isArray(recipe) && recipe.length) {
-              for (const line of recipe) {
-                const ingredientId = line.ingredientId;
-                const perItem = Number(line.quantity);
-                if (!ingredientId || !Number.isFinite(perItem) || perItem <= 0)
-                  throw new Error(`The recipe for ${menu.name || menuId} contains an invalid ingredient quantity.`);
-                ingredientRequirements.set(
-                  ingredientId,
-                  (ingredientRequirements.get(ingredientId) || 0) + perItem * soldQty
-                );
-              }
+              const expandBOM = async (lines, multiplier, stack = []) => {
+                for (const line of lines) {
+                  const componentId = line.ingredientId;
+                  const perItem = Number(line.quantity);
+                  if (!componentId || !Number.isFinite(perItem) || perItem <= 0)
+                    throw new Error(`The recipe for ${menu.name || menuId} contains an invalid component quantity.`);
+                  if (stack.includes(componentId))
+                    throw new Error(`Circular sub-recipe detected in ${menu.name || menuId}.`);
+                  const componentRef = doc(db, "stores", STORE, "inventory", componentId);
+                  const componentSnap = await transaction.get(componentRef);
+                  if (!componentSnap.exists())
+                    throw new Error(`Recipe component no longer exists (${componentId}).`);
+                  const component = componentSnap.data();
+                  const required = perItem * multiplier;
+                  if (component.recordType === "sub_recipe") {
+                    if (!Array.isArray(component.recipe) || !component.recipe.length ||
+                        !(Number(component.batchYield) > 0))
+                      throw new Error(`${component.name || componentId} has an incomplete prep-batch BOM or yield.`);
+                    // A sub-recipe is consumed from its own prepared stock; its raw inputs
+                    // were deducted when that batch was produced. Do not double-deduct them.
+                    const before = Number(component.stockOnHand);
+                    if (!Number.isFinite(before) || before < required)
+                      throw new Error(`Insufficient prep-batch stock for ${component.name || componentId}.`);
+                    ingredientRequirements.set(componentId,
+                      (ingredientRequirements.get(componentId) || 0) + required);
+                  } else if (component.recordType === "raw_material") {
+                    ingredientRequirements.set(componentId,
+                      (ingredientRequirements.get(componentId) || 0) + required);
+                  } else {
+                    throw new Error(`${component.name || componentId} is not a valid raw ingredient or prep batch.`);
+                  }
+                }
+              };
+              await expandBOM(recipe, soldQty);
             } else {
               throw new Error(
                 `${menu.name || menuId} has no recipe. Add a valid recipe before completing this order.`
@@ -494,8 +518,8 @@ export default function SalesKitchen({ initialView = 'pos' }) {
             const [ingredientId, quantity] = ingredientEntries[index];
             if (!snap.exists()) throw new Error(`Recipe ingredient no longer exists (${ingredientId}).`);
             const material = snap.data();
-            if (material.recordType !== "raw_material")
-              throw new Error(`${material.name || ingredientId} is not marked as a raw material.`);
+            if (!["raw_material", "sub_recipe"].includes(material.recordType))
+              throw new Error(`${material.name || ingredientId} is not a valid inventory BOM component.`);
             const stock = material.stockOnHand;
             if (typeof stock !== "number" || !Number.isFinite(stock))
               throw new Error(`Stock has not been counted for ${material.name || ingredientId}.`);
