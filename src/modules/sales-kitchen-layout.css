@@ -194,3 +194,8 @@
   .sk-prep-form input,.sk-prep-form button { width:100%; box-sizing:border-box; }
   .sk-prep-task { align-items:flex-start; flex-direction:column; }
 }
+
+
+/* Fast touchscreen order controls */
+.sk-fastbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 0 14px}.sk-channel-pills{display:flex;gap:7px;overflow-x:auto;max-width:100%;padding:2px}.sk-channel-pills button,.sk-park-actions button,.sk-parked-list button{min-height:42px;padding:9px 13px;border:1px solid #dfe6e1;border-radius:10px;background:#fff;color:#26332b;font-weight:700;white-space:nowrap;cursor:pointer}.sk-channel-pills button.active{background:#173f2b;color:#fff;border-color:#173f2b}.sk-park-actions{display:flex;align-items:center;gap:8px}.sk-park-actions button{background:#f1f5f2}.sk-park-actions span{font-size:11px;color:#65736a}.sk-parked-list{display:flex;gap:8px;align-items:center;overflow-x:auto;padding:9px;margin:0 0 12px;background:#f5f7f5;border-radius:10px}.sk-parked-list strong{font-size:11px;white-space:nowrap}.sk-parked-list button{font-size:11px;min-height:36px}.sk-product-card.sold-out{opacity:.48;filter:grayscale(1);cursor:not-allowed;background:#eef0ee}.sk-product-card.sold-out:hover{transform:none;box-shadow:none;border-color:#e4e9e6}.sk-inline-upgrade{align-self:flex-start;border:0;border-radius:6px;padding:5px 7px;background:#e1f2e7;color:#126537;font-size:10px;font-weight:800;cursor:pointer}
+@media(max-width:760px){.sk-fastbar{align-items:stretch}.sk-channel-pills{width:100%}.sk-park-actions{justify-content:space-between}.sk-parked-list{align-items:flex-start;flex-direction:column}}
