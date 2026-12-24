@@ -1,419 +1,65 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { collection, doc, onSnapshot } from "firebase/firestore";
-import { auth, db } from "../firebase";
-import { calculateDashboardMetrics } from "../services/dashboardMetrics";
-import { getInventoryAlerts } from "../services/inventoryAlerts";
-import {
-  Activity, AlertTriangle, ArrowUpRight, ChefHat,
-  CircleDollarSign, Package, RefreshCw, ShoppingBag,
-  Wallet, Truck, Users, Receipt
-} from "lucide-react";
-
-const STORE = "burgr-labb";
-const money = n => "₱" + Number(n || 0).toLocaleString("en-PH", {
-  minimumFractionDigits: 2, maximumFractionDigits: 2
-});
-const dateOf = value => {
-  if (!value) return null;
-  if (value?.toDate) return value.toDate();
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? null : d;
-};
-const rows = (snap, setter) =>
-  setter(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-
-export default function ExecutiveDashboard({ onNavigate }) {
-  const [records, setRecords] = useState({});
-  const [loaded, setLoaded] = useState({});
-  const [errors, setErrors] = useState([]);
-  const [access, setAccess] = useState({});
-  const [period, setPeriod] = useState("30");
-
-  useEffect(() => {
-    const user = auth.currentUser;
-    if (!user) {
-      setErrors([{ key: "account", message: "Please sign in again." }]);
-      return;
-    }
-
-    let stops = [];
-    const stopMember = onSnapshot(
-      doc(db, "stores", STORE, "members", user.uid),
-      snap => {
-        stops.forEach(stop => stop());
-        stops = [];
-        setRecords({});
-        setLoaded({});
-        setErrors([]);
-
-        const member = snap.exists() ? snap.data() : null;
-        const active = member?.active === true;
-        const owner = active && member?.role === "owner";
-        const p = member?.permissions || {};
-        const allowed = {
-          sales: owner || (active && p.sales?.read === true),
-          kitchen: owner || (active && p.kitchen?.read === true),
-          inventory: owner || (active && p.inventory?.read === true),
-          finance: owner || (active && p.finance?.read === true),
-          purchasing: owner || (active && p.purchasing?.read === true),
-          workforce: owner || (active && p.workforce?.read === true),
-          payroll: owner
-        };
-        setAccess(allowed);
-
-        if (!active) {
-          setErrors([{ key: "account", message: "Your staff profile is inactive or unavailable." }]);
-          return;
-        }
-
-        const watch = (key, path) => {
-          const permissionKey = ({ sessions: "finance", bills: "purchasing", payments: "purchasing", attendance: "workforce" })[key] || key;
-          if (!allowed[permissionKey]) {
-            setLoaded(v => ({ ...v, [key]: true }));
-            return;
-          }
-          stops.push(onSnapshot(
-            collection(db, "stores", STORE, ...path),
-            snap => {
-              setRecords(v => ({
-                ...v,
-                [key]: snap.docs.map(d => ({ id: d.id, ...d.data() }))
-              }));
-              setLoaded(v => ({ ...v, [key]: true }));
-            },
-            err => {
-              setErrors(v => [...v.filter(x => x.key !== key), { key, message: err.message }]);
-              setLoaded(v => ({ ...v, [key]: true }));
-            }
-          ));
-        };
-
-        watch("sales", ["sales"]);
-        watch("kitchen", ["kitchen"]);
-        watch("inventory", ["inventory"]);
-        watch("finance", ["finance", "expenses", "records"]);
-        watch("sessions", ["finance", "cashSessions", "records"]);
-        watch("purchasing", ["purchasing", "orders", "records"]);
-        watch("bills", ["purchasing", "bills", "records"]);
-        watch("payments", ["purchasing", "payments", "records"]);
-        watch("workforce", ["workforce", "shifts", "records"]);
-        watch("attendance", ["workforce", "attendance", "records"]);
-        watch("payroll", ["workforce", "payroll", "runs"]);
-      },
-      err => setErrors([{ key: "account", message: err.message }])
-    );
-
-    return () => {
-      stopMember();
-      stops.forEach(stop => stop());
-    };
-  }, []);
-
-  const data = useMemo(
-    () => calculateDashboardMetrics(records, period),
-    [records, period]
-  );
-
-  const ready = key => loaded[key] === true;
-  const rangeLabel = period === "all" ? "All recorded dates" : `Last ${period} days`;
-  const daily = data.dailySummary;
-
-  const kpis = [
-    access.sales && {
-      label: "Completed sales", value: ready("sales") ? data.completed.length : "—",
-      detail: rangeLabel, icon: ShoppingBag
-    },
-    access.sales && {
-      label: "Sales revenue", value: ready("sales") ? money(data.revenue) : "—",
-      detail: "Completed POS orders only", icon: CircleDollarSign
-    },
-    access.inventory && {
-      label: "Low-stock materials", value: ready("inventory") ? data.stockAlerts.length : "—",
-      detail: "At or below reorder level", icon: Package
-    },
-    access.kitchen && {
-      label: "Open kitchen tickets", value: ready("kitchen") ? data.activeKitchen.length : "—",
-      detail: "Active workflow tickets", icon: ChefHat
-    },
-    access.finance && {
-      label: "Recorded expenses", value: ready("finance") ? money(data.expenseTotal) : "—",
-      detail: rangeLabel, icon: Receipt
-    },
-    access.purchasing && {
-      label: "Supplier balances", value: ready("bills") ? money(data.outstanding) : "—",
-      detail: "Outstanding recorded bills", icon: Truck
-    }
-  ].filter(Boolean);
-
-  const failed = errors.length > 0;
-
-  return <section className="ed-dashboard">
-    <div className="ed-heading">
-      <div>
-        <div className="eyebrow">BUSINESS OPERATIONS · LIVE OVERVIEW</div>
-        <h1>Executive Dashboard</h1>
-        <p className="lead">A permission-aware view of business activity and recorded transactions.</p>
-      </div>
-      <div className="ed-heading-actions">
-        <select aria-label="Dashboard reporting period" value={period} onChange={e => setPeriod(e.target.value)}>
-          <option value="7">Last 7 days</option>
-          <option value="30">Last 30 days</option>
-          <option value="all">All recorded dates</option>
-        </select>
-        <span className="ed-live"><span/> Live data</span>
-      </div>
-    </div>
-
-    {failed && <div className="ed-warning">
-      <AlertTriangle size={16}/>
-      <span>Some data could not be read: {errors.map(x => x.key).join(", ")}. Check access or connection.</span>
-    </div>}
-
-    {!Object.keys(access).length && !failed &&
-      <p className="ed-empty">Verifying dashboard access…</p>}
-
-    {!!kpis.length && <div className="ed-kpis">
-      {kpis.map(({ label, value, detail, icon: Icon }) =>
-        <article className="ed-kpi" key={label}>
-          <div className="ed-kpi-label"><Icon size={17}/><span>{label}</span></div>
-          <strong>{value}</strong><small>{detail}</small>
-        </article>
-      )}
-    </div>}
-
-    <div className="ed-main-grid">
-      {access.sales && <section className="ed-panel">
-        <div className="ed-panel-head"><div><span className="eyebrow">DAILY BUSINESS SUMMARY</span><h2>Today's sales</h2></div><CircleDollarSign size={20}/></div>
-        {!ready("sales") ? <p className="ed-empty">Loading sales summary…</p> : <>
-          <p className="ed-summary-number">{money(daily.todaySales.total)}</p>
-          <p className="ed-empty">{daily.todaySales.count} completed orders · recorded order totals</p>
-          <div className="ed-stock-row"><span>Gross sales</span><strong>{money(daily.todaySales.gross)}</strong></div>
-          <div className="ed-stock-row"><span>Discounts</span><strong>{money(daily.todaySales.discounts)}</strong></div>
-          <div className="ed-stock-row"><span>Previous day total</span><strong>{money(daily.yesterdaySales.total)}</strong></div>
-          <div className="ed-stock-row"><span>Previous day orders</span><strong>{daily.yesterdaySales.count}</strong></div>
-        </>}
-      </section>}
-      {(access.finance || access.purchasing) && <section className="ed-panel">
-        <div className="ed-panel-head"><div><span className="eyebrow">DAILY PAYMENTS</span><h2>Expenses & supplier payments</h2></div><Receipt size={20}/></div>
-        {access.finance && (!ready("finance") ? <p className="ed-empty">Loading expenses…</p> : <>
-          <div className="ed-stock-row"><span>Recorded expenses</span><strong>{money(daily.expenses)}</strong></div>
-          <p className="ed-empty">{daily.expenseCount} expense entries</p>
-        </>)}
-        {access.purchasing && (!ready("payments") ? <p className="ed-empty">Loading supplier payments…</p> : <>
-          <div className="ed-stock-row"><span>Supplier payments</span><strong>{money(daily.supplierPayments)}</strong></div>
-          <p className="ed-empty">{daily.supplierPaymentCount} payment records · separate from expenses</p>
-        </>)}
-      </section>}
-      {access.inventory && <section className="ed-panel">
-        <div className="ed-panel-head"><div><span className="eyebrow">INVENTORY ALERTS</span><h2>Replenishment status</h2></div><Package size={20}/></div>
-        {!ready("inventory") ? <p className="ed-empty">Loading stock alerts…</p> : <>
-          <div className="ed-stock-row"><span>Low-stock ingredients</span><strong>{daily.lowStockCount}</strong></div>
-          <div className="ed-stock-row"><span>Out of stock</span><strong>{daily.outOfStockCount}</strong></div>
-        </>}
-      </section>}
-      {access.kitchen && <section className="ed-panel">
-        <div className="ed-panel-head"><div><span className="eyebrow">OPERATIONS</span><h2>Active kitchen activity</h2></div><ChefHat size={20}/></div>
-        {!ready("kitchen") ? <p className="ed-empty">Loading operations…</p> : <p className="ed-summary-number">{daily.activeKitchenCount}</p>}
-        <p className="ed-empty">Orders in active kitchen workflow.</p>
-      </section>}
-    </div>
-
-    <div className="ed-main-grid">
-      {access.inventory && <section className="ed-panel">
-        <div className="ed-panel-head">
-          <div><span className="eyebrow">INVENTORY HEALTH</span><h2>Raw material position</h2></div>
-          <Activity size={20}/>
-        </div>
-        {!ready("inventory") ? <p className="ed-empty">Loading inventory…</p> :
-          !data.materials.length ? <p className="ed-empty">No raw materials recorded yet.</p> :
-          <div className="ed-stock-list">{data.materials.slice(0, 8).map(item => {
-            const stock = Number(item.stockOnHand) || 0;
-            const threshold = Number(item.reorderLevel ?? item.minimumStock ?? item.lowStockAt);
-            const low = getInventoryAlerts([item]).length > 0;
-            return <div className="ed-stock-row" key={item.id}>
-              <div><strong>{item.name || item.productName || item.title || "Unnamed ingredient"}</strong>
-                <small>{item.unit || "Units"}</small></div>
-              <span className={low ? "is-low" : "is-healthy"}>{stock.toLocaleString("en-PH")} {item.unit || ""}</span>
-            </div>;
-          })}</div>}
-        <button className="ed-text-button" onClick={() => onNavigate("inventory")}>Manage stock <ArrowUpRight size={15}/></button>
-      </section>}
-
-      {access.kitchen && <section className="ed-panel">
-        <div className="ed-panel-head">
-          <div><span className="eyebrow">KITCHEN ACTIVITY</span><h2>Open kitchen tickets</h2></div>
-          <ChefHat size={20}/>
-        </div>
-        {!ready("kitchen") ? <p className="ed-empty">Loading kitchen…</p> :
-          <p className="ed-summary-number">{data.activeKitchen.length}</p>}
-        <button className="ed-text-button" onClick={() => onNavigate("sales")}>Open sales & kitchen <ArrowUpRight size={15}/></button>
-      </section>}
-
-      {access.finance && <section className="ed-panel">
-        <div className="ed-panel-head">
-          <div><span className="eyebrow">FINANCE</span><h2>Recorded expenses</h2></div>
-          <Receipt size={20}/>
-        </div>
-        {!ready("finance") ? <p className="ed-empty">Loading expenses…</p> : <>
-          <p className="ed-summary-number">{money(data.expenseTotal)}</p>
-          <p className="ed-empty">{data.expenses.length} recorded expense entries · {rangeLabel}</p>
-        </>}
-        <button className="ed-text-button" onClick={() => onNavigate("finance")}>Open finance <ArrowUpRight size={15}/></button>
-      </section>}
-
-      {access.purchasing && <section className="ed-panel">
-        <div className="ed-panel-head">
-          <div><span className="eyebrow">PURCHASING</span><h2>Supplier balances & orders</h2></div>
-          <Truck size={20}/>
-        </div>
-        {!ready("bills") || !ready("purchasing") ? <p className="ed-empty">Loading purchasing…</p> : <>
-          <p className="ed-summary-number">{money(data.outstanding)}</p>
-          <p className="ed-empty">{data.openOrders.length} open purchase orders. PO values are not expenses.</p>
-        </>}
-      </section>}
-
-      {access.finance && <section className="ed-panel">
-        <div className="ed-panel-head">
-          <div><span className="eyebrow">CASH ACTIVITY</span><h2>Drawer sessions</h2></div>
-          <Wallet size={20}/>
-        </div>
-        {!ready("sessions") ? <p className="ed-empty">Loading drawer sessions…</p> : <>
-          <p className="ed-summary-number">{data.openSessions.length} open</p>
-          <p className="ed-empty">{(records.sessions || []).length} recorded sessions. No cash reconciliation is calculated here.</p>
-        </>}
-        <button className="ed-text-button" onClick={() => onNavigate("finance")}>Open finance <ArrowUpRight size={15}/></button>
-      </section>}
-
-      {access.workforce && <section className="ed-panel">
-        <div className="ed-panel-head">
-          <div><span className="eyebrow">WORKFORCE</span><h2>Shift & attendance activity</h2></div>
-          <Users size={20}/>
-        </div>
-        {!ready("workforce") || !ready("attendance") ? <p className="ed-empty">Loading workforce…</p> : <>
-          <p className="ed-summary-number">{data.shifts.length} shifts</p>
-          <p className="ed-empty">{data.attendance.length} attendance events · {rangeLabel}</p>
-        </>}
-        <button className="ed-text-button" onClick={() => onNavigate("people")}>Open workforce <ArrowUpRight size={15}/></button>
-      </section>}
-
-      {access.payroll && <section className="ed-panel">
-        <div className="ed-panel-head">
-          <div><span className="eyebrow">OWNER SUMMARY</span><h2>Payroll records</h2></div>
-          <Users size={20}/>
-        </div>
-        {!ready("payroll") ? <p className="ed-empty">Loading payroll…</p> : <>
-          <p className="ed-summary-number">{data.payroll.length}</p>
-          <p className="ed-empty">Recorded payroll runs. Figures reflect saved records, not statutory validation.</p>
-        </>}
-        <button className="ed-text-button" onClick={() => onNavigate("people")}>Open workforce <ArrowUpRight size={15}/></button>
-      </section>}
-    </div>
-
-
-    {access.sales && <section className="ed-panel ed-recent">
-      <div className="ed-panel-head">
-        <div><span className="eyebrow">BUSINESS INSIGHTS</span><h2>Sales and customer performance</h2></div>
-        <span className="ed-period">{rangeLabel}</span>
-      </div>
-      {!ready("sales") ? <p className="ed-empty">Loading business insights…</p> : <>
-        <div className="ed-main-grid">
-          <div>
-            <p className="ed-empty">Average completed order</p>
-            <p className="ed-summary-number">{money(data.businessInsights.averageOrderValue)}</p>
-          </div>
-          <div>
-            <p className="ed-empty">Repeat customers</p>
-            <p className="ed-summary-number">{data.businessInsights.repeatCustomers}</p>
-            <p className="ed-empty">{data.businessInsights.repeatCustomerRate.toFixed(1)}% of linked customers</p>
-          </div>
-          <div>
-            <p className="ed-empty">Linked customers</p>
-            <p className="ed-summary-number">{data.businessInsights.customerCount}</p>
-            <p className="ed-empty">{data.businessInsights.unlinkedOrders} orders without a linked profile</p>
-          </div>
-        </div>
-
-        <div className="ed-main-grid">
-          <div>
-            <h3>Top-selling products</h3>
-            {!data.businessInsights.products.length ? <p className="ed-empty">No item sales recorded.</p> :
-              data.businessInsights.products.map(item => <div className="ed-stock-row" key={item.id}>
-                <span>{item.name} · {item.quantity} sold</span><strong>{money(item.revenue)}</strong>
-              </div>)}
-          </div>
-          <div>
-            <h3>Slowest recorded menu sales</h3>
-            {!data.businessInsights.slowMoving.length ? <p className="ed-empty">No active menu items found.</p> :
-              data.businessInsights.slowMoving.map(item => <div className="ed-stock-row" key={item.id}>
-                <span>{item.name}</span><strong>{item.quantity} sold</strong>
-              </div>)}
-            <p className="ed-empty">Based on the selected period; zero means no recorded completed sales.</p>
-          </div>
-        </div>
-
-        <h3>Sales trends</h3>
-        <p className="ed-empty">Daily · last 7 days</p>
-        {data.businessInsights.dailyTrend.map(item => <div className="ed-stock-row" key={item.label}>
-          <span>{item.label}</span><strong>{money(item.total)}</strong>
-        </div>)}
-        <p className="ed-empty">Weekly · last 8 weeks</p>
-        {data.businessInsights.weeklyTrend.map(item => <div className="ed-stock-row" key={item.label}>
-          <span>Week of {item.label}</span><strong>{money(item.total)}</strong>
-        </div>)}
-        <p className="ed-empty">Monthly · last 6 months</p>
-        {data.businessInsights.monthlyTrend.map(item => <div className="ed-stock-row" key={item.label}>
-          <span>{item.label}</span><strong>{money(item.total)}</strong>
-        </div>)}
-
-        <div className="ed-main-grid">
-          <div>
-            <h3>Busiest sales hours</h3>
-            {!data.businessInsights.peakHours.length ? <p className="ed-empty">No time data available.</p> :
-              data.businessInsights.peakHours.map(item => <div className="ed-stock-row" key={item.hour}>
-                <span>{String(item.hour).padStart(2, "0")}:00–{String(item.hour + 1).padStart(2, "0")}:00</span>
-                <strong>{item.count} orders</strong>
-              </div>)}
-          </div>
-          <div>
-            <h3>Busiest weekdays</h3>
-            {!data.businessInsights.peakWeekdays.length ? <p className="ed-empty">No weekday data available.</p> :
-              data.businessInsights.peakWeekdays.map(item => <div className="ed-stock-row" key={item.day}>
-                <span>{["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][item.day]}</span>
-                <strong>{item.count} orders</strong>
-              </div>)}
-          </div>
-        </div>
-
-        <h3>Repeat customer activity</h3>
-        {!data.businessInsights.topCustomers.length ? <p className="ed-empty">No linked customer purchases recorded.</p> :
-          data.businessInsights.topCustomers.map(item => <div className="ed-stock-row" key={item.id}>
-            <span>{item.name} · {item.orders} orders</span><strong>{money(item.spend)}</strong>
-          </div>)}
-      </>}
-      <p className="ed-empty">Insights use completed orders only. Trends use local device dates. Unlinked walk-in orders are excluded from customer metrics. Low sales do not establish profitability or product quality.</p>
-    </section>}
-
-    {access.sales && <section className="ed-panel ed-recent">
-      <div className="ed-panel-head">
-        <div><span className="eyebrow">SALES ACTIVITY</span><h2>Recent completed orders</h2></div>
-        <span className="ed-period">{rangeLabel}</span>
-      </div>
-      {!ready("sales") ? <p className="ed-empty">Loading sales…</p> :
-        !data.recent.length ? <p className="ed-empty">No completed orders recorded in this period.</p> :
-        <div className="ed-orders">{data.recent.map(order =>
-          <div className="ed-order-row" key={order.id}>
-            <div><strong>{order.orderNumber || order.id}</strong>
-              <small>{order.serviceType || "POS"} · {dateOf(order.completedAt || order.createdAt)?.toLocaleString("en-PH") || "Date unavailable"}</small></div>
-            <b>{money(order.total)}</b>
-          </div>
-        )}</div>}
-      <button className="ed-text-button" onClick={() => onNavigate("sales")}>Open sales <ArrowUpRight size={15}/></button>
-    </section>}
-
-    <p className="ed-footnote"><RefreshCw size={13}/>
-      Figures update from Firestore. Revenue includes completed POS orders only.
-      Expenses include saved expense records only. This dashboard does not calculate profit,
-      statutory payroll compliance, or cash over/short.
-    </p>
-  </section>;
+import React,{useEffect,useMemo,useState} from "react";
+import {collection,doc,onSnapshot} from "firebase/firestore";
+import {auth,db} from "../firebase";
+import {Activity,AlertTriangle,ArrowUpRight,Boxes,ChefHat,ClipboardCheck,Clock3,Package,Receipt,ShoppingBag,ShoppingCart,Users,Wallet} from "lucide-react";
+import "./executive-dashboard.css";
+const STORE="burgr-labb",ROOT=["stores",STORE];
+const money=n=>"₱"+Number(n||0).toLocaleString("en-PH",{minimumFractionDigits:2,maximumFractionDigits:2});
+const dateOf=v=>v?.toDate?.()||(v instanceof Date?v:(v?new Date(v):null));
+const dayKey=v=>{const d=dateOf(v);return d&&!Number.isNaN(d.getTime())?d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"):"";};
+const inRange=(v,a,b)=>{const d=dateOf(v);return !!d&&!Number.isNaN(d.getTime())&&d>=a&&d<b;};
+const orderTime=o=>o.completedAt||o.paidAt||o.paid_at||o.createdAt;
+const channel=o=>{const s=String(o.serviceType||o.channel||"").toLowerCase();return s.includes("grab")||s.includes("foodpanda")?"Marketplace":s.includes("deliver")?"Delivery":s.includes("take")||s.includes("pickup")?"Takeout":"Dine-in";};
+const active=s=>!["completed","cancelled","void","voided","refunded"].includes(String(s||"").toLowerCase());
+function bounds(period,from,to){const n=new Date();let a=new Date(n.getFullYear(),n.getMonth(),n.getDate()),b=new Date(a);b.setDate(b.getDate()+1);if(period==="yesterday"){a.setDate(a.getDate()-1);b.setDate(b.getDate()-1);}if(period==="week"){a.setDate(a.getDate()-(a.getDay()+6)%7);b=new Date(a);b.setDate(b.getDate()+7);}if(period==="month"){a=new Date(n.getFullYear(),n.getMonth(),1);b=new Date(n.getFullYear(),n.getMonth()+1,1);}if(period==="custom"){a=new Date((from||dayKey(n))+"T00:00:00");b=new Date((to||from||dayKey(n))+"T00:00:00");b.setDate(b.getDate()+1);}return {a,b};}
+function Metric({label,value,detail,icon:Icon,tone}){return <article className="ex-kpi"><div className="ex-kpi-top"><span>{label}</span><Icon size={18}/></div><strong className={tone||""}>{value}</strong><small>{detail}</small></article>;}
+function Panel({title,eyebrow,children,action}){return <section className="ex-panel"><header className="ex-panel-head"><div><small>{eyebrow}</small><h2>{title}</h2></div>{action}</header>{children}</section>;}
+export default function ExecutiveDashboard({onNavigate}){
+ const [member,setMember]=useState(null),[records,setRecords]=useState({}),[loaded,setLoaded]=useState({}),[errors,setErrors]=useState([]);
+ const [period,setPeriod]=useState("today"),[from,setFrom]=useState(dayKey(new Date())),[to,setTo]=useState(dayKey(new Date())),[branch,setBranch]=useState("all");
+ useEffect(()=>{const user=auth.currentUser;if(!user)return;let stops=[];const stop=onSnapshot(doc(db,...ROOT,"members",user.uid),snap=>{stops.forEach(s=>s());stops=[];setRecords({});setLoaded({});setErrors([]);const m=snap.exists()?{id:snap.id,...snap.data()}:null;setMember(m);if(!m?.active)return;const role=String(m.role||"").toLowerCase(),p=m.permissions||{};const allow={sales:["owner","admin"].includes(role)||p.sales?.read===true,kitchen:["owner","admin"].includes(role)||p.kitchen?.read===true,inventory:["owner","admin"].includes(role)||p.inventory?.read===true,guests:["owner","admin"].includes(role)||p.guests?.read===true,finance:["owner","admin"].includes(role)||p.finance?.read===true,purchasing:["owner","admin"].includes(role)||p.purchasing?.read===true,workforce:["owner","admin"].includes(role)||p.workforce?.read===true,audit:["owner","admin"].includes(role)||p.admin?.auditRead===true};const watch=(key,path,enabled)=>{if(!enabled){setLoaded(v=>({...v,[key]:true}));return;}stops.push(onSnapshot(collection(db,...ROOT,...path),s=>{setRecords(v=>({...v,[key]:s.docs.map(d=>({id:d.id,...d.data()}))}));setLoaded(v=>({...v,[key]:true}));},e=>{setErrors(v=>[...v.filter(x=>x.key!==key),{key,message:e.message}]);setLoaded(v=>({...v,[key]:true}));}));};watch("sales",["sales"],allow.sales);watch("kitchen",["kitchen"],allow.kitchen);watch("inventory",["inventory"],allow.inventory);watch("expenses",["finance","expenses","records"],allow.finance);watch("sessions",["finance","cashSessions","records"],allow.finance);watch("orders",["purchasing","orders","records"],allow.purchasing);watch("bills",["purchasing","bills","records"],allow.purchasing);watch("attendance",["workforce","attendanceState","records"],allow.workforce);watch("shifts",["workforce","shifts","records"],allow.workforce);watch("members",["members"],allow.workforce);watch("reservations",["guests","reservations","records"],allow.guests);watch("tables",["guests","tables","records"],allow.guests);watch("waste",["inventory","waste","records"],allow.inventory);watch("audit",["auditLogs"],allow.audit);if(allow.finance)stops.push(onSnapshot(doc(db,...ROOT,"finance","safeBalance"),s=>{setRecords(v=>({...v,safeBalance:Number(s.data()?.balance)||0}));setLoaded(v=>({...v,safeBalance:true}));},e=>setErrors(v=>[...v,{key:"safeBalance",message:e.message}])));},e=>setErrors([{key:"member",message:e.message}]));return()=>{stop();stops.forEach(s=>s());};},[]);
+ const role=String(member?.role||"").toLowerCase(),owner=["owner","admin"].includes(role),manager=["manager","shift_lead","shift_supervisor"].includes(role);
+ useEffect(()=>{if(!member?.active)return;if(role==="cashier")onNavigate?.("sales","Point of Sale");else if(role==="kitchen")onNavigate?.("sales","Kitchen Display (KDS)");},[member?.id,member?.active,role]);
+ const range=useMemo(()=>bounds(period,from,to),[period,from,to]);
+ const d=useMemo(()=>{const all=records.sales||[],sales=all.filter(o=>String(o.status||"").toLowerCase()==="completed"&&inRange(orderTime(o),range.a,range.b)),today=all.filter(o=>String(o.status||"").toLowerCase()==="completed"&&dayKey(orderTime(o))===dayKey(new Date())),lw=new Date();lw.setDate(lw.getDate()-7);const last=today.filter(o=>dayKey(orderTime(o))===dayKey(lw));const net=sales.reduce((n,o)=>n+Number(o.net_amount??o.total??0),0),prev=last.reduce((n,o)=>n+Number(o.net_amount??o.total??0),0),activeOrders=all.filter(o=>active(o.status)),kitchen=(records.kitchen||[]).filter(t=>active(t.status)),low=(records.inventory||[]).filter(x=>x.recordType==="raw_material"&&Number(x.stockOnHand||0)<=Number(x.reorderLevel??x.minimumStock??x.lowStockAt??-1)),oos=(records.inventory||[]).filter(x=>x.isMenuItem===true&&(x.outOfStock===true||x.active===false));const products=new Map();sales.forEach(o=>(o.items||[]).forEach(i=>{const k=i.id||i.productId||i.name||"item",x=products.get(k)||{name:i.name||i.productName||"Item",qty:0,revenue:0,cost:0,known:true};const q=Number(i.quantity||1);x.qty+=q;x.revenue+=Number(i.lineTotal??i.total??Number(i.price||0)*q);const c=Number(i.unitCost??i.cost??i.costPrice);if(Number.isFinite(c)&&c>=0)x.cost+=c*q;else x.known=false;products.set(k,x);}));const top=[...products.values()].sort((a,b)=>b.qty-a.qty).slice(0,5);const hours=Array.from({length:24},(_,h)=>({hour:h,today:0,last:0}));today.forEach(o=>{const dt=dateOf(orderTime(o));if(dt)hours[dt.getHours()].today+=Number(o.net_amount??o.total??0);});last.forEach(o=>{const dt=dateOf(orderTime(o));if(dt)hours[dt.getHours()].last+=Number(o.net_amount??o.total??0);});let ct=0,cl=0;const pace=hours.map(x=>{ct+=x.today;cl+=x.last;return {...x,today:ct,last:cl};});const channels=["Dine-in","Takeout","Delivery","Marketplace"].map(name=>({name,total:sales.filter(o=>channel(o)===name).reduce((n,o)=>n+Number(o.net_amount??o.total??0),0)}));const tenders={Cash:0,"GCash / Maya":0,Card:0,"Other / House":0};sales.forEach(o=>(o.tenders||o.payments||[]).forEach(t=>{const s=String(t.method||t.type||t.provider||"").toLowerCase(),k=s.includes("cash")?"Cash":s.includes("gcash")||s.includes("maya")?"GCash / Maya":s.includes("card")?"Card":"Other / House";tenders[k]+=Number(t.amount||0);}));const staff=(records.attendance||[]).filter(x=>["working","break"].includes(String(x.status||"").toLowerCase())).map(x=>{const p=(records.members||[]).find(m=>m.id===(x.uid||x.userId||x.memberId))||{};return {...x,name:x.name||p.name||p.displayName||x.uid||"Staff",station:x.station||p.station||p.role||"—",since:x.clockInAt||x.startedAt||x.updatedAt,rate:Number(p.baseRate||x.payRate||0)};});const reservations=(records.reservations||[]).filter(r=>r.date===dayKey(new Date())&&!["cancelled","no_show","completed"].includes(String(r.status||"").toLowerCase()));const tables=records.tables||[],occupied=tables.filter(t=>["occupied","food_in_progress","served","awaiting_payment"].includes(String(t.status||"").toLowerCase())).length;const waste=(records.waste||[]).filter(w=>dayKey(w.createdAt)===dayKey(new Date())),wasteTotal=waste.reduce((n,w)=>n+Number(w.totalCost??w.cost??w.amount??0),0);const risk=(records.audit||[]).filter(a=>dayKey(a.server_timestamp||a.createdAt)===dayKey(new Date())&&/void|no.sale|variance|refund|reprint/i.test(String(a.action_type||a.action||a.event||"")));const approvals=(records.orders||[]).filter(o=>["draft","pending_approval","submitted"].includes(String(o.status||"").toLowerCase()));const bills=(records.bills||[]).filter(b=>!["paid","closed","cancelled"].includes(String(b.status||"").toLowerCase()));const overdue=activeOrders.filter(o=>{const dt=dateOf(o.firedAt||o.createdAt);return dt&&Date.now()-dt.getTime()>15*60000;});const openSessions=(records.sessions||[]).filter(s=>!["closed","completed"].includes(String(s.status||"").toLowerCase()));const cash=openSessions.reduce((n,s)=>n+Number(s.expectedCash??s.currentCash??s.cashOnHand??0),0);const costKnown=sales.length>0&&sales.every(o=>Number.isFinite(Number(o.cogs??o.foodCostTotal??o.costOfGoodsSold)));const cogs=costKnown?sales.reduce((n,o)=>n+Number(o.cogs??o.foodCostTotal??o.costOfGoodsSold),0):null;const labor=staff.reduce((n,s)=>{const dt=dateOf(s.since);return n+(dt&&s.rate?Math.max(0,(Date.now()-dt.getTime())/3600000)*s.rate:0);},0);const prime=cogs===null||!net?null:(cogs+wasteTotal+labor)/net*100;return {sales,net,prev,activeOrders,kitchen,low,oos,top,pace,channels,tenders,staff,reservations,tables,occupied,waste,wasteTotal,risk,approvals,bills,overdue,openSessions,cash,prime,labor};},[records,range]);
+ const go=(s,m)=>onNavigate?.(s,m),ready=k=>loaded[k]===true;
+ if(!member)return <section className="ex-dashboard"><p>Verifying staff access…</p></section>;
+ if(!member.active)return <section className="ex-dashboard"><p className="ex-warning">Your staff profile is inactive or unavailable.</p></section>;
+ if(["cashier","kitchen"].includes(role))return <section className="ex-dashboard"><p>Opening your work screen…</p></section>;
+ const branches=[...new Set([member.branch,...(records.members||[]).map(x=>x.branch),...(records.sales||[]).map(x=>x.branch)].filter(Boolean))],sales=branch==="all"?d.sales:d.sales.filter(x=>x.branch===branch),net=sales.reduce((n,o)=>n+Number(o.net_amount??o.total??0),0),delta=d.prev?((net-d.prev)/d.prev)*100:null,alertCount=d.low.length+d.oos.length+d.overdue.length+d.risk.length+d.approvals.length;
+ const actions=[["+ New POS Order","sales","Point of Sale",ShoppingBag],["Log Waste","inventory","Waste & Spoilage Log",ClipboardCheck],["Cash Drop / Payout","finance","Cash Management",Wallet],["Create Draft PO","inventory","Purchasing & Receiving",ShoppingCart],["Run X / Z Reading","finance","Cash Management",Receipt]];
+ const activeTables=d.tables.length?d.occupied+"/"+d.tables.length+" occupied":"Floor plan not configured";
+ return <section className="ex-dashboard">
+ <header className="ex-heading"><div><small>BURGR LABB · LIVE OPERATIONS</small><h1>Executive Dashboard</h1><p>Five-second business health check · {new Date().toLocaleDateString("en-PH",{weekday:"long",month:"long",day:"numeric"})}</p></div><div className="ex-heading-right"><span className="ex-live"><i/> Live data</span><select value={period} onChange={e=>setPeriod(e.target.value)}><option value="today">Today</option><option value="yesterday">Yesterday</option><option value="week">This Week</option><option value="month">This Month</option><option value="custom">Custom Date</option></select><select value={branch} onChange={e=>setBranch(e.target.value)}><option value="all">All Branches</option>{branches.map(x=><option key={x} value={x}>{x}</option>)}</select></div></header>
+ {period==="custom"&&<div className="ex-custom"><label>From <input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label>To <input type="date" min={from} value={to} onChange={e=>setTo(e.target.value)}/></label></div>}
+ <nav className="ex-command">{actions.map(([label,s,m,Icon])=><button key={label} onClick={()=>go(s,m)}><Icon size={16}/>{label}</button>)}</nav>
+ {errors.length>0&&<div className="ex-warning"><AlertTriangle size={16}/>Unavailable sources: {errors.map(e=>e.key).join(", ")}. Only accessible records are used.</div>}
+ <div className="ex-kpis">
+ {owner&&<Metric label="Net Sales" value={ready("sales")?money(net):"—"} detail={sales.length+" completed orders · "+(delta===null?"No last-week comparison":(delta>=0?"+":"")+delta.toFixed(1)+"% vs same weekday")} icon={ShoppingBag}/>}
+ {owner&&<Metric label="Average Ticket" value={ready("sales")?money(sales.length?net/sales.length:0):"—"} detail="Net sales ÷ completed orders" icon={Receipt}/>}
+ {owner&&<Metric label="Prime Cost" value={d.prime===null?"Insufficient data":d.prime.toFixed(1)+"%"} detail="COGS + waste + estimated clocked labor · target 55–60%" icon={Activity} tone={d.prime===null?"muted":d.prime>60?"danger":d.prime>55?"warn":"good"}/>}
+ {owner&&<Metric label="Clocked Labor" value={ready("attendance")?money(d.labor):"—"} detail={d.staff.length+" active attendance states · estimated"} icon={Users}/>}
+ {(owner||manager)&&<Metric label="Cash & Drawers" value={owner?money(d.cash+Number(records.safeBalance||0)):d.openSessions.length+" open drawers"} detail={owner?"Open drawers + back-office safe":"Sensitive balances hidden"} icon={Wallet}/>}
+ {(owner||manager)&&<Metric label="Floor & Kitchen" value={d.activeOrders.length+" / "+d.kitchen.length} detail={activeTables+" · active orders / KDS tickets"} icon={ChefHat}/>}
+ </div>
+ <div className="ex-grid">
+ <Panel title="Hourly sales pace" eyebrow="TODAY VS SAME DAY LAST WEEK"><div className="ex-chart-legend"><span><i/>Today cumulative</span><span className="last"><i/>Last week</span></div><div className="ex-chart">{d.pace.filter(x=>x.hour>=7&&x.hour<=23).map(x=>{const max=Math.max(1,...d.pace.map(y=>Math.max(y.today,y.last)));return <div className="ex-chart-col" key={x.hour}><div className="ex-bars"><i style={{height:Math.max(2,x.today/max*100)+"%"}}/><b style={{height:Math.max(2,x.last/max*100)+"%"}}/></div><small>{x.hour%3===1?x.hour+":00":""}</small></div>;})}</div><div className="ex-sales-total"><strong>{money(d.pace[23]?.today||0)}</strong><span>Today · {money(d.pace[23]?.last||0)} last week</span></div></Panel>
+ <Panel title="Needs attention" eyebrow={"LIVE EXCEPTIONS · "+alertCount} action={<b className="ex-count">{alertCount}</b>}><div className="ex-alert-list">
+ {d.low.slice(0,4).map(x=><button key={x.id} onClick={()=>go("inventory","Inventory & Stocktakes")}><AlertTriangle size={16}/><span><b>Low stock · {x.name||x.productName}</b><small>{x.stockOnHand} {x.unit||"units"} remaining</small></span><ArrowUpRight size={15}/></button>)}
+ {d.oos.slice(0,3).map(x=><button key={x.id} onClick={()=>go("inventory","Products & Menu Catalog")}><Package size={16}/><span><b>86 · {x.name||x.productName}</b><small>Menu item unavailable</small></span><ArrowUpRight size={15}/></button>)}
+ {d.overdue.slice(0,4).map(x=><button key={x.id} onClick={()=>go("sales","Order Queue & Requests")}><Clock3 size={16}/><span><b>Overdue · {x.orderNumber||x.id}</b><small>Active for over 15 minutes</small></span><ArrowUpRight size={15}/></button>)}
+ {d.approvals.slice(0,3).map(x=><button key={x.id} onClick={()=>go("inventory","Purchasing & Receiving")}><ClipboardCheck size={16}/><span><b>PO review · {x.poNumber||x.id}</b><small>{x.status}</small></span><ArrowUpRight size={15}/></button>)}
+ {d.risk.slice(0,3).map(x=><button key={x.id} onClick={()=>go("admin","Audit Log")}><AlertTriangle size={16}/><span><b>{x.action_type||x.action||"Audit exception"}</b><small>{x.description||x.reason||"Recorded today"}</small></span><ArrowUpRight size={15}/></button>)}
+ {!alertCount&&<p className="ex-empty">No matching exceptions in connected records.</p>}</div></Panel>
+ <Panel title="Sales by channel" eyebrow="NET SALES"><div className="ex-channel-list">{d.channels.map(x=><div key={x.name}><span>{x.name}</span><b>{money(x.total)}</b><i><em style={{width:(net?Math.min(100,x.total/Math.max(net,1)*100):0)+"%"}}/></i></div>)}</div><p className="ex-muted">Channel margin is unavailable until channel-specific costs are recorded.</p></Panel>
+ <Panel title="Payment tender split" eyebrow="SAVED TENDER DETAILS"><div className="ex-tender-list">{Object.entries(d.tenders).map(([k,v])=><div key={k}><span>{k}</span><b>{money(v)}</b></div>)}</div><p className="ex-muted">Only explicit saved tender breakdowns are counted.</p></Panel>
+ <Panel title="Floor & kitchen pulse" eyebrow="LIVE OPERATIONS"><div className="ex-stat-pair"><div><small>Tables occupied</small><strong>{activeTables}</strong></div><div><small>Active KDS tickets</small><strong>{d.kitchen.length}</strong></div><div><small>Overdue orders</small><strong>{d.overdue.length}</strong></div><div><small>Tonight's covers</small><strong>{d.reservations.reduce((n,r)=>n+Number(r.partySize||0),0)} guests</strong></div></div><button className="ex-link" onClick={()=>go("guests","Tables & Floor Plan")}>Open floor plan <ArrowUpRight size={14}/></button></Panel>
+ <Panel title="Inventory & 86 watch" eyebrow="REPLENISHMENT"><div className="ex-simple-list">{d.low.slice(0,5).map(x=><div key={x.id}><span>{x.name||x.productName}</span><b>{x.stockOnHand} {x.unit||""}</b></div>)}{d.oos.slice(0,4).map(x=><div key={x.id}><span>86 · {x.name||x.productName}</span><b>Unavailable</b></div>)}{!d.low.length&&!d.oos.length&&<p className="ex-empty">No low-stock / 86 records found.</p>}</div><button className="ex-link" onClick={()=>go("inventory","Inventory & Stocktakes")}>Manage stock <ArrowUpRight size={14}/></button></Panel>
+ {owner&&<Panel title="Cash position" eyebrow="RECORDED BALANCES"><div className="ex-simple-list"><div><span>Open register drawers</span><b>{money(d.cash)}</b></div><div><span>Back-office safe</span><b>{money(records.safeBalance||0)}</b></div><div><span>Open sessions</span><b>{d.openSessions.length}</b></div></div><p className="ex-muted">Wallet and marketplace receivables are not yet reconciled here.</p></Panel>}
+ <Panel title="Top 5 menu movers" eyebrow="QUANTITY SOLD"><div className="ex-simple-list">{d.top.map((x,i)=><div key={x.name}><span>{i+1}. {x.name}<small>{x.qty} sold · {x.known&&x.revenue? "Food cost "+(x.cost/x.revenue*100).toFixed(1)+"%":"Food cost unavailable"}</small></span><b>{money(x.revenue)}</b></div>)}{!d.top.length&&<p className="ex-empty">No item sales in selected period.</p>}</div></Panel>
+ <Panel title="Active shift snapshot" eyebrow="CLOCKED-IN STAFF"><div className="ex-simple-list">{d.staff.map(x=><div key={x.id||x.uid}><span>{x.name}<small>{x.station} · {x.status} · since {x.since?.toDate?.().toLocaleTimeString?.()||"time unavailable"}</small></span><b>{x.rate?money(x.rate)+"/hr":"Rate not set"}</b></div>)}{!d.staff.length&&<p className="ex-empty">No active attendance states recorded.</p>}</div><button className="ex-link" onClick={()=>go("people","Attendance & Timekeeping")}>Open attendance <ArrowUpRight size={14}/></button></Panel>
+ <Panel title="Today's waste & spoilage" eyebrow="RECORDED COST"><div className="ex-simple-list"><div><span>Total logged waste</span><b>{money(d.wasteTotal)}</b></div>{["Kitchen Error","Expired","Staff Meals"].map(label=><div key={label}><span>{label}</span><b>{money(d.waste.filter(w=>String(w.reasonLabel||w.reason||w.category||"").toLowerCase().includes(label.toLowerCase().split(" ")[0])).reduce((n,w)=>n+Number(w.totalCost??w.cost??w.amount??0),0))}</b></div>)}</div><button className="ex-link" onClick={()=>go("inventory","Waste & Spoilage Log")}>Open waste log <ArrowUpRight size={14}/></button></Panel>
+ <Panel title="Upcoming reservations" eyebrow="TODAY"><div className="ex-simple-list">{d.reservations.slice(0,5).map(r=><div key={r.id}><span>{r.guestName||r.name||"Guest"}<small>{r.time||"Time not set"} · {r.partySize||0} guests · {r.status||"confirmed"}</small></span><b>{r.table||r.tableName||"Unassigned"}</b></div>)}{!d.reservations.length&&<p className="ex-empty">No upcoming bookings recorded today.</p>}</div><button className="ex-link" onClick={()=>go("guests","Reservations & Waitlist")}>Open reservations <ArrowUpRight size={14}/></button></Panel>
+ {owner&&<Panel title="Risk & approvals" eyebrow="OWNER REVIEW"><div className="ex-simple-list"><div><span>Audit exceptions today</span><b>{d.risk.length}</b></div><div><span>Draft / pending POs</span><b>{d.approvals.length}</b></div><div><span>Open supplier bills</span><b>{d.bills.length}</b></div></div><button className="ex-link" onClick={()=>go("admin","Audit Log")}>Review audit log <ArrowUpRight size={14}/></button></Panel>}
+ </div><footer className="ex-foot">Live figures use only accessible saved records. Missing COGS, payroll, tender, or cash data is shown as unavailable rather than invented. Prime cost is indicative where source records are incomplete.</footer></section>;
 }
