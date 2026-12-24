@@ -213,3 +213,18 @@ test('cashier can complete an order with a linked stock deduction and movement',
     });
   }));
 });
+
+
+test('granular module action policy blocks edits when create and edit are denied', async () => {
+  const db = env.authenticatedContext('manager').firestore();
+  await env.withSecurityRulesDisabled(async ctx => {
+    await setDoc(doc(ctx.firestore(), `stores/${store}/members/manager`), {
+      active: true, role: 'manager', permissions,
+      actionPermissions: {
+        sales: { view: true, create: false, edit: false }
+      }
+    });
+  });
+  await assertFails(setDoc(doc(db, `stores/${store}/sales/granular-blocked`), { status: 'new' }));
+  await assertSucceeds(getDoc(doc(db, `stores/${store}/sales/granular-blocked`)));
+});
