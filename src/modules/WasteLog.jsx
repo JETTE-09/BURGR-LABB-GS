@@ -135,13 +135,12 @@ export default function WasteLog() {
       const wasteRef = doc(collection(db, ...ROOT, "inventory", "waste", "records"));
       const targets = mode === "raw"
         ? [{ itemId: selected.id, itemName: selected.name, amount: qty, unit: selected.unit || "unit" }]
-        : recipeLines.map(line => ({ itemId: line.ingredientId, itemName: line.ingredient.name, amount: line.amount, unit: line.ingredient.unit || line.unit || "unit" }));
+        : recipeLines.map(line => ({ itemId: line.ingredientId, itemName: line.ingredient.name, amount: line.amount, unit: line.ingredient.unit || line.unit || "unit", unitCost: line.unitCost }));
       const inventoryRefs = targets.map(x => doc(db, ...ROOT, "inventory", x.itemId));
       const movementRefs = targets.map(x => doc(collection(db, ...ROOT, "inventory", x.itemId, "movements")));
       const actorUid = auth.currentUser?.uid || null;
       const employee = members.find(x => x.id === employeeId);
       const order = sales.find(x => x.id === orderId);
-      const totalCost = estimate;
 
       await runTransaction(db, async tx => {
         const snaps = await Promise.all(inventoryRefs.map(ref => tx.get(ref)));
@@ -151,7 +150,7 @@ export default function WasteLog() {
           const before = Number(data.stockOnHand);
           if (!Number.isFinite(before) || before < 0) throw new Error(data.name + " has no verified stock balance.");
           if (targets[i].amount > before) throw new Error("Insufficient stock for " + (data.name || targets[i].itemName) + ".");
-          const unitCost = Number(data.averageCost ?? data.weightedAverageCost ?? data.costPrice ?? 0);
+          const unitCost = Number(data.averageCost ?? data.weightedAverageCost ?? data.costPrice ?? targets[i].unitCost ?? 0);
           return { ...targets[i], data, before, after: before - targets[i].amount, unitCost, lineCost: targets[i].amount * unitCost };
         });
         verified.forEach((line,i) => {
@@ -172,7 +171,7 @@ export default function WasteLog() {
           station, employeeId: reasonCode === "staff_meal" ? employeeId : null,
           employeeName: reasonCode === "staff_meal" ? (employee?.name || employee?.displayName || employee?.email || employeeId) : null,
           orderId: orderId || null, orderNumber: order?.orderNumber || order?.orderNo || null,
-          notes: notes.trim(), calculatedPesoCost: totalCost, estimatedCost: totalCost,
+          notes: notes.trim(), calculatedPesoCost: verified.reduce((sum, x) => sum + x.lineCost, 0), estimatedCost: verified.reduce((sum, x) => sum + x.lineCost, 0),
           costMethod: "moving_weighted_average_snapshot", costLines: verified.map(x => ({
             itemId: x.itemId, itemName: x.itemName, quantity: x.amount, unit: x.unit,
             unitCost: x.unitCost, cost: x.lineCost
