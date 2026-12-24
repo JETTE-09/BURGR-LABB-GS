@@ -125,7 +125,7 @@ export default function OrderQueueRequests() {
         return <article className="oq-wait-card" key={entry.id}>
           <div><strong>{entry.guestName||"Walk-in party"}</strong><small>{entry.partySize||1} guests · {entry.zone||"Main Dining"} · {elapsed(entry.joinedAt)}</small></div>
           <div className={"oq-wait-time "+(overdue?"overdue":quote&&mins>=quote*.75?"warning":"")}>{quote?quote+" min quoted":"Quote pending"}{overdue?" · overdue":""}</div>
-          <div className="oq-wait-actions"><button disabled={busyId===entry.id} onClick={()=>notifyParty(entry)}><Bell size={14}/> {entry.notifiedAt?"Notify again":"Notify"}</button><button disabled={busyId===entry.id} onClick={()=>seatParty(entry)}>Seat at available table</button></div>
+          <div className="oq-wait-actions"><button disabled={busyId===entry.id} onClick={()=>notifyParty(entry)}><Bell size={14}/> {entry.notifiedAt?"Mark notified again":"Mark notified"}</button><button disabled={busyId===entry.id} onClick={()=>seatParty(entry)}>Seat at available table</button></div>
         </article>;
       })}
     </section>
