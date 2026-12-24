@@ -36,6 +36,7 @@ export default function RawMaterialsRecipes() {
   ), []);
 
   const materials = items.filter(p => p.recordType === "raw_material");
+  const recipeComponents = items.filter(p => ["raw_material", "sub_recipe"].includes(p.recordType) && p.active !== false);
   const menuProducts = items.filter(p => p.isMenuItem === true && p.active !== false);
   const selectedMenu = menuProducts.find(p => p.id === menuId);
 
@@ -105,7 +106,7 @@ export default function RawMaterialsRecipes() {
   }
 
   function addRecipeLine() {
-    const material = materials.find(x => x.id === ingredientId);
+    const material = recipeComponents.find(x => x.id === ingredientId);
     const qty = Number(recipeQty);
     if (!material) return setError("Select a raw material.");
     if (!Number.isFinite(qty) || qty <= 0) return setError("Enter a recipe quantity greater than zero.");
@@ -121,7 +122,7 @@ export default function RawMaterialsRecipes() {
     if (!selectedMenu) return setError("Select a menu product.");
     if (!lines.length) return setError("Add at least one ingredient.");
     const recipe = lines.map(line => {
-      const material = materials.find(x => x.id === line.ingredientId);
+      const material = recipeComponents.find(x => x.id === line.ingredientId);
       return {
         ingredientId: line.ingredientId,
         ingredientName: material?.name || "",
@@ -161,8 +162,8 @@ export default function RawMaterialsRecipes() {
           seen.add(ingredientId);
 
           if (!materialSnap.exists() ||
-              materialSnap.data().recordType !== "raw_material")
-            throw new Error("A selected ingredient is no longer a valid raw material.");
+              !["raw_material", "sub_recipe"].includes(materialSnap.data().recordType))
+            throw new Error("A selected component is no longer a valid raw material or prep batch.");
           if (!Number.isFinite(quantity) || quantity <= 0)
             throw new Error("A recipe quantity must be greater than zero.");
 
