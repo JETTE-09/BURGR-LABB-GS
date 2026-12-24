@@ -164,7 +164,7 @@ export async function createXReading({db,store,shiftId,actorUid,terminalId="defa
 export async function closeCashShiftTransaction({db,store,sessionId,closingCounts={},actualCash,actorUid,terminalId="default",nonCashReconciliation={}}) {
   assertActor(actorUid);
   const actual=assertMoney(actualCash??countsTotal(closingCounts),"Actual cash count");
-  if(closingCounts&&Math.abs(countsTotal(closingCounts)-actual)>0.01) throw new Error("Closing denomination count does not match actual cash.");
+  if(closingCounts && Object.keys(closingCounts).length>0 && Math.abs(countsTotal(closingCounts)-actual)>0.01) throw new Error("Closing denomination count does not match actual cash.");
   const base=`stores/${store}/finance`,lockRef=doc(db,`${base}/cashDrawerLocks/records/${drawerKey(terminalId)}`);
   let result;
   await runTransaction(db,async tx=>{
