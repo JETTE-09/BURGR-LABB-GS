@@ -124,6 +124,8 @@ export default function AdminSecurity({ initialTab = "roles" }) {
   const [message, setMessage] = useState("");
   const [auditSearch, setAuditSearch] = useState("");
   const [auditType, setAuditType] = useState("all");
+  const [auditFrom, setAuditFrom] = useState("");
+  const [auditTo, setAuditTo] = useState("");
 
   useEffect(() => { setTab(initialTab); }, [initialTab]);
 
@@ -266,10 +268,51 @@ export default function AdminSecurity({ initialTab = "roles" }) {
   const filteredLogs = useMemo(() => logs.filter(log => {
     const text = [log.action, log.entityType, log.entityId, log.summary, log.actorEmail, log.actorUid]
       .join(" ").toLowerCase();
-    const matchesText = text.includes(auditSearch.toLowerCase());
+    const matchesText = text.includes(auditSearch.trim().toLowerCase());
     const matchesType = auditType === "all" || log.entityType === auditType;
-    return matchesText && matchesType;
-  }), [logs, auditSearch, auditType]);
+    const rawDate = log.createdAt?.toDate ? log.createdAt.toDate() : new Date(log.createdAt || 0);
+    const day = Number.isNaN(rawDate.getTime()) ? "" : rawDate.toISOString().slice(0, 10);
+    const matchesFrom = !auditFrom || (day && day >= auditFrom);
+    const matchesTo = !auditTo || (day && day <= auditTo);
+    return matchesText && matchesType && matchesFrom && matchesTo;
+  }), [logs, auditSearch, auditType, auditFrom, auditTo]);
+
+  function exportAuditCSV() {
+    const rows = [["event_id", "timestamp", "actor_email", "actor_uid", "action", "entity_type", "entity_id", "summary", "details"]];
+    filteredLogs.forEach(log => rows.push([
+      log.id, dateLabel(log.createdAt), log.actorEmail || "", log.actorUid || "",
+      log.action || "", log.entityType || "", log.entityId || "", log.summary || "",
+      JSON.stringify(log.details || log.changes || {})
+    ]));
+    downloadCSV("burgr-labb-audit-log-" + new Date().toISOString().slice(0, 10) + ".csv", rows);
+    writeAudit("audit_log_exported", "audit_log", "filtered", "Owner exported " + filteredLogs.length + " filtered audit events")
+      .catch(e => setMessage("Audit export was downloaded, but the export event could not be recorded: " + e.message));
+    setMessage("Exported " + filteredLogs.length + " audit events to CSV.");
+  }
+
+  function printAudit() {
+    const escapeHTML = value => String(value ?? "").replace(/[&<>"']/g, ch => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[ch]));
+    const rows = filteredLogs.map(log => "<tr><td>" + escapeHTML(dateLabel(log.createdAt)) +
+      "</td><td>" + escapeHTML(log.actorEmail || log.actorUid || "Unknown") +
+      "</td><td>" + escapeHTML(log.action || "event") +
+      "</td><td>" + escapeHTML(log.entityType || "") + " / " + escapeHTML(log.entityId || "") +
+      "</td><td>" + escapeHTML(log.summary || "") + "</td></tr>").join("");
+    const win = window.open("", "_blank", "noopener,noreferrer");
+    if (!win) { setMessage("Allow pop-ups to print the audit log."); return; }
+    win.document.write("<!doctype html><html><head><title>BURGR LABB Audit Log</title><style>" +
+      "body{font:12px Arial,sans-serif;padding:24px;color:#222}h1{font-size:20px}" +
+      "table{width:100%;border-collapse:collapse}th,td{border:1px solid #bbb;padding:7px;text-align:left;vertical-align:top}" +
+      "th{background:#eee} @media print{button{display:none}}</style></head><body>" +
+      "<h1>BURGR LABB — Audit Log</h1><p>Generated " + escapeHTML(new Date().toLocaleString()) +
+      " · " + filteredLogs.length + " events</p><table><thead><tr><th>Timestamp</th><th>Actor</th>" +
+      "<th>Action</th><th>Entity</th><th>Summary</th></tr></thead><tbody>" + rows +
+      "</tbody></table><script>window.onload=()=>window.print()<\/script></body></html>");
+    win.document.close();
+    writeAudit("audit_log_printed", "audit_log", "filtered", "Owner printed " + filteredLogs.length + " filtered audit events")
+      .catch(e => setMessage("Print opened, but the print event could not be recorded: " + e.message));
+  }
 
   function field(key, label, type = "text") {
     return <label className="as-field" key={key}>
@@ -380,11 +423,20 @@ export default function AdminSecurity({ initialTab = "roles" }) {
           onChange={e => setAuditSearch(e.target.value)} placeholder="Search action, employee or event…"/></label>
         <select value={auditType} onChange={e => setAuditType(e.target.value)}>
           <option value="all">All event types</option>
-          {["member","settings","data","sale","inventory","finance","workforce","purchase_order"].map(t =>
-            <option value={t} key={t}>{t}</option>)}
+          {["member","settings","data","sale","inventory","finance","workforce","purchase_order","audit_log"].map(t =>
+            <option value={t} key={t}>{t.replaceAll("_", " ")}</option>)}
         </select>
+        <label className="as-field"><span>From</span><input type="date" value={auditFrom}
+          onChange={e => setAuditFrom(e.target.value)}/></label>
+        <label className="as-field"><span>To</span><input type="date" value={auditTo}
+          onChange={e => setAuditTo(e.target.value)}/></label>
+        <button className="as-secondary" type="button" onClick={() => {
+          setAuditSearch(""); setAuditType("all"); setAuditFrom(""); setAuditTo("");
+        }}>Clear filters</button>
+        <button className="as-primary" type="button" onClick={exportAuditCSV}><FileDown size={15}/> Export filtered CSV</button>
+        <button className="as-secondary" type="button" onClick={printAudit}>Print / Save PDF</button>
       </div>
-      <p className="as-note">Showing up to the latest 100 recorded events. Entries in this collection are append-only; full POS, refund, cash-drawer and stock event coverage depends on each module recording its events.</p>
+      <p className="as-note">Showing {filteredLogs.length} of the latest 100 recorded events. Use Print / Save PDF and choose “Save as PDF” in the print dialog. Records are append-only; coverage depends on each business module emitting its event.</p>
       <div className="as-log-list">
         {filteredLogs.map(log => <article className="as-log" key={log.id}>
           <div><strong>{String(log.action || "event").replaceAll("_", " ")}</strong>
