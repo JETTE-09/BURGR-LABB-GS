@@ -648,6 +648,9 @@ export default function SalesKitchen({ initialView = 'pos' }) {
       return;
     }
 
+    if (batchType === "sub_recipe" && output.recordType !== "sub_recipe") {
+      setError("Select a sub-recipe as the production output."); return;
+    }
     if (batchType === "raw_material" && output.recordType !== "raw_material") {
       setError("Select a raw material as the production output.");
       return;
@@ -676,6 +679,7 @@ export default function SalesKitchen({ initialView = 'pos' }) {
         if (!outputSnap.exists()) throw new Error("The production output no longer exists.");
 
         const outputData = outputSnap.data();
+        if (batchType === "sub_recipe" && outputData.recordType !== "sub_recipe") throw new Error("The selected output is no longer a sub-recipe.");
         if (batchType === "raw_material" && outputData.recordType !== "raw_material")
           throw new Error("The selected output is no longer a raw material.");
         if (batchType === "finished_product" &&
@@ -687,15 +691,14 @@ export default function SalesKitchen({ initialView = 'pos' }) {
 
         const deductions = new Map();
 
-        if (batchType === "finished_product") {
+        if (batchType === "finished_product" || batchType === "sub_recipe") {
           if (!Array.isArray(outputData.recipe) || !outputData.recipe.length)
-            throw new Error("This menu product has no saved recipe.");
-
+            throw new Error("This BOM has no saved recipe.");
           for (const line of outputData.recipe) {
             const id = line.ingredientId;
             const quantity = Number(line.quantity) * actual;
             if (!id || !Number.isFinite(quantity) || quantity <= 0)
-              throw new Error("The menu recipe contains an invalid ingredient quantity.");
+              throw new Error("The BOM contains an invalid component quantity.");
             deductions.set(id, (deductions.get(id) || 0) + quantity);
           }
         }
@@ -706,8 +709,8 @@ export default function SalesKitchen({ initialView = 'pos' }) {
           const snap = await transaction.get(ref);
           if (!snap.exists()) throw new Error("A recipe ingredient no longer exists.");
           const data = snap.data();
-          if (data.recordType !== "raw_material")
-            throw new Error("A production recipe input is not a raw material.");
+          if (!["raw_material", "sub_recipe"].includes(data.recordType))
+            throw new Error("A production BOM input is not valid inventory.");
           const before = data.stockOnHand;
           if (typeof before !== "number" || !Number.isFinite(before) || before < quantity)
             throw new Error(`Insufficient stock for ${data.name || id}.`);
@@ -1029,12 +1032,14 @@ export default function SalesKitchen({ initialView = 'pos' }) {
             <div className="sk-prep-form">
               <select value={batchType} onChange={e => { setBatchType(e.target.value); setBatchOutputId(""); }}>
                 <option value="raw_material">Prepared raw material</option>
+                <option value="sub_recipe">Sub-recipe / prep batch</option>
                 <option value="finished_product">Finished menu product</option>
               </select>
               <select value={batchOutputId} onChange={e => setBatchOutputId(e.target.value)}>
                 <option value="">Select production output</option>
                 {inventoryItems.filter(x => batchType === "raw_material"
                   ? x.recordType === "raw_material"
+                  : batchType === "sub_recipe" ? x.recordType === "sub_recipe"
                   : x.isMenuItem === true && x.active !== false && x.stockMode === "stocked"
                 ).map(x => (
                   <option key={x.id} value={x.id}>
