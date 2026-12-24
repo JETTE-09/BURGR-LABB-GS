@@ -63,7 +63,7 @@ export async function openCashDrawerTransaction({
   if(previousLeftInDrawer!==null && Math.abs(total-assertMoney(previousLeftInDrawer,"Previous drawer balance"))>0.01 && !managerApprovalId) {
     throw new Error("Manager approval is required when the opening float differs from the previous shift's left-in-drawer amount.");
   }
-  const key=drawerKey(terminalId), base=`stores/function () { [native code] }/finance`;
+  const key=drawerKey(terminalId), base=`stores/${store}/finance`;
   const lockRef=doc(db,`${base}/cashDrawerLocks/records/${key}`);
   const zLockRef=doc(db,`${base}/zLocks/records/${businessDate}`);
   const dateStateRef=doc(db,`${base}/businessDates/records/${businessDate}`);
