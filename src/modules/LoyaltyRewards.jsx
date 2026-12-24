@@ -27,7 +27,7 @@ export default function LoyaltyRewards({ guests = [], sales = [], loyalty = [] }
 
   useEffect(() => {
     const stops = [
-      onSnapshot(doc(db,...ROOT,"loyalty","settings"),s=>setConfig({...DEFAULT_LOYALTY_CONFIG,...(s.exists()?s.data():{})}),e=>setError(e.message)),
+      onSnapshot(doc(db,...ROOT,"loyalty","settings"),s=>setConfig({...DEFAULT_LOYALTY_CONFIG,...(s.exists()?s.data():{})}),e=>setError("Loyalty settings access error: "+(e.code||"unknown")+" — "+e.message)),
       onSnapshot(collection(db,...ROOT,"loyalty","settings","stampCampaigns"),s=>setStampCards(s.docs.map(d=>({id:d.id,...d.data()}))),e=>setError("Stamp campaigns: "+e.code+" — "+e.message)),
       onSnapshot(collection(db,...ROOT,"loyalty","settings","vouchers"),s=>setVouchers(s.docs.map(d=>({id:d.id,...d.data()}))),e=>setError("Loyalty vouchers: "+e.code+" — "+e.message)),
       onSnapshot(collection(db,...ROOT,"loyalty","settings","offers"),s=>setOffers(s.docs.map(d=>({id:d.id,...d.data()}))),e=>setError("Loyalty offers: "+e.code+" — "+e.message))
