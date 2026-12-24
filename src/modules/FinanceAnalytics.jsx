@@ -193,7 +193,8 @@ export default function FinanceAnalytics({initialTab = "cash"}) {
     try {
       await openCashDrawerTransaction({
         db, store: STORE, drawerName, cashierName, openingCounts,
-        openingFloat: countTotal(openingCounts), actorUid: auth.currentUser.uid
+        openingFloat: countTotal(openingCounts), actorUid: auth.currentUser.uid,
+        terminalId: "main-register", businessDate: localDate()
       });
       setOpeningCounts({});
       setMessage("Cash drawer session opened and recorded.");
@@ -211,7 +212,7 @@ export default function FinanceAnalytics({initialTab = "cash"}) {
       await closeCashDrawerTransaction({
         db, store: STORE, sessionId: activeSession.id, drawerName,
         closingCounts, closingFloat: countTotal(closingCounts),
-        actorUid: auth.currentUser.uid
+        actorUid: auth.currentUser.uid, terminalId: activeSession.terminalId || "default"
       });
       setClosingCounts({});
       setMessage("Cash drawer closing count recorded.");
