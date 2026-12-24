@@ -10,7 +10,7 @@ test("timecards exclude unpaid meal breaks and hold unapproved overtime", () => 
     { employeeUid:"e1", type:"break_end", breakKind:"unpaid_meal", createdAt:ts("2026-12-01T13:00:00Z") },
     { employeeUid:"e1", type:"clock_out", createdAt:ts("2026-12-01T18:00:00Z") }
   ];
-  const members=[{uid:"e1",displayName:"Crew",baseRate:100,payMultipliers:{overtime:1.25}}];
+  const members=[{uid:"e1",displayName:"Crew",payType:"hourly",baseRate:100,payMultipliers:{overtime:1.25}}];
   const rows=buildApprovedTimecards({attendance,members,periodStart:"2026-12-01",periodEnd:"2026-12-01"});
   assert.equal(rows[0].hours,9);
   assert.equal(rows[0].regularHours,8);
@@ -25,7 +25,7 @@ test("approved overtime uses the employee overtime multiplier", () => {
     {employeeUid:"e1",type:"clock_in",createdAt:ts("2026-12-01T08:00:00Z")},
     {employeeUid:"e1",type:"clock_out",createdAt:ts("2026-12-01T18:00:00Z")}
   ];
-  const members=[{uid:"e1",baseRate:100,payMultipliers:{overtime:1.25}}];
+  const members=[{uid:"e1",payType:"hourly",baseRate:100,payMultipliers:{overtime:1.25}}];
   const reviews=[{key:"e1_2026-12-01",status:"Approved",overtimeApproved:true}];
   const rows=buildApprovedTimecards({attendance,reviews,members,periodStart:"2026-12-01",periodEnd:"2026-12-01"});
   const summary=summarizePayrollTimecards(rows)[0];
