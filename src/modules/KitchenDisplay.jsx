@@ -1,6 +1,6 @@
 import React,{useEffect,useMemo,useState} from "react";
 import {auth,db} from "../firebase";
-import {collection,doc,onSnapshot,runTransaction,serverTimestamp,updateDoc} from "firebase/firestore";
+import {collection,doc,onSnapshot,runTransaction,serverTimestamp,updateDoc,Timestamp} from "firebase/firestore";
 import {Flame,Utensils,GlassWater,PackageCheck,AlertTriangle,Undo2,Clock3,Volume2,VolumeX,Play,Pause,CheckCircle2,ChefHat} from "lucide-react";
 import "./kds-display.css";
 
@@ -58,7 +58,7 @@ export default function KitchenDisplay(){
  }
  async function bumpStation(ticket){
   const items=ticket.items||[];const indices=items.map((it,i)=>({it,i})).filter(x=>itemStation(x.it,catalog)===station&&x.it.kdsStatus!=="done");
-  for(const x of indices) await changeItem(ticket,x.i,{kdsStatus:"done",stationBumpedAt:serverTimestamp(),stationBumpedBy:auth.currentUser?.uid||""});
+  for(const x of indices) await changeItem(ticket,x.i,{kdsStatus:"done",stationBumpedAt:Timestamp.now(),stationBumpedBy:auth.currentUser?.uid||""});
   setRecall(r=>[{id:ticket.id,number:ticket.orderNumber||ticket.id.slice(-6),station,at:Date.now()},...r].slice(0,10));
  }
  async function expoRelease(ticket){
@@ -98,7 +98,7 @@ export default function KitchenDisplay(){
   try{await updateDoc(doc(db,"stores",STORE,"kitchen",ticket.id),{priority:"rush",rushReason:reason,rushAt:serverTimestamp(),updatedAt:serverTimestamp()});}
   catch(e){setError(e.message)}
  }
- function acknowledge(ticket){setAck(a=>({...a,[ticket.id]:true}));}
+ async function acknowledge(ticket){try{await updateDoc(doc(db,"stores",STORE,"kitchen",ticket.id),{allergyAcknowledgedAt:serverTimestamp(),allergyAcknowledgedBy:auth.currentUser?.uid||""});setAck(a=>({...a,[ticket.id]:true}));}catch(e){setError("Could not record allergy acknowledgement: "+e.message)}}
  const ordered=[...visible].sort((a,b)=>(a.priority==="rush"?-1:0)-(b.priority==="rush"?-1:0)||ms(a.createdAt)-ms(b.createdAt));
  const tone=()=>{try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;const c=new C(),o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.frequency.value=station==="expo"?880:660;g.gain.value=.045;o.start();o.stop(c.currentTime+.13);o.onended=()=>c.close()}catch{}};
  useEffect(()=>{if(sound&&tickets.length)tone()},[tickets.length]);
@@ -115,7 +115,7 @@ export default function KitchenDisplay(){
     const allDone=t.items.length>0&&t.items.every(i=>i._status==="done");
     return <article key={t.id} className={"kds-ticket "+statusColor(mins)+(t.priority==="rush"?" rush":"")}>
      <header><div><strong>{t.orderNumber||t.id.slice(-6)}</strong><span className="kds-channel">{t.serviceType||"DINE-IN"}{t.tableNumber?" · "+t.tableNumber:""}</span></div><div className="kds-age"><Clock3/>{mins}m</div></header>
-     {allergy&&<div className="kds-allergy"><AlertTriangle/> ALLERGY ALERT · {Array.isArray(allergy)?allergy.join(", "):String(allergy===true?"Check item allergy notes":allergy)} — VERIFY SEPARATE UTENSILS {ack[t.id]?"✓ ACKNOWLEDGED":<button onClick={()=>acknowledge(t)}>ACKNOWLEDGE</button>}</div>}
+     {allergy&&<div className="kds-allergy"><AlertTriangle/> ALLERGY ALERT · {Array.isArray(allergy)?allergy.join(", "):String(allergy===true?"Check item allergy notes":allergy)} — VERIFY SEPARATE UTENSILS {(t.allergyAcknowledgedAt||ack[t.id])?"✓ ACKNOWLEDGED":<button onClick={()=>acknowledge(t)}>ACKNOWLEDGE</button>}</div>}
      {t.priority==="rush"&&<div className="kds-rush">RUSH / RE-FIRE · {t.rushReason||"Priority"}</div>}
      <div className="kds-ticket-meta">{t.customerName||"Guest"} · {t.serviceType||"POS"} · {done}/{t.items.length} items done</div>
      {stationItems.map((it)=>{
@@ -129,7 +129,7 @@ export default function KitchenDisplay(){
        {station!=="expo"&&<div className="kds-item-actions"><button disabled={busy===t.id+":"+index||it._status==="done"||isHold} onClick={()=>changeItem(t,index,{kdsStatus:"done",stationBumpedAt:serverTimestamp(),stationBumpedBy:auth.currentUser?.uid||""})}>{it._status==="done"?"DONE":"BUMP ITEM"}</button><button className="kds-86" onClick={()=>toggle86(it)}>86 ITEM</button></div>}
       </div>
      })}
-     {station!=="expo"?<button className="kds-ticket-bump" disabled={busy===t.id||stationItems.every(i=>i._status==="done")} onClick={()=>bumpStation(t)}>BUMP ENTIRE {station.toUpperCase()} TICKET</button>:<div className="kds-expo"><div>{t.items.map(i=><span key={i._key} className={i._status==="done"?"done":""}>{i._status==="done"?"✓":"○"} {i._station}</span>)}</div><button disabled={!allDone||busy===t.id||!!allergy&&!ack[t.id]} onClick={()=>expoRelease(t)}>{allDone?"READY TO SERVE":"WAITING FOR ALL STATIONS"}</button></div>}
+     {station!=="expo"?<button className="kds-ticket-bump" disabled={busy===t.id||stationItems.every(i=>i._status==="done")} onClick={()=>bumpStation(t)}>BUMP ENTIRE {station.toUpperCase()} TICKET</button>:<div className="kds-expo"><div>{t.items.map(i=><span key={i._key} className={i._status==="done"?"done":""}>{i._status==="done"?"✓":"○"} {i._station}</span>)}</div><button disabled={!allDone||busy===t.id||!!allergy&&!(t.allergyAcknowledgedAt||ack[t.id])} onClick={()=>expoRelease(t)}>{allDone?"READY TO SERVE":"WAITING FOR ALL STATIONS"}</button></div>}
      <div className="kds-ticket-foot"><select value={rushReason[t.id]||"Wrong Build"} onChange={e=>setRushReason(r=>({...r,[t.id]:e.target.value}))}><option>Wrong Build</option><option>Burned</option><option>Dropped</option></select><button onClick={()=>setRush(t)}>RUSH / RE-FIRE</button></div>
     </article>
    }):<div className="kds-empty">No active tickets for this station.</div>}</section>
