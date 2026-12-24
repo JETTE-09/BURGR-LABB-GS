@@ -81,7 +81,7 @@ export async function postSaleToLedger({
   const tenderTotal = round(tenderLines.reduce((s,t)=>s+t.amount,0));
   const saleRef = ref(db, `stores/${store}/sales/${saleId}`);
   const ledgerRef = ref(db, `stores/${store}/finance/salesLedger/records/${saleId}`);
-  const counterRef = ref(db, `stores/${store}/finance/documentCounters/salesInvoice`);
+  const counterRef = ref(db, `stores/${store}/finance/documentCounters/records/salesInvoice`);
   const shiftRef = shiftId ? ref(db, `stores/${store}/finance/cashSessions/records/${shiftId}`) : null;
   let result;
   await runTransaction(db, async tx => {
@@ -152,7 +152,7 @@ export async function postSaleToLedger({
       details:{documentNumber:header.ledgerDocumentNumber, grossSales, netSales, tenderTotal},
       createdAt:serverTimestamp()
     });
-    result = {id, documentNumber:header.officialDocumentNumber, documentSequence:documentNumber};
+    result = {id, documentNumber:header.ledgerDocumentNumber, documentSequence:documentNumber};
   });
   return result;
 }
@@ -167,7 +167,7 @@ export async function appendLedgerCorrection({
   const value = money(amount, "Correction amount");
   if (value <= 0 || !text(reason)) throw new Error("A positive amount and reason are required.");
   const originalRef = ref(db, `stores/${store}/finance/salesLedger/records/${transactionId}`);
-  const correctionRef = doc(collection(db, `stores/${store}/finance/salesLedger/adjustments/records`));
+  const correctionRef = doc(collection(db, `stores/${store}/finance/salesLedger/adjustments`));
   await runTransaction(db, async tx => {
     const original = await tx.get(originalRef);
     if (!original.exists()) throw new Error("Original ledger transaction not found.");
