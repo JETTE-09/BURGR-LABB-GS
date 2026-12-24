@@ -386,7 +386,13 @@ service cloud.firestore {
     match /stores/{storeId}/finance/expenses/records/{expenseId} {
       allow read: if permitted(storeId, 'finance', 'read');
       allow create: if permitted(storeId, 'finance', 'write')
-        && request.resource.data.createdBy == request.auth.uid;
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.amount is number
+        && request.resource.data.amount > 0
+        && (request.resource.data.amount < 500 || owner(storeId))
+        && request.resource.data.fundingSource is string
+        && request.resource.data.approvalStatus == 'approved'
+        && request.resource.data.approvedBy == request.auth.uid;
       allow update, delete: if false;
     }
     // Posted sales ledger headers and corrections are append-only.
