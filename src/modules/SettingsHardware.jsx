@@ -68,10 +68,16 @@ export default function SettingsHardware() {
       .then(s => setHasTransactions(!s.empty)).catch(() => {});
     const heartbeat = async () => {
       try {
-        await setDoc(doc(db, ...ROOT, "settings", "devices", "records", deviceId), {
+        const deviceRef = doc(db, ...ROOT, "settings", "devices", "records", deviceId);
+        const existing = await getDoc(deviceRef);
+        if (existing.exists() && existing.data().revoked === true) {
+          setMessage("This terminal has been revoked. It will not register another heartbeat.");
+          return;
+        }
+        await setDoc(deviceRef, {
           name: deviceName, deviceType: "browser-pwa", status: navigator.onLine ? "online" : "offline",
           lastSyncAt: serverTimestamp(), appVersion: "0.1.0", queuedOfflineOrders: 0,
-          userUid: user.uid, userAgent: navigator.userAgent.slice(0, 180), revoked: false
+          userUid: user.uid, userAgent: navigator.userAgent.slice(0, 180)
         }, { merge: true });
       } catch (e) { setMessage("Device heartbeat could not sync: " + e.message); }
     };
