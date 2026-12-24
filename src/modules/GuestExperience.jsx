@@ -389,7 +389,10 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
     setPromotionForm({
       name: "", description: "", discountType: "fixed", discountValue: "",
       minimumSpend: "0", maximumDiscount: "", startDate: "", endDate: "",
-      status: "draft", applicationMode: "manual", stackable: false, priority: "0"
+      status: "draft", applicationMode: "manual", stackable: false, priority: "0",
+      channels: "Dine-in,Takeaway,Delivery", days: [1,2,3,4,5,6,0], startHour: "0", endHour: "23",
+      productIds: "", categories: "", excludedProductIds: "", excludedCategories: "",
+      buyQuantity: "2", getQuantity: "1", scheduleEnabled: false, governingTimestamp: "opened"
     });
     setEditingPromotionId("");
   }
