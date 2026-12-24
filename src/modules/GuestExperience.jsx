@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { buildGuestPurchaseHistory } from "../services/guestPurchaseHistory.js";
 import CustomersHouseAccounts from "./CustomersHouseAccounts";
+import LoyaltyRewards from "./LoyaltyRewards";
 
 const STORE = "burgr-labb";
 const base = ["stores", STORE, "guests"];
@@ -601,23 +602,7 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
       </div>
     </div>}
 
-    {tab === "loyalty" && <div className="ge-grid">
-      <form className="ge-panel" onSubmit={adjustPoints}>
-        <h2><Award size={18}/> Adjust loyalty points</h2>
-        <label>Guest<select required value={pointsForm.guestId} onChange={e => setPointsForm({...pointsForm,guestId:e.target.value})}><option value="">Select a guest</option>{guests.map(g => <option key={g.id} value={g.id}>{g.name} ({Number(g.loyaltyPoints || 0)} pts)</option>)}</select></label>
-        <label>Points adjustment<input type="number" step="1" required value={pointsForm.points} onChange={e => setPointsForm({...pointsForm,points:e.target.value})} placeholder="Positive to award, negative to redeem"/></label>
-        <label>Reason<input required value={pointsForm.reason} onChange={e => setPointsForm({...pointsForm,reason:e.target.value})} placeholder="Enter actual reason"/></label>
-        <button className="ge-primary" disabled={busy}>Record adjustment</button>
-        <p className="ge-note">Every adjustment is recorded in the loyalty ledger. Balances cannot go below zero.</p>
-      </form>
-      <div className="ge-panel"><h2>Loyalty activity</h2>
-        {!loyalty.length && <p className="ge-empty">No loyalty activity recorded yet.</p>}
-        <div className="ge-records">{loyalty.slice().sort((a,b)=>(b.createdAt?.toMillis?.()||0)-(a.createdAt?.toMillis?.()||0)).map(l=><article className="ge-record" key={l.id}>
-          <div><strong>{l.guestName}</strong><small>{l.reason} · {stamp(l.createdAt)}</small></div>
-          <span className="ge-points">{l.change > 0 ? "+" : ""}{l.change} pts</span>
-        </article>)}</div>
-      </div>
-    </div>}
+    {tab === "loyalty" && <LoyaltyRewards guests={guests} sales={sales} loyalty={loyalty} />}
 
     {tab === "promotions" && <div className="ge-grid">
       <form className="ge-panel" onSubmit={saveDiscountPromotion}>
