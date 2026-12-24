@@ -473,6 +473,16 @@ service cloud.firestore {
         );
       allow delete: if false;
     }
+    match /stores/{storeId}/workforce/attendanceReviews/records/{reviewId} {
+      allow read: if owner(storeId);
+      allow create, update: if owner(storeId)
+        && request.resource.data.reviewedBy == request.auth.uid
+        && request.resource.data.employeeUid is string
+        && request.resource.data.date is string
+        && request.resource.data.status == 'Approved'
+        && request.resource.data.overtimeApproved is bool;
+      allow delete: if false;
+    }
     match /stores/{storeId}/workforce/payroll/runs/{doc=**} {
       allow read, write: if owner(storeId);
     }
