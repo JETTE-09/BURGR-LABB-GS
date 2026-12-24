@@ -134,7 +134,7 @@ export default function FinanceAnalytics({initialTab = "cash"}) {
           watch(["stores",STORE,"sales"],setSales,"Sales data");
         else setSales([]);
         watch(["stores",STORE,"finance","salesLedger","records"],setLedgerTransactions,"Sales ledger data");
-        watch(["stores",STORE,"finance","salesLedger","adjustments","records"],setLedgerAdjustments,"Sales ledger adjustments");
+        watch(["stores",STORE,"finance","salesLedger","adjustments"],setLedgerAdjustments,"Sales ledger adjustments");
         watch(["stores",STORE,"finance","expenses","records"],setExpenses,"Expense data");
         watch(["stores",STORE,"finance","cashSessions","records"],setSessions,"Cash session data");
         watch(["stores",STORE,"finance","cashMovements","records"],setMovements,"Cash movement data");
