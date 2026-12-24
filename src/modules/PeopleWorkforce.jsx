@@ -3,6 +3,7 @@ import {
   addDoc, collection, doc, onSnapshot, query, where, serverTimestamp, setDoc
 } from "firebase/firestore";
 import { auth, db } from "../firebase";
+import { buildApprovedTimecards, summarizePayrollTimecards } from "../services/payrollEngine";
 import { recordAttendanceTransaction, updatePayrollStatusTransaction, saveEmployeeProfileTransaction, setEmployeeActiveTransaction, payrollTransitions } from "../services/workforceTransactions";
 import { Users, CalendarDays, Clock3, UserPlus, RefreshCw, Wallet, ClipboardList } from "lucide-react";
 
@@ -13,6 +14,7 @@ const shiftsRef = () => collection(db, ...ROOT, "workforce", "shifts", "records"
 const attendanceRef = () => collection(db, ...ROOT, "workforce", "attendance", "records");
 const attendanceStatesRef = () => collection(db, ...ROOT, "workforce", "attendanceState", "records");
 const payrollRef = () => collection(db, ...ROOT, "workforce", "payroll", "runs");
+const attendanceReviewsRef = () => collection(db, ...ROOT, "workforce", "attendanceReviews", "records");
 const stamp = value => value?.toDate ? value.toDate() : null;
 const dateTime = value => stamp(value)?.toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) || "Pending";
 const today = () => {
@@ -39,6 +41,7 @@ export default function PeopleWorkforce({ initialTab = "staff" }) {
   const [attendanceState,setAttendanceState] = useState(null);
   const [attendanceStates,setAttendanceStates] = useState([]);
   const [payroll,setPayroll] = useState([]);
+  const [attendanceReviews,setAttendanceReviews] = useState([]);
   const [profile,setProfile] = useState(null);
   const [isOwner,setIsOwner] = useState(false);
   const [loading,setLoading] = useState(true);
@@ -153,7 +156,8 @@ export default function PeopleWorkforce({ initialTab = "staff" }) {
     const stopPayroll = onSnapshot(payrollRef(), snap => {
       setPayroll(snap.docs.map(d => ({id:d.id,...d.data()})).sort((a,b) => (stamp(b.createdAt)?.getTime() || 0) - (stamp(a.createdAt)?.getTime() || 0)));
     }, err => setError("Payroll access error: " + err.message));
-    return () => { stopMembers(); stopPayroll(); };
+    const stopReviews = onSnapshot(attendanceReviewsRef(), snap => setAttendanceReviews(snap.docs.map(d => ({id:d.id,...d.data()}))), err => setError("Timesheet review access error: " + err.message));
+    return () => { stopMembers(); stopPayroll(); stopReviews(); };
   }, [isOwner]);
 
   useEffect(() => {
@@ -355,6 +359,19 @@ export default function PeopleWorkforce({ initialTab = "staff" }) {
     finally { setBusy(false); }
   }
 
+  const payrollTimecards = useMemo(() => buildApprovedTimecards({ attendance, reviews:attendanceReviews, members, periodStart, periodEnd }), [attendance, attendanceReviews, members, periodStart, periodEnd]);
+  const payrollTimeSummary = useMemo(() => summarizePayrollTimecards(payrollTimecards), [payrollTimecards]);
+  async function reviewTimecard(row, overtimeApproved = false) {
+    if (!isOwner || !row?.employeeUid) return;
+    const key = row.employeeUid + "_" + row.date;
+    setBusy(true); setError(""); setMessage("");
+    try {
+      await setDoc(doc(attendanceReviewsRef(), key), { key, employeeUid:row.employeeUid, employeeName:row.employee?.displayName || row.employee?.email || row.employeeUid, date:row.date, status:"Approved", overtimeApproved, reviewedBy:user.uid, reviewedAt:serverTimestamp(), updatedAt:serverTimestamp() });
+      setMessage("Timesheet review saved. Original punch events remain unchanged.");
+    } catch(err) { setError("Could not save timesheet review: " + err.message); }
+    finally { setBusy(false); }
+  }
+
   async function createPayroll(e) {
     e.preventDefault();
     const gross = Number(payrollGross);
@@ -520,6 +537,16 @@ export default function PeopleWorkforce({ initialTab = "staff" }) {
           <div><ClipboardList/><span>Draft / review</span><strong>{payroll.filter(p=>["Draft","Review Exceptions"].includes(p.status)).length}</strong></div>
           <div><Users/><span>Active employees</span><strong>{activeMembers.length}</strong></div>
         </div>
+        <section className="pw-panel">
+          <div className="pw-panel-title"><div><h2><ClipboardList size={18}/> Attendance timesheet approvals</h2><p>Server-created punch times are grouped by employee and day. Unpaid meal breaks are excluded; approve each day before its hours enter payroll.</p></div></div>
+          {!payrollTimecards.length ? <p className="pw-empty">No completed punch sessions in this period.</p> : <div className="pw-list">{payrollTimecards.map(row=><div className="pw-row" key={row.employeeUid + "_" + row.date}>
+            <div><strong>{row.employee?.displayName || row.employee?.email || row.employeeUid} · {row.date}</strong><small>{row.hours.toFixed(2)} hrs · {row.regularHours.toFixed(2)} regular · {row.overtimeHours.toFixed(2)} OT · {row.unapprovedOvertimeHours.toFixed(2)} OT not approved</small></div>
+            <div className="pw-payroll-actions"><span className={"pw-status " + (row.reviewStatus === "Approved" ? "active" : "inactive")}>{row.reviewStatus}</span><button className="pw-secondary" disabled={busy || row.reviewStatus === "Approved"} onClick={()=>reviewTimecard(row,false)}>Approve hours only</button>{row.overtimeHours > 0 && <button className="pw-primary" disabled={busy || row.reviewStatus === "Approved"} onClick={()=>reviewTimecard(row,true)}>Approve hours + OT</button>}</div>
+          </div>)}</div>}
+          <p className="pw-hint">Open or unmatched punches are excluded. Manager approval is stored separately from immutable punches. This is a review aid, not tamper-proof attendance verification.</p>
+          <h3>Approved timecard summary</h3>
+          {!payrollTimeSummary.length ? <p className="pw-empty">No approved timecards yet.</p> : <div className="pw-list">{payrollTimeSummary.map(row=><div className="pw-row" key={row.employeeUid}><div><strong>{row.employeeName}</strong><small>{row.regularHours.toFixed(2)} regular hrs · {row.approvedOvertimeHours.toFixed(2)} approved OT hrs · {row.unapprovedOvertimeHours.toFixed(2)} unapproved OT hrs</small></div><strong>{money(row.grossTimePay)}</strong></div>)}</div>}
+        </section>
         <section className="pw-panel">
           <div className="pw-panel-title"><div><h2><Wallet size={18}/> Create payroll run</h2><p>Enter reviewed totals. This does not calculate statutory contributions or legal premiums.</p></div></div>
           <form className="pw-form" onSubmit={createPayroll}>
