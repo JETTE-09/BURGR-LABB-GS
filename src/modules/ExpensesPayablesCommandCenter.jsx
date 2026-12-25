@@ -7,7 +7,7 @@ import "./expenses-payables-command-center.css";
 
 const STORE="burgr-labb";
 const MODES=[["all","All Bills & Expenses"],["ap","Accounts Payable"],["aging","Aging & Due Schedule"],["opex","Operating Expenses"],["recurring","Recurring & Fixed Bills"],["paid","Paid & Settled History"]];
-const COSTS=["Kitchen / COGS","Front-of-House","Delivery / Logistics","Rent & Utilities","Admin / Compliance","Marketing"];
+const COSTS=["Unassigned / Review","Kitchen / COGS","Front-of-House","Delivery / Logistics","Rent & Utilities","Admin / Compliance","Marketing"];
 const STATUSES=["Draft","Pending Approval","Unpaid","Partially Paid","Overdue","Scheduled","Disputed","Paid"];
 const money=n=>"₱"+Number(n||0).toLocaleString("en-PH",{minimumFractionDigits:2,maximumFractionDigits:2});
 const dateOf=v=>v?.toDate?v.toDate():v instanceof Date?v:(typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)?new Date(v+"T12:00:00"):null);
@@ -25,9 +25,9 @@ export default function ExpensesPayablesCommandCenter(){
  const [access,setAccess]=useState({ready:false,financeRead:false,financeWrite:false,purchasingRead:false,purchasingWrite:false,manager:false,owner:false,auditRead:false});
  const [expenses,setExpenses]=useState([]),[bills,setBills]=useState([]),[payments,setPayments]=useState([]),[suppliers,setSuppliers]=useState([]),[orders,setOrders]=useState([]),[grns,setGrns]=useState([]),[audits,setAudits]=useState([]),[safeBalance,setSafeBalance]=useState(0);
  const [loading,setLoading]=useState(true),[error,setError]=useState(""),[message,setMessage]=useState(""),[busy,setBusy]=useState(false);
- const [mode,setMode]=useState("all"),[search,setSearch]=useState(""),[from,setFrom]=useState(""),[to,setTo]=useState(""),[branch,setBranch]=useState("all"),[cost,setCost]=useState("all"),[status,setStatus]=useState("all"),[agingOnly,setAgingOnly]=useState(false),[page,setPage]=useState(0),[pageSize]=useState(25);
+ const [mode,setMode]=useState("all"),[search,setSearch]=useState(""),[from,setFrom]=useState(""),[to,setTo]=useState(""),[branch,setBranch]=useState("all"),[cost,setCost]=useState("all"),[status,setStatus]=useState("all"),[taxClass,setTaxClass]=useState("all"),[agingOnly,setAgingOnly]=useState(false),[page,setPage]=useState(0),[pageSize]=useState(25);
  const [selected,setSelected]=useState(null),[inspectorTab,setInspectorTab]=useState("lines"),[createOpen,setCreateOpen]=useState(false),[createType,setCreateType]=useState("bill"),[batchOpen,setBatchOpen]=useState(false),[disputeOpen,setDisputeOpen]=useState(false);
- const [form,setForm]=useState({supplierId:"",description:"",payee:"",reference:"",amount:"",billDate:today(),dueDate:"",category:"Kitchen / COGS",costCenter:"Kitchen / COGS",branchName:"Main",source:"direct_bill",poId:"",grnId:"",taxStatus:"",inputVat:"",ewtRate:"",ewtAmount:"",recurring:false,receiptUrl:"",fundingSource:"back_office_safe"});
+ const [form,setForm]=useState({supplierId:"",description:"",payee:"",reference:"",amount:"",billDate:today(),dueDate:"",category:"Unassigned / Review",costCenter:"Unassigned / Review",branchName:"Main",source:"direct_bill",poId:"",grnId:"",taxStatus:"",inputVat:"",ewtRate:"",ewtAmount:"",recurring:false,receiptUrl:"",fundingSource:"back_office_safe"});
  const [paymentForm,setPaymentForm]=useState({amount:"",method:"Bank Transfer",reference:"",date:today()});
  const [batchIds,setBatchIds]=useState({}),[disputeNote,setDisputeNote]=useState(""),[disputeProof,setDisputeProof]=useState("");
 
@@ -61,7 +61,7 @@ export default function ExpensesPayablesCommandCenter(){
   const d=dayKey(r.date),due=dayKey(r.due);
   if(from&&d&&d<from&&(!due||due<from))return false;if(to&&d&&d>to&&(!due||due>to))return false;
   if(branch!=="all"&&r.branch!==branch)return false;if(cost!=="all"&&!String(r.costCenter).toLowerCase().includes(cost.toLowerCase()))return false;
-  if(status!=="all"&&r.status.toLowerCase().replaceAll(" ","_")!==status)return false;
+  if(status!=="all"&&r.status.toLowerCase().replaceAll(" ","_")!==status)return false;\n  const recordedTax=r.raw.taxStatus||r.raw.supplierTaxStatus||"not_recorded";if(taxClass!=="all"&&recordedTax!==taxClass)return false;
   if(agingOnly&&!(r.kind==="bill"&&r.balance>0&&dueDays(r.raw)!==null&&dueDays(r.raw)>=0))return false;
   if(mode==="ap"&&!(r.kind==="bill"&&isOpen(r.raw)))return false;
   if(mode==="aging"&&!(r.kind==="bill"&&r.balance>0&&dueDays(r.raw)!==null))return false;
@@ -70,7 +70,7 @@ export default function ExpensesPayablesCommandCenter(){
   if(mode==="paid"&&r.status!=="Paid")return false;
   if(mode==="all"&&false)return false;
   return !search||r.search.includes(search.toLowerCase());
- }),[rows,from,to,branch,cost,status,agingOnly,mode,search]);
+ }),[rows,from,to,branch,cost,status,taxClass,agingOnly,mode,search]);
  useEffect(()=>setPage(0),[mode,search,from,to,branch,cost,status,agingOnly]);
  useEffect(()=>{if(selected&&!filtered.some(r=>r.kind===selected.kind&&r.id===selected.id))setSelected(null);},[filtered,selected]);
  const openBills=filtered.filter(r=>r.kind==="bill"&&r.balance>0&&r.status!=="Pending Approval"&&r.status!=="Disputed");
@@ -89,7 +89,7 @@ export default function ExpensesPayablesCommandCenter(){
  const selectedBatch=bills.filter(b=>batchIds[b.id]&&isOpen(b)&&billStatus(b)!=="Disputed");
  const batchTotal=selectedBatch.reduce((n,b)=>n+balanceOf(b),0);
 
- function resetFilters(){setSearch("");setFrom("");setTo("");setBranch("all");setCost("all");setStatus("all");setAgingOnly(false);setMode("all");}
+ function resetFilters(){setSearch("");setFrom("");setTo("");setBranch("all");setCost("all");setStatus("all");setTaxClass("all");setAgingOnly(false);setMode("all");}
  function exportRows(){csv("burgr-labb-expenses-payables.csv",[["Type","Bill / Voucher","Source","Payee","Category","Cost Center","Bill Date","Due Date","Branch","Gross PHP","EWT PHP","Net Payable PHP","Balance PHP","Status"],...filtered.map(r=>[r.kind,r.ref,r.source,r.payee,r.category,r.costCenter,dayKey(r.date),dayKey(r.due),r.branch,r.gross,r.ewt,r.net,r.balance,r.status])]);}
  async function saveRecord(e){
   e.preventDefault();setError("");setMessage("");
@@ -120,7 +120,7 @@ export default function ExpensesPayablesCommandCenter(){
      description:form.description.trim(),category:form.category,accountCode:form.category,costCenter:form.costCenter,branchName:form.branchName||null,
      amount:value,expenseDate:form.billDate,incurredAt:Timestamp.fromDate(new Date(form.billDate+"T12:00:00")),dueDate:form.dueDate||null,
      fundingSource:form.fundingSource,receiptUrl:form.receiptUrl.trim()||null,supplierName:form.payee.trim()||null,payee:form.payee.trim()||null,supplierReference:form.reference.trim()||null,
-     supplierTaxStatus:form.taxStatus||"non_vat",inputVat:form.inputVat===""?0:Number(form.inputVat),ewtRate:form.ewtRate===""?0:Number(form.ewtRate),ewtAmount:form.ewtAmount===""?0:Number(form.ewtAmount),
+     supplierTaxStatus:form.taxStatus||null,inputVat:form.inputVat===""?0:Number(form.inputVat),ewtRate:form.ewtRate===""?0:Number(form.ewtRate),ewtAmount:form.ewtAmount===""?0:Number(form.ewtAmount),
      recurringTemplate:form.recurring,approvalStatus:"approved",approvedBy:auth.currentUser.uid,approvedAt:serverTimestamp(),createdAt:serverTimestamp(),createdBy:auth.currentUser.uid,
      audit:{created_by:auth.currentUser.uid,approved_by:auth.currentUser.uid,created_at:serverTimestamp()}
     });
@@ -177,13 +177,13 @@ export default function ExpensesPayablesCommandCenter(){
     <label><CalendarDays size={12}/> From <input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label>To <input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label>
     <label>Branch <select value={branch} onChange={e=>setBranch(e.target.value)}><option value="all">All branches</option>{branches.map(v=><option key={v}>{v}</option>)}</select></label>
     <label>Cost center <select value={cost} onChange={e=>setCost(e.target.value)}><option value="all">All cost centers</option>{COSTS.map(v=><option key={v}>{v}</option>)}</select></label>
-    <label>Status <select value={status} onChange={e=>setStatus(e.target.value)}><option value="all">All statuses</option>{STATUSES.map(v=><option key={v} value={v.toLowerCase().replaceAll(" ","_")}>{v}</option>)}</select></label>
+    <label>Tax <select value={taxClass} onChange={e=>setTaxClass(e.target.value)}><option value="all">All tax classes</option><option value="VATable">VATable</option><option value="VAT-Exempt">VAT-Exempt</option><option value="Non-VAT">Non-VAT</option><option value="Zero-Rated">Zero-Rated</option><option value="not_recorded">Not recorded</option></select></label>\n    <label>Status <select value={status} onChange={e=>setStatus(e.target.value)}><option value="all">All statuses</option>{STATUSES.map(v=><option key={v} value={v.toLowerCase().replaceAll(" ","_")}>{v}</option>)}</select></label>
     <div className="epc-search"><Search size={13}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Bill / invoice, supplier, PO / GRN, EWT or voucher…"/><button onClick={resetFilters} title="Reset filters"><RefreshCw size={12}/></button></div>
     <button className="epc-utility" onClick={()=>setAgingOnly(v=>!v)}><Filter size={12}/>{agingOnly?"Aging: On":"Aging Toggle"}</button>
     {access.purchasingWrite&&<button className="epc-primary" onClick={()=>{setCreateType("bill");setCreateOpen(true);}}><Plus size={13}/> Record Bill</button>}
     {access.financeWrite&&<button className="epc-utility" onClick={()=>{setCreateType("expense");setCreateOpen(true);}}><Plus size={13}/> Record Expense</button>}
     {access.manager&&<button className="epc-utility" onClick={()=>setBatchOpen(true)}><Wallet size={12}/> Batch Payment Run</button>}
-    <button className="epc-utility" onClick={exportRows}><Download size={12}/> Export CSV</button>
+    <button className="epc-utility" disabled title="CSV import is held until supplier, invoice, tax and duplicate-reference validation is configured."><ArrowUpRight size={12}/> Import CSV</button><button className="epc-utility" onClick={exportRows}><Download size={12}/> Export CSV</button>
    </div>
   </section>
   <section className="epc-kpis">
@@ -225,7 +225,7 @@ export default function ExpensesPayablesCommandCenter(){
     </>:<div className="epc-inspector-empty"><Receipt size={26}/><b>Select a bill or expense</b><span>Review cost mapping, tax fields, payments and audit details.</span></div>}
    </aside>
   </section>
-  <section className="epc-dock"><div><b>Aging buckets</b><span>Current {money(buckets[0])} · 1–30 {money(buckets[1])} · 31–60 {money(buckets[2])} · 61–90+ {money(buckets[3])}</span><small>{grns.length?grns.filter(g=>!g.invoice?.amount).length+" GRNs without invoice amount metadata":"No GRNs loaded"}</small></div><div><button onClick={exportRows}><Download size={12}/> Export Payables Pack (CSV)</button><button onClick={()=>window.print()}><FileText size={12}/> Print / PDF</button><span>Accounting & Tax handoff: source fields only; no automatic journal posting.</span></div><div><b>{filtered.length} rows loaded</b><small className="epc-sync"><i/> {loading?"Syncing records…":"Live Firestore sync"}</small></div></section>
+  <section className="epc-dock"><div><b>Aging buckets</b><span>Current {money(buckets[0])} · 1–30 {money(buckets[1])} · 31–60 {money(buckets[2])} · 61–90+ {money(buckets[3])}</span><small>{grns.length?grns.filter(g=>!bills.some(b=>b.grnId===g.id||b.receiptId===g.id)).length+" GRNs not linked to a supplier bill":"No GRNs loaded"}</small></div><div><button onClick={exportRows}><Download size={12}/> Export Payables Pack (CSV)</button><button onClick={()=>window.print()}><FileText size={12}/> Print / PDF</button><span>Accounting & Tax handoff: source fields only; no automatic journal posting.</span></div><div><b>{filtered.length} rows loaded</b><small className="epc-sync"><i/> {loading?"Syncing records…":"Live Firestore sync"}</small></div></section>
 
   {createOpen&&<div className="epc-modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setCreateOpen(false);}}><form className="epc-modal" onSubmit={saveRecord}><header><div><small>NEW RECORD</small><h2>{createType==="bill"?"Record supplier bill":"Record operating expense"}</h2></div><button type="button" onClick={()=>setCreateOpen(false)}><X size={16}/></button></header>
    {createType==="bill"&&<label>Supplier<select required value={form.supplierId} onChange={e=>setForm(v=>({...v,supplierId:e.target.value}))}><option value="">Select supplier</option>{suppliers.filter(s=>s.active!==false).map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
