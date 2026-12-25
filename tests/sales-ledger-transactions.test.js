@@ -55,6 +55,8 @@ test("posts immutable split-tender sale with price and recipe-cost snapshots",as
   assert.equal(ledger.netExpectedPayout,99);
   const shift=(await getDoc(doc(db,`stores/${store}/finance/cashSessions/records/shift-ledger-1`))).data();
   assert.equal(shift.cashSales,60);
+  assert.equal(shift.updatedBy,"manager");
+  assert.ok(shift.updatedAt);
   await assert.rejects(()=>postSaleToLedger({
     db,store,saleId:"sale-ledger-1",actorUid:"manager",terminalId:"terminal-1",
     shiftId:"shift-ledger-1",tenders:[{type:"cash",amount:100}]
