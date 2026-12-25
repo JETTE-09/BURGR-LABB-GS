@@ -51,7 +51,7 @@ export async function updateOrderStatusTransaction({
     }
     if (["cancelled", "rejected"].includes(currentStatus)) {
       if (status === currentStatus) return "already-terminal";
-      throw new Error(`${currentStatus} orders cannot be changed.`);
+      throw new Error(`${currentStatus[0].toUpperCase()}${currentStatus.slice(1)} orders cannot be changed.`);
     }
     if (currentStatus !== kitchenStatus)
       throw new Error("Sales and kitchen statuses are out of sync.");
