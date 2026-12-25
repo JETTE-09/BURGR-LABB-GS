@@ -9,7 +9,7 @@ import { buildRecordMetadata } from "./recordMetadata.js";
 import { requireActorUid, requireText } from "./recordValidation.js";
 
 export async function updateOrderStatusTransaction({
-  db, store, orderId, status, actorUid = null
+  db, store, orderId, status, actorUid = null, extraFields = {}
 }) {
   assertStoreId(store);
   actorUid = requireActorUid(actorUid, "A signed-in employee");
@@ -34,27 +34,60 @@ export async function updateOrderStatusTransaction({
       throw new Error("Invalid order status.");
 
     if (currentStatus === "completed") {
+      if (status !== "completed") throw new Error("Completed orders cannot be changed.");
       if (kitchenSnap.data().status !== "completed") {
         const now = serverTimestamp();
         tx.update(kitchenRef, {
           status: "completed",
-          completedAt: current.completedAt || now,
+          completedAt: now,
+          completedBy: actorUid,
+          updatedAt: now,
+          updatedBy: actorUid,
+          actorUid,
           ...buildRecordMetadata({ actorUid, timestamp: now, existing: kitchenSnap.data() })
         });
       }
       return "already-completed";
     }
-    if (currentStatus === "cancelled")
-      throw new Error("Cancelled orders cannot be changed.");
+    if (["cancelled", "rejected"].includes(currentStatus)) {
+      if (status === currentStatus) return "already-terminal";
+      throw new Error(`${currentStatus[0].toUpperCase()}${currentStatus.slice(1)} orders cannot be changed.`);
+    }
     if (currentStatus !== kitchenStatus)
       throw new Error("Sales and kitchen statuses are out of sync.");
+    if (currentStatus === status) return "already-status";
 
     if (!ORDER_TRANSITIONS[currentStatus]?.includes(status))
       throw new Error(`Cannot change an order from ${currentStatus} to ${status}.`);
 
+    const allowedExtras = status === "rejected" ? ["rejectionReason"] :
+      status === "cancelled" ? ["cancellationReason"] : [];
+    if (Object.keys(extraFields || {}).some(key => !allowedExtras.includes(key)))
+      throw new Error("The order status update contains unsupported fields.");
+
     const now = serverTimestamp();
     const updates = { status, updatedAt: now, updatedBy: actorUid, actorUid };
-    if (status === "completed") updates.completedBy = actorUid;
+    if (status === "preparing") {
+      updates.acceptedAt = now;
+      updates.acceptedBy = actorUid;
+      updates.preparingAt = now;
+    }
+    if (status === "ready") updates.readyAt = now;
+    if (status === "completed") {
+      updates.completedAt = now;
+      updates.completedBy = actorUid;
+      updates.collectedAt = now;
+    }
+    if (status === "rejected") {
+      updates.rejectedAt = now;
+      updates.rejectedBy = actorUid;
+      updates.rejectionReason = String(extraFields.rejectionReason || "").trim();
+    }
+    if (status === "cancelled") {
+      updates.cancelledAt = now;
+      updates.cancelledBy = actorUid;
+      updates.cancellationReason = String(extraFields.cancellationReason || "").trim();
+    }
 
     if (status === "completed") {
       const products = new Map();
@@ -160,11 +193,13 @@ export async function updateOrderStatusTransaction({
       });
 
       for (const item of deductions) {
-        const movementRef = doc(collection(
-          db, "stores", store, "inventory", item.id, "movements"
-        ));
+        const movementRef = doc(
+          db, "stores", store, "inventory", item.id, "movements", "sale_" + orderId
+        );
         tx.update(item.ref, {
           stockOnHand: item.after,
+          lastSaleOrderId: orderId,
+          lastSaleMovementId: "sale_" + orderId,
           ...buildRecordMetadata({ actorUid, timestamp: now, existing: item.existing })
         });
         tx.set(movementRef, {
@@ -175,6 +210,7 @@ export async function updateOrderStatusTransaction({
           unit: item.unit,
           reason: `Completed order ${current.orderNumber || orderId}`,
           salesOrderId: orderId,
+          productId: item.id,
           actorUid,
           ...buildRecordMetadata({ actorUid, timestamp: now })
         });
@@ -197,5 +233,153 @@ export async function updateOrderStatusTransaction({
       details: { orderNumber: current.orderNumber || transactionId }, createdAt: now
     }));
     return status;
+  });
+}
+
+
+export async function updateKitchenItemStateTransaction({
+  db, store, orderId, index, status, actorUid = null, station = ""
+}) {
+  assertStoreId(store);
+  actorUid = requireActorUid(actorUid, "A signed-in kitchen employee");
+  requireText(orderId, "Order ID");
+  if (!Number.isInteger(index) || index < 0) throw new Error("A valid kitchen item index is required.");
+  if (!["cooking", "done"].includes(status)) throw new Error("Invalid kitchen item status.");
+
+  const salesRef = doc(db, "stores", store, "sales", orderId);
+  const kitchenRef = doc(db, "stores", store, "kitchen", orderId);
+  return runTransaction(db, async tx => {
+    const [salesSnap, kitchenSnap] = await Promise.all([
+      tx.get(salesRef), tx.get(kitchenRef)
+    ]);
+    if (!salesSnap.exists() || !kitchenSnap.exists())
+      throw new Error("The linked Sales order or Kitchen ticket is missing.");
+    const sales = salesSnap.data(), kitchen = kitchenSnap.data();
+    const currentStatus = sales.status || "new";
+    if (currentStatus !== (kitchen.status || "new"))
+      throw new Error("Sales and kitchen statuses are out of sync.");
+    if (["completed", "cancelled", "rejected"].includes(currentStatus))
+      throw new Error("This order is no longer active.");
+    const items = kitchen.items || kitchen.ticketItems || [];
+    if (!items[index]) throw new Error("Ticket item no longer exists.");
+
+    const now = serverTimestamp();
+    const states = { ...(kitchen.kdsItemStates || {}) };
+    const key = String(index);
+    const previous = states[key] || {};
+    const previousStatus = previous.status || items[index].kdsStatus || items[index].status || "queued";
+    if (previousStatus === status) return { status: currentStatus, allDone: false, unchanged: true };
+    if (status === "cooking" && previousStatus === "done")
+      throw new Error("A completed kitchen item must be recalled before preparation restarts.");
+
+    states[key] = {
+      ...previous,
+      status,
+      station: String(station || items[index].station || items[index].kdsStation || "Assembly / Expo"),
+      ...(status === "cooking" ? { stationStartedAt: now } : {
+        stationBumpedAt: now, stationBumpedBy: actorUid
+      }),
+      updatedAt: now,
+      updatedBy: actorUid,
+      actorUid
+    };
+    const allDone = items.every((item, itemIndex) =>
+      (states[String(itemIndex)]?.status || item.kdsStatus || item.status || "queued") === "done"
+    );
+
+    const orderUpdates = { actorUid };
+    if (currentStatus === "new" && status === "cooking") {
+      orderUpdates.status = "preparing";
+      orderUpdates.acceptedAt = now;
+      orderUpdates.acceptedBy = actorUid;
+      orderUpdates.preparingAt = now;
+    } else if (currentStatus === "ready" && status === "cooking") {
+      orderUpdates.status = "preparing";
+      orderUpdates.acceptedAt = now;
+      orderUpdates.acceptedBy = actorUid;
+      orderUpdates.preparingAt = now;
+    } else if (currentStatus === "preparing" && allDone) {
+      orderUpdates.status = "ready";
+      orderUpdates.readyAt = now;
+    }
+
+    tx.update(kitchenRef, {
+      kdsItemStates: states,
+      ...orderUpdates,
+      actorUid,
+      ...buildRecordMetadata({ actorUid, timestamp: now, existing: kitchen })
+    });
+    if (orderUpdates.status) {
+      tx.update(salesRef, {
+        ...orderUpdates,
+        ...buildRecordMetadata({ actorUid, timestamp: now, existing: sales })
+      });
+    }
+    const auditRef = doc(collection(db, "stores", store, "auditLogs"));
+    tx.set(auditRef, buildAuditRecord({
+      action: "kds_item_status_changed",
+      entityType: "kitchen_ticket",
+      entityId: orderId,
+      actorUid,
+      sourceModule: "kitchen-display",
+      oldValue: previousStatus,
+      newValue: status,
+      details: { orderId, itemIndex: index, station: states[key].station, orderStatus: orderUpdates.status || currentStatus },
+      createdAt: now
+    }));
+    return { status: orderUpdates.status || currentStatus, allDone };
+  });
+}
+
+export async function recallKitchenItemsTransaction({
+  db, store, orderId, indexes = [], actorUid = null
+}) {
+  assertStoreId(store);
+  actorUid = requireActorUid(actorUid, "A signed-in kitchen employee");
+  const salesRef = doc(db, "stores", store, "sales", orderId);
+  const kitchenRef = doc(db, "stores", store, "kitchen", orderId);
+  return runTransaction(db, async tx => {
+    const [salesSnap, kitchenSnap] = await Promise.all([tx.get(salesRef), tx.get(kitchenRef)]);
+    if (!salesSnap.exists() || !kitchenSnap.exists()) throw new Error("Ticket cannot be recalled.");
+    const sales = salesSnap.data(), kitchen = kitchenSnap.data();
+    const currentStatus = sales.status || "new";
+    if (currentStatus !== (kitchen.status || "new")) throw new Error("Sales and kitchen statuses are out of sync.");
+    if (["completed", "cancelled", "rejected"].includes(currentStatus))
+      throw new Error("This order cannot be recalled.");
+    const items = kitchen.items || kitchen.ticketItems || [];
+    const states = { ...(kitchen.kdsItemStates || {}) };
+    const targetIndexes = indexes.length ? indexes : items.map((_, index) => index);
+    const now = serverTimestamp();
+    for (const index of targetIndexes) {
+      if (!Number.isInteger(index) || !items[index]) throw new Error("A recalled item no longer exists.");
+      const previous = states[String(index)] || {};
+      states[String(index)] = {
+        ...previous, status: "queued", stationBumpedAt: null,
+        updatedAt: now, updatedBy: actorUid, actorUid
+      };
+    }
+    const updates = { recalledAt: now, updatedAt: now, updatedBy: actorUid, actorUid };
+    if (currentStatus === "ready") updates.status = "preparing";
+    tx.update(kitchenRef, {
+      ...updates, kdsItemStates: states,
+      ...buildRecordMetadata({ actorUid, timestamp: now, existing: kitchen })
+    });
+    if (updates.status) {
+      tx.update(salesRef, {
+        ...updates,
+        ...buildRecordMetadata({ actorUid, timestamp: now, existing: sales })
+      });
+    }
+    const auditRef = doc(collection(db, "stores", store, "auditLogs"));
+    tx.set(auditRef, buildAuditRecord({
+      action: "kds_ticket_recalled",
+      entityType: "kitchen_ticket",
+      entityId: orderId,
+      actorUid,
+      sourceModule: "kitchen-display",
+      details: { orderId, indexes: targetIndexes, fromStatus: currentStatus, toStatus: updates.status || currentStatus },
+      createdAt: now
+    }));
+    return updates.status || currentStatus;
   });
 }

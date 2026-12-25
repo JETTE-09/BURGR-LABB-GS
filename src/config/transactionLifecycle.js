@@ -1,12 +1,13 @@
 // Domain-specific lifecycle contracts. Do not collapse distinct business
 // workflows into one universal status enum.
-export const ORDER_STATUSES = Object.freeze(["new", "preparing", "ready", "completed", "cancelled"]);
+export const ORDER_STATUSES = Object.freeze(["new", "preparing", "ready", "completed", "cancelled", "rejected"]);
 export const ORDER_TRANSITIONS = Object.freeze({
-  new: Object.freeze(["preparing", "cancelled"]),
+  new: Object.freeze(["preparing", "cancelled", "rejected"]),
   preparing: Object.freeze(["ready", "cancelled"]),
-  ready: Object.freeze(["completed", "cancelled"]),
+  ready: Object.freeze(["completed", "cancelled", "preparing"]),
   completed: Object.freeze([]),
-  cancelled: Object.freeze([])
+  cancelled: Object.freeze([]),
+  rejected: Object.freeze([])
 });
 export const ATTENDANCE_STATUS_BY_EVENT = Object.freeze({
   clock_in: "working", break_start: "break", break_end: "working", clock_out: "out"

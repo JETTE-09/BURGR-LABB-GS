@@ -6,7 +6,7 @@ import {
   assertSucceeds,
   assertFails
 } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, runTransaction } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, runTransaction, serverTimestamp } from 'firebase/firestore';
 
 const projectId = 'burgr-labb-gs';
 const store = 'burgr-labb';
@@ -185,20 +185,23 @@ test('cashier can complete an order with a linked stock deduction and movement',
   const kitchen = doc(db, `stores/${store}/kitchen/${orderId}`);
   const item = doc(db, `stores/${store}/inventory/${itemId}`);
   const movement = doc(db, `stores/${store}/inventory/${itemId}/movements/sale_${orderId}`);
+  const createdAt = new Date('2026-12-25T00:00:00.000Z');
+  const metadata = {
+    createdAt, createdBy: 'cashier', updatedAt: createdAt, updatedBy: 'cashier',
+    actorUid: 'cashier', schemaVersion: 1, storeId: store
+  };
 
   await env.withSecurityRulesDisabled(async ctx => {
     const admin = ctx.firestore();
     const orderItems = [{ id: itemId, quantity: 1 }];
     await setDoc(doc(admin, `stores/${store}/sales/${orderId}`), {
-      status: 'ready', createdBy: 'cashier',
-      items: orderItems, total: 50
+      status: 'ready', items: orderItems, total: 50, ...metadata
     });
     await setDoc(doc(admin, `stores/${store}/kitchen/${orderId}`), {
-      status: 'ready', createdBy: 'cashier',
-      items: orderItems, total: 50
+      status: 'ready', items: orderItems, total: 50, ...metadata
     });
     await setDoc(doc(admin, `stores/${store}/inventory/${itemId}`), {
-      name: 'Test bun', stockOnHand: 5
+      name: 'Test bun', stockOnHand: 5, ...metadata
     });
   });
 
@@ -206,14 +209,14 @@ test('cashier can complete an order with a linked stock deduction and movement',
     await tx.get(sales);
     await tx.get(kitchen);
     await tx.get(item);
-    const now = new Date();
+    const now = serverTimestamp();
     tx.update(sales, {
       status: 'completed', completedBy: 'cashier',
-      completedAt: now, updatedAt: now
+      completedAt: now, updatedAt: now, updatedBy: 'cashier', actorUid: 'cashier'
     });
     tx.update(kitchen, {
       status: 'completed', completedBy: 'cashier',
-      completedAt: now, updatedAt: now
+      completedAt: now, updatedAt: now, updatedBy: 'cashier', actorUid: 'cashier'
     });
     tx.update(item, {
       stockOnHand: 4, updatedAt: now, updatedBy: 'cashier',
@@ -227,7 +230,6 @@ test('cashier can complete an order with a linked stock deduction and movement',
     });
   }));
 });
-
 
 test('audit log entries are append-only and actor identity cannot be spoofed', async () => {
   const db = env.authenticatedContext('owner').firestore();

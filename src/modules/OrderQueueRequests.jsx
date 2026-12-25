@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { auth, db } from "../firebase";
 import { STORE_ID, STORE_ROOT } from "../config/store";
+import { updateOrderStatusTransaction } from "../services/orderTransactions.js";
 import { collection, doc, onSnapshot, runTransaction, serverTimestamp, updateDoc } from "firebase/firestore";
 import {
   Activity, AlertTriangle, Bell, Check, CheckCircle2, ChefHat, Clock3, Eye,
@@ -87,15 +88,10 @@ export default function OrderQueueRequests() {
   async function setOrderStatus(order,next,extra={}) {
     setBusyId(order.id);setMessage("");setError("");
     try {
-      const salesRef=doc(db,...root,"sales",order.id), kitchenRef=doc(db,...root,"kitchen",order.id);
-      await runTransaction(db,async tx=>{
-        const [s,k]=await Promise.all([tx.get(salesRef),tx.get(kitchenRef)]);
-        if(!s.exists())throw new Error("Order no longer exists.");
-        const actorUid=auth.currentUser?.uid||"",now=serverTimestamp();
-        const payload={transactionId:order.id,status:next,updatedAt:now,updatedBy:actorUid,actorUid,...extra};
-        tx.update(salesRef,payload);
-        if(k.exists())tx.update(kitchenRef,payload);
-        else tx.set(kitchenRef,{transactionId:order.id,orderNumber:s.data().orderNumber||s.data().queueNumber||order.orderNumber||order.id.slice(-7),items:s.data().items||order.items||[],serviceType:s.data().serviceType||order.serviceType||"",channel:s.data().channel||order.channel||"",customerName:s.data().customerName||order.customerName||"",tableNumber:s.data().tableNumber||order.tableNumber||"",total:Number(s.data().total??order.total??0),createdAt:s.data().createdAt||order.createdAt||now,createdBy:s.data().createdBy||actorUid,updatedAt:now,updatedBy:actorUid,actorUid,sourceModule:s.data().sourceModule||"order-queue",schemaVersion:s.data().schemaVersion||1,...payload});
+      const actorUid=auth.currentUser?.uid||"";
+      await updateOrderStatusTransaction({
+        db,store:STORE,orderId:order.id,status:next,actorUid,
+        extraFields:next==="rejected"?{rejectionReason:extra.rejectionReason||rejectReason}:{}
       });
       setSelected(current=>current?.id===order.id?{...order,status:next,...extra}:current);
       setRejecting(null);
