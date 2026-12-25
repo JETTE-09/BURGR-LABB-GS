@@ -91,6 +91,8 @@ service cloud.firestore {
         && request.resource.data.tenders is list
         && request.resource.data.ledgerRecordId == orderId
         && request.resource.data.amountPaid == getAfter(ledgerPath).data.amountDue
+        && request.resource.data.amountPaid == resource.data.total
+        && getAfter(ledgerPath).data.amountDue == resource.data.total
         && request.resource.data.amountTendered == getAfter(ledgerPath).data.tenderTotal
         && request.resource.data.changeGiven == getAfter(ledgerPath).data.changeGiven
         && request.resource.data.paymentMethod == getAfter(ledgerPath).data.paymentMethod
@@ -105,7 +107,8 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time
         && getAfter(ledgerPath).data.transactionId == orderId
         && getAfter(ledgerPath).data.sourceSaleId == orderId
-        && getAfter(ledgerPath).data.status == 'completed';
+        && getAfter(ledgerPath).data.status == 'completed'
+        && getAfter(ledgerPath).data.tenderTotal - getAfter(ledgerPath).data.changeGiven == getAfter(ledgerPath).data.amountDue;
     }
 
     match /stores/{storeId}/sales/{orderId} {
