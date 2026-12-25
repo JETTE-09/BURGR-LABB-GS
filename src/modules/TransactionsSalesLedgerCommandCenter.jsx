@@ -77,10 +77,22 @@ export default function TransactionsSalesLedgerCommandCenter(){
  const selected=filtered.find(x=>x.id===selectedId)||filtered[0]||null;
  useEffect(()=>{if(selected&&!selectedId)Sel(selected.id);if(selectedId&&!filtered.some(x=>x.id===selectedId))Sel(filtered[0]?.id||"");},[selected?.id,selectedId,filtered.length]);
  const metrics=useMemo(()=>{
-  const sales=filtered.filter(x=>x._kind==="sale"),gross=sales.reduce((n,x)=>n+Number(x.grossSales||0),0),net=sales.reduce((n,x)=>n+Number(x.netSales||0),0),discounts=sales.reduce((n,x)=>n+Number(x.promoDiscount||0)+Number(x.voucherDiscount||0)+Number(x.statutoryDiscount||0),0),reversals=filtered.filter(x=>x._kind==="adjustment"&&["refund","void","credit_memo"].includes(x.type)).reduce((n,x)=>n+Number(x.amount||0),0),collected=sales.reduce((n,x)=>n+Number(x.netTendered??x.amountDue??x.tenderTotal??0),0)+houseRows.filter(x=>x.type==="payment"&&filtered.some(r=>r.id===x.id)).reduce((n,x)=>n+Number(x.amount||0),0);
+  const sales=filtered.filter(x=>x._kind==="sale");
+  const adjustments=filtered.filter(x=>x._kind==="adjustment"&&["refund","void","credit_memo"].includes(x.type));
+  const refundRows=adjustments.filter(x=>["refund","void"].includes(x.type));
+  const reversals=adjustments.reduce((n,x)=>n+Number(x.amount||0),0);
+  const refundTotal=refundRows.reduce((n,x)=>n+Number(x.amount||0),0);
+  const netReversal=adjustments.reduce((n,x)=>n+Number(x.netSalesReversal??(x.type==="credit_memo"?x.amount:0)),0);
+  const grossReversal=adjustments.reduce((n,x)=>n+Number(x.grossSalesReversal??(x.type==="credit_memo"?x.amount:0)),0);
+  const discountReversal=adjustments.reduce((n,x)=>n+Number(x.discountReversal||0),0);
+  const vatReversal=adjustments.reduce((n,x)=>n+Number(x.outputVatReversal||0),0);
+  const gross=sales.reduce((n,x)=>n+Number(x.grossSales||0),0)-grossReversal;
+  const net=sales.reduce((n,x)=>n+Number(x.netSales||0),0)-netReversal;
+  const discounts=sales.reduce((n,x)=>n+Number(x.promoDiscount||0)+Number(x.voucherDiscount||0)+Number(x.statutoryDiscount||0),0)-discountReversal;
+  const collected=sales.reduce((n,x)=>n+Number(x.netTendered??x.amountDue??x.tenderTotal??0),0)-refundTotal+houseRows.filter(x=>x.type==="payment"&&filtered.some(r=>r.id===x.id)).reduce((n,x)=>n+Number(x.amount||0),0);
   const pending=sales.reduce((n,x)=>n+tenderRows(x).filter(eligibleClearing).reduce((a,t)=>a+Number(t.netExpectedPayout??t.amount??0),0),0);
-  const taxKnown=sales.some(x=>taxValue(x)!==0||ewtValue(x)!==0),vat=sales.reduce((n,x)=>n+taxValue(x),0),ewt=sales.reduce((n,x)=>n+ewtValue(x),0);
-  return {gross,net:net-reversals,discounts,reversals,collected,pending,vat,ewt,taxKnown,sales:sales.length};
+  const taxKnown=sales.some(x=>taxValue(x)!==0||ewtValue(x)!==0),vat=sales.reduce((n,x)=>n+taxValue(x),0)-vatReversal,ewt=sales.reduce((n,x)=>n+ewtValue(x),0);
+  return {gross,net,discounts,reversals,collected,pending,vat,ewt,taxKnown,sales:sales.length};
  },[filtered,houseRows]);
  const selectedAudit=selected?audit.filter(a=>a.entityId===selected.id||a.details?.transactionId===selected.id||a.details?.saleId===selected.id).sort((a,b)=>ms(b.createdAt)-ms(a.createdAt)):[];
  const selectedAdjustments=selected?adjustments.filter(a=>a.transactionId===selected.id||a.correctionId===selected.id).sort((a,b)=>ms(b.createdAt)-ms(a.createdAt)):[];
@@ -90,7 +102,7 @@ export default function TransactionsSalesLedgerCommandCenter(){
  const applyView=v=>{V(v);if(v==="Unmatched Tenders"){M("clearing");S("pending");}else if(v==="Refunds & Voids"){M("reversals");S("all");}else if(v==="House Accounts"){M("house");S("all");}else if(v==="All Transactions"){M("all");clear();}};
  const exportCsv=()=>{
   const cols=["Posting Timestamp","Business Date","Z-Day / Shift","Transaction ID","Receipt / Invoice","Entry Type","Channel","Tender","Reference","Gross PHP","Net PHP","Amount Due","Gross Tendered","Change","Net Tender Applied","Clearing Status","Cashier / Approver"];
-  const data=filtered.map(x=>[stamp(x._time),day(x.businessDate||x._time),x.shiftId||x.zReadingId||"",x.transactionId||x.id,refLabel(x),typeLabel(x),channelOf(x),tenderRows(x).map(t=>tenderName(t)).join(" / ")||x.method||"",tenderRows(x).map(t=>t.referenceNumber||t.platformOrderId||"").filter(Boolean).join(" / "),x.grossSales??x.amount??"",x.netSales??x.amount??"",x.amountDue??"",x.tenderTotal??"",x.changeGiven??0,x.netTendered??x.tenderTotal??"",statusOf(x),x.cashierName||x.cashierId||x.createdBy||""]);
+  const data=filtered.map(x=>[stamp(x._time),day(x.businessDate||x._time),x.shiftId||x.zReadingId||"",x.transactionId||x.id,refLabel(x),typeLabel(x),channelOf(x),tenderRows(x).map(t=>tenderName(t)).join(" / ")||x.method||x.refundMethod||"",tenderRows(x).map(t=>t.referenceNumber||t.platformOrderId||"").filter(Boolean).join(" / ")||x.referenceNumber||"",x.grossSales??x.grossSalesReversal??x.amount??"",x.netSales??x.netSalesReversal??x.amount??"",x.amountDue??"",x.tenderTotal??"",x.changeGiven??0,x.netTendered??x.tenderTotal??"",statusOf(x),x.cashierName||x.cashierId||x.createdBy||""]);
   const csv=[cols,...data].map(r=>r.map(v=>'"'+String(v??"").replaceAll('"','""')+'"').join(",")).join("\r\n");
   const a=document.createElement("a"),url=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}));
   a.href=url;a.download="burgr-labb-sales-ledger-"+(from||"all")+"-"+(to||"all")+".csv";a.click();URL.revokeObjectURL(url);
