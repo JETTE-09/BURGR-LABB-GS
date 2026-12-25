@@ -109,6 +109,7 @@ test("reorder draft rejects inactive suppliers and changed supplier mappings wit
  const f=await fixture();
  await env.withSecurityRulesDisabled(async ctx=>{
   const db=ctx.firestore();
+  await setDoc(doc(db,`${f.base}/purchasing/suppliers/records/bakery`),{name:"Bakery",status:"active",active:true});
   await setDoc(doc(db,`${f.base}/purchasing/suppliers/records/inactive`),{name:"Inactive",status:"inactive",active:false});
   await setDoc(doc(db,`${f.base}/inventory/oil`),{
    name:"Oil",recordType:"raw_material",active:true,primarySupplierId:"bakery",
