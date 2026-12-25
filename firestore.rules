@@ -181,14 +181,22 @@ service cloud.firestore {
         && (adjustment.type != 'void' || adjustment.amount == due - priorRefunded);
     }
 
+    function cashierSaleUpdateAllowed(storeId, orderId) {
+      return (('paymentStatus' in request.resource.data)
+          && request.resource.data.paymentStatus in ['partially_refunded', 'refunded', 'voided']
+          && cashierSaleRefundUpdate(storeId, orderId))
+        || (('paymentStatus' in request.resource.data)
+          && request.resource.data.paymentStatus == 'paid'
+          && cashierSalePaymentUpdate(storeId, orderId))
+        || cashierOrderStatusUpdate(storeId, orderId);
+    }
+
     match /stores/{storeId}/sales/{orderId} {
       allow read: if permitted(storeId, 'sales', 'read');
       allow create: if permitted(storeId, 'sales', 'write')
         && (!cashierMember(storeId) || cashierSaleCreate(storeId, orderId));
       allow update: if permitted(storeId, 'sales', 'write')
-        && (!cashierMember(storeId) || cashierOrderStatusUpdate(storeId, orderId)
-          || cashierSalePaymentUpdate(storeId, orderId)
-          || cashierSaleRefundUpdate(storeId, orderId));
+        && (!cashierMember(storeId) || cashierSaleUpdateAllowed(storeId, orderId));
       allow delete: if permitted(storeId, 'sales', 'write')
         && !cashierMember(storeId);
     }
