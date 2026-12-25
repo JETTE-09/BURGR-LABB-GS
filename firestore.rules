@@ -181,14 +181,19 @@ service cloud.firestore {
       return cashierMember(storeId)
         && request.resource.data.keys().hasAll(['orderNumber', 'items', 'serviceType', 'channel',
           'customerName', 'guestId', 'guestPhone', 'tableNumber', 'queueReference', 'notes',
-          'subtotal', 'gross_amount', 'discountAmount', 'appliedPromotions', 'total', 'net_amount',
+          'subtotal', 'gross_amount', 'discountAmount', 'promoDiscount', 'voucherDiscount',
+          'discountBreakdown', 'appliedPromotions', 'total', 'amountDue', 'net_amount',
+          'netRevenue', 'taxBreakdown', 'taxConfigSnapshot', 'customerTaxAmount',
+          'deliveryFee', 'serviceCharge', 'tips',
           'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy', 'actorUid',
           'sourceModule', 'schemaVersion', 'storeId', 'salesOrderId'])
         && request.resource.data.keys().hasOnly([
           'transactionId', 'orderNumber', 'items', 'serviceType', 'channel', 'customerName', 'guestId',
           'guestPhone', 'tableNumber', 'queueReference', 'notes', 'subtotal', 'gross_amount',
-          'discountAmount', 'discount_type_id', 'voucherCode', 'voucherDiscount', 'appliedPromotions',
-          'total', 'net_amount', 'promotionTimeBasis', 'promotionEvaluatedAt', 'status',
+          'discountAmount', 'promoDiscount', 'discountBreakdown', 'discount_type_id',
+          'voucherCode', 'voucherDiscount', 'appliedPromotions', 'total', 'amountDue',
+          'net_amount', 'netRevenue', 'taxBreakdown', 'taxConfigSnapshot', 'customerTaxAmount',
+          'deliveryFee', 'serviceCharge', 'tips', 'promotionTimeBasis', 'promotionEvaluatedAt', 'status',
           'createdAt', 'updatedAt', 'createdBy', 'updatedBy', 'actorUid', 'sourceModule',
           'schemaVersion', 'storeId', 'salesOrderId'
         ])
@@ -211,8 +216,21 @@ service cloud.firestore {
         && request.resource.data.discountAmount >= 0
         && request.resource.data.discountAmount <= request.resource.data.subtotal
         && request.resource.data.total is number
-        && request.resource.data.net_amount == request.resource.data.total
-        && request.resource.data.total == request.resource.data.subtotal - request.resource.data.discountAmount
+        && request.resource.data.amountDue == request.resource.data.total
+        && request.resource.data.net_amount is number
+        && request.resource.data.net_amount == request.resource.data.subtotal - request.resource.data.discountAmount
+        && request.resource.data.customerTaxAmount is number
+        && request.resource.data.deliveryFee is number
+        && request.resource.data.serviceCharge is number
+        && request.resource.data.tips is number
+        && request.resource.data.total == request.resource.data.net_amount
+          + request.resource.data.customerTaxAmount
+          + request.resource.data.deliveryFee
+          + request.resource.data.serviceCharge
+          + request.resource.data.tips
+        && request.resource.data.discountBreakdown is map
+        && request.resource.data.taxBreakdown is map
+        && request.resource.data.taxConfigSnapshot is map
         && request.resource.data.appliedPromotions is list
         && (!('transactionId' in request.resource.data) || request.resource.data.transactionId == orderId)
         && request.resource.data.salesOrderId == orderId
