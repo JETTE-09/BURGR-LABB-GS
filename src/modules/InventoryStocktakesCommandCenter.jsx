@@ -18,7 +18,7 @@ const money = value => "₱" + Number(value || 0).toLocaleString("en-PH", { mini
 const qty = (value, unit) => Number(value || 0).toLocaleString("en-PH", { maximumFractionDigits: 3 }) + " " + (unit || "unit");
 const dateLabel = value => value?.toDate ? value.toDate().toLocaleString() : "—";
 const rowZone = item => item.zone || "Unassigned";
-const costOf = item => item.costPrice == null || item.costPrice === "" ? null : (Number.isFinite(Number(item.costPrice)) ? Number(item.costPrice) : null);
+const costOf = item => { const raw = item.costPrice ?? item.weightedAverageCost ?? item.averageCost ?? item.unitCost ?? item.costPerUnit; return raw == null || raw === "" || !Number.isFinite(Number(raw)) || Number(raw) < 0 ? null : Number(raw); };
 
 export default function InventoryStocktakesCommandCenter() {
   const [items, setItems] = useState([]);
