@@ -292,6 +292,6 @@ test("POS entry points share one transaction ID across sales and kitchen records
     assert.match(source, /schemaVersion:\s*1/);
     assert.match(source, /sourceModule:/);
     assert.match(source, /updatedBy:/);
-    assert.match(source, /actorUid:/);
+    assert.match(source, /actorUid(?::|,)/);
   }
 });
