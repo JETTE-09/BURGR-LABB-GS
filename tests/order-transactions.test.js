@@ -314,3 +314,56 @@ test("cashier KDS recall reopens a ready order and resets selected item state", 
   assert.equal(kitchen.kdsItemStates["0"].status, "queued");
   assert.ok(kitchen.recalledAt);
 });
+
+
+test("completion expands made-to-order sub-recipes and deducts stocked prep components", async () => {
+  const id = `nested-recipe-${++sequence}`;
+  const db = env.authenticatedContext("manager").firestore();
+  const base = `stores/${store}`;
+  await env.withSecurityRulesDisabled(async ctx => {
+    const admin = ctx.firestore();
+    await setDoc(doc(admin, `${base}/inventory/combo`), {
+      name: "Prep Combo", isMenuItem: true, active: true,
+      stockMode: "made_to_order", recipe: [
+        { ingredientId: "sauce-prep", quantity: 1, unit: "portion" },
+        { ingredientId: "stocked-patty", quantity: 2, unit: "portion" }
+      ]
+    });
+    await setDoc(doc(admin, `${base}/inventory/sauce-prep`), {
+      name: "Sauce Prep", recordType: "sub_recipe", active: true,
+      stockMode: "made_to_order", unit: "portion",
+      recipe: [{ ingredientId: "mayo", quantity: 3, unit: "ml" }]
+    });
+    await setDoc(doc(admin, `${base}/inventory/stocked-patty`), {
+      name: "Prepared Patty", recordType: "sub_recipe", active: true,
+      stockMode: "stocked", unit: "portion", stockOnHand: 5
+    });
+    await setDoc(doc(admin, `${base}/inventory/mayo`), {
+      name: "Mayonnaise", recordType: "raw_material", active: true,
+      unit: "ml", stockOnHand: 20
+    });
+    const items = [{
+      id: "combo", productId: "combo", name: "Prep Combo", quantity: 1,
+      stockMode: "made_to_order",
+      recipe: [
+        { ingredientId: "sauce-prep", quantity: 1, unit: "portion" },
+        { ingredientId: "stocked-patty", quantity: 2, unit: "portion" }
+      ]
+    }];
+    await setDoc(doc(admin, `${base}/sales/${id}`), {
+      orderNumber: id, status: "ready", items, total: 100
+    });
+    await setDoc(doc(admin, `${base}/kitchen/${id}`), {
+      orderNumber: id, status: "ready", items, total: 100
+    });
+  });
+
+  await updateOrderStatusTransaction({ db, store, orderId: id, status: "completed", actorUid: "manager" });
+  assert.equal((await read({ db, base }, "inventory/mayo")).stockOnHand, 17);
+  assert.equal((await read({ db, base }, "inventory/stocked-patty")).stockOnHand, 3);
+  assert.equal((await read({ db, base }, "inventory/sauce-prep")).stockOnHand, undefined);
+  const mayoMoves = await getDocs(collection(db, `${base}/inventory/mayo/movements`));
+  const pattyMoves = await getDocs(collection(db, `${base}/inventory/stocked-patty/movements`));
+  assert.equal(mayoMoves.docs[0].data().type, "recipe_sale");
+  assert.equal(pattyMoves.docs[0].data().type, "sale");
+});
