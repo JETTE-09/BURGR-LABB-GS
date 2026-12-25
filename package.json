@@ -19,7 +19,8 @@
     "test:cash-management": "firebase emulators:exec --only firestore \"node --test tests/cash-management-transactions.test.js\" --project burgr-labb-gs",
     "test:sales-ledger": "firebase emulators:exec --only firestore \"node --test tests/sales-ledger-transactions.test.js\" --project burgr-labb-gs",
     "test:expenses-payables": "firebase emulators:exec --only firestore \"node --test tests/expenses-payables.test.js tests/purchasing-grn.test.js\" --project burgr-labb-gs",
-    "test:accounting-tax": "firebase emulators:exec --only firestore \"node --test tests/accounting-tax.test.js\" --project burgr-labb-gs"
+    "test:accounting-tax": "firebase emulators:exec --only firestore \"node --test tests/accounting-tax.test.js\" --project burgr-labb-gs",
+    "test:store-config": "node --test tests/store-config.test.js"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.2",
