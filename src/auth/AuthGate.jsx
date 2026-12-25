@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
 import { auth, db } from "../firebase";
+import { STORE_ROOT } from "../config/store";
 
 export default function AuthGate({ children }) {
   const [user, setUser] = useState(null);
@@ -17,7 +18,7 @@ export default function AuthGate({ children }) {
     setMember(null);
     if (nextUser) {
       try {
-        const ref = doc(db, "stores", "burgr-labb", "members", nextUser.uid);
+        const ref = doc(db, ...STORE_ROOT, "members", nextUser.uid);
         const snap = await getDoc(ref);
         if (snap.exists() && snap.data().active === true) setMember(snap.data());
       } catch {
