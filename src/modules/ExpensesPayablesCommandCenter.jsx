@@ -19,6 +19,7 @@ const dueDays=b=>{const d=dateOf(b.dueDate);return d?Math.floor((new Date(today(
 const billStatus=b=>{if(b.status==="disputed"||b.disputed===true)return "Disputed";if(b.status==="draft")return "Draft";if(b.status==="pending_approval"||b.approvalStatus==="pending")return "Pending Approval";if(balanceOf(b)<=.009)return "Paid";if(Number(b.paidAmount||0)>0)return "Partially Paid";const late=dueDays(b);return late!==null&&late>0?"Overdue":b.status==="scheduled"?"Scheduled":"Unpaid";};
 const csv=(name,rows)=>{const body=rows.map(r=>r.map(v=>'"'+String(v??"").replaceAll('"','""')+'"').join(",")).join("\r\n");const url=URL.createObjectURL(new Blob(["\ufeff"+body],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);};
 const expenseCategory=e=>e.category||e.accountCode||"Uncategorised";
+const taxClassOf=r=>{const v=String(r.taxStatus||r.supplierTaxStatus||"").toLowerCase();if(!v)return "not_recorded";if(["vatable","vat_registered","vat"].includes(v))return "VATable";if(["vat-exempt","vat_exempt"].includes(v))return "VAT-Exempt";if(["zero-rated","zero_rated"].includes(v))return "Zero-Rated";if(["non-vat","non_vat"].includes(v))return "Non-VAT";return r.taxStatus||r.supplierTaxStatus;};
 const isOpen=b=>balanceOf(b)>.009&&billStatus(b)!=="Pending Approval";
 
 export default function ExpensesPayablesCommandCenter(){
@@ -62,14 +63,14 @@ export default function ExpensesPayablesCommandCenter(){
   if(from&&d&&d<from&&(!due||due<from))return false;if(to&&d&&d>to&&(!due||due>to))return false;
   if(branch!=="all"&&r.branch!==branch)return false;if(cost!=="all"&&!String(r.costCenter).toLowerCase().includes(cost.toLowerCase()))return false;
   if(status!=="all"&&r.status.toLowerCase().replaceAll(" ","_")!==status)return false;
-  const recordedTax=r.raw.taxStatus||r.raw.supplierTaxStatus||"not_recorded";if(taxClass!=="all"&&recordedTax!==taxClass)return false;
+  const recordedTax=taxClassOf(r.raw);if(taxClass!=="all"&&recordedTax!==taxClass)return false;
   if(agingOnly&&!(r.kind==="bill"&&r.balance>0&&dueDays(r.raw)!==null&&dueDays(r.raw)>=0))return false;
   if(mode==="ap"&&!(r.kind==="bill"&&isOpen(r.raw)))return false;
   if(mode==="aging"&&!(r.kind==="bill"&&r.balance>0&&dueDays(r.raw)!==null))return false;
   if(mode==="opex"&&r.kind!=="expense")return false;
   if(mode==="recurring"&&!r.raw.recurringTemplate&&!r.raw.recurring)return false;
   if(mode==="paid"&&r.status!=="Paid")return false;
-  if(mode==="all"&&false)return false;
+  
   return !search||r.search.includes(search.toLowerCase());
  }),[rows,from,to,branch,cost,status,taxClass,agingOnly,mode,search]);
  useEffect(()=>setPage(0),[mode,search,from,to,branch,cost,status,agingOnly]);
@@ -102,6 +103,8 @@ export default function ExpensesPayablesCommandCenter(){
   if(createType==="bill"&&!supplier)return setError("Select an active supplier.");
   if(value>=500&&createType==="expense"&&!access.owner)return setError("Expenses of ₱500 or more require Owner approval.");
   if(form.ewtAmount&&(!Number.isFinite(Number(form.ewtAmount))||Number(form.ewtAmount)<0||Number(form.ewtAmount)>value))return setError("EWT amount must be between zero and the gross amount.");
+  if(form.ewtRate!==""&&(!Number.isFinite(Number(form.ewtRate))||Number(form.ewtRate)<0||Number(form.ewtRate)>100))return setError("EWT rate must be between 0 and 100%.");
+  if(form.inputVat!==""&&(!Number.isFinite(Number(form.inputVat))||Number(form.inputVat)<0))return setError("Input tax cannot be negative.");
   setBusy(true);
   try{
    if(createType==="bill"){
@@ -117,7 +120,7 @@ export default function ExpensesPayablesCommandCenter(){
     setMessage(approved?"Supplier bill recorded.":"Supplier bill submitted for manager approval.");
    }else{
     const owner=access.owner;
-    await addDoc(collection(db,"stores",STORE,"finance","expenses","records"),{
+    const expenseRef=await addDoc(collection(db,"stores",STORE,"finance","expenses","records"),{
      description:form.description.trim(),category:form.category,accountCode:form.category,costCenter:form.costCenter,branchName:form.branchName||null,
      amount:value,expenseDate:form.billDate,incurredAt:Timestamp.fromDate(new Date(form.billDate+"T12:00:00")),dueDate:form.dueDate||null,
      fundingSource:form.fundingSource,receiptUrl:form.receiptUrl.trim()||null,supplierName:form.payee.trim()||null,payee:form.payee.trim()||null,supplierReference:form.reference.trim()||null,
@@ -220,7 +223,7 @@ export default function ExpensesPayablesCommandCenter(){
       {inspectorTab==="tax"&&<><section><h3>Tax and withholding fields</h3><div className="epc-detail"><span>Tax status</span><b>{selectedRow.raw.taxStatus||selectedRow.raw.supplierTaxStatus||"Not recorded"}</b></div><div className="epc-detail"><span>Input VAT</span><b>{selectedRow.raw.inputVat===undefined||selectedRow.raw.inputVat===null?"Not recorded":money(selectedRow.raw.inputVat)}</b></div><div className="epc-detail"><span>EWT rate</span><b>{selectedRow.raw.ewtRate===undefined||selectedRow.raw.ewtRate===null?"Not recorded":selectedRow.raw.ewtRate+"%"}</b></div><div className="epc-detail"><span>EWT amount</span><b>{selectedRow.raw.ewtAmount===undefined?"Not recorded":money(selectedRow.raw.ewtAmount)}</b></div><div className="epc-detail"><span>EWT code</span><b>{selectedRow.raw.ewtCode||"Not recorded"}</b></div></section>
        <section><h3>PO / GRN three-way match</h3><div className="epc-detail"><span>Linked PO</span><b>{linkedPO?.poNumber||selectedRow.raw.poId||"Not linked"}</b></div><div className="epc-detail"><span>Linked GRN</span><b>{linkedGRN?.id||selectedRow.raw.grnId||"Not linked"}</b></div><div className="epc-detail"><span>PO total</span><b>{linkedPO?money(linkedPO.total):"Unavailable"}</b></div><div className="epc-detail"><span>GRN invoice amount</span><b>{linkedGRN?.invoice?.amount!==undefined?money(linkedGRN.invoice.amount):"Not recorded"}</b></div><p>Matching is displayed from linked records only. Quantity and price variances require review; no automatic match is asserted.</p></section></>}
       {inspectorTab==="payments"&&<><section><h3>Payment history & allocations</h3>{relatedPayments.length?relatedPayments.map(p=><div className="epc-detail" key={p.id}><div><b>{money(p.amount)}</b><small>{p.method||"Method not recorded"} · {p.reference||"No reference"} · {p.paymentDate||stamp(p.createdAt)}</small></div><span>{p.paymentRunId?"Batch run": "Bill payment"}</span></div>):<p>No payments are recorded against this bill.</p>}</section>
-       {selectedRow.kind==="bill"&&selectedRow.balance>0&&selectedRow.status!=="Disputed"&&selectedRow.status!=="Pending Approval"&&access.purchasingWrite&&<form className="epc-payment-form" onSubmit={e=>{e.preventDefault();recordPayment(selectedRow.raw);}}><h3>Record payment</h3><label>Amount (₱)<input type="number" min="0.01" max={selectedRow.balance} step="0.01" value={paymentForm.amount} onChange={e=>setPaymentForm(v=>({...v,amount:e.target.value}))} placeholder={String(selectedRow.balance.toFixed(2))}/></label><label>Method<select value={paymentForm.method} onChange={e=>setPaymentForm(v=>({...v,method:e.target.value}))}><option>Bank Transfer</option><option>GCash / Maya</option><option>Check</option><option>Credit Memo</option><option>Cash (Back-office Safe)</option></select></label><label>Reference<input value={paymentForm.reference} onChange={e=>setPaymentForm(v=>({...v,reference:e.target.value}))}/></label><label>Payment date<input type="date" value={paymentForm.date} onChange={e=>setPaymentForm(v=>({...v,date:e.target.value}))}/></label><button className="epc-primary" disabled={busy}>Post Payment</button></form>}
+       {selectedRow.kind==="bill"&&selectedRow.balance>0&&selectedRow.status!=="Disputed"&&selectedRow.status!=="Pending Approval"&&access.purchasingWrite&&<form className="epc-payment-form" onSubmit={e=>{e.preventDefault();recordPayment(selectedRow.raw);}}><h3>Record payment</h3><label>Amount (₱)<input type="number" min="0.01" max={selectedRow.balance} step="0.01" value={paymentForm.amount} onChange={e=>setPaymentForm(v=>({...v,amount:e.target.value}))} placeholder={String(selectedRow.balance.toFixed(2))}/></label><label>Method<select value={paymentForm.method} onChange={e=>setPaymentForm(v=>({...v,method:e.target.value}))}><option>Bank Transfer</option><option>GCash / Maya</option><option>Check</option><option>Credit Memo</option>{access.manager&&<option>Cash (Back-office Safe)</option>}</select></label><label>Reference<input value={paymentForm.reference} onChange={e=>setPaymentForm(v=>({...v,reference:e.target.value}))}/></label><label>Payment date<input type="date" value={paymentForm.date} onChange={e=>setPaymentForm(v=>({...v,date:e.target.value}))}/></label><button className="epc-primary" disabled={busy}>Post Payment</button></form>}
       </>}
       {inspectorTab==="audit"&&<><section><h3>Creation and approval</h3><div className="epc-detail"><span>Created by</span><b>{selectedRow.raw.createdBy||"Not recorded"}</b></div><div className="epc-detail"><span>Created</span><b>{stamp(selectedRow.raw.createdAt)}</b></div><div className="epc-detail"><span>Approved by</span><b>{selectedRow.raw.approvedBy||"Not recorded"}</b></div><div className="epc-detail"><span>Approved at</span><b>{stamp(selectedRow.raw.approvedAt)}</b></div></section><section><h3>Audit events</h3>{access.auditRead?audits.filter(a=>a.entityId===selectedRow.id).slice(0,20).map(a=><div className="epc-detail" key={a.id}><div><b>{a.action||a.entityType}</b><small>{a.actorUid||"Unknown actor"} · {stamp(a.createdAt)}</small></div></div>):<p>Detailed audit events require Admin audit-read permission. Source attribution above remains visible where stored.</p>}</section></>}
      </div>
