@@ -147,3 +147,34 @@ test("audit records share required actor, entity, details and timestamp fields",
     action: "record_created", entityType: "customer", entityId: "customer-1", createdAt
   }), /actor UID/);
 });
+
+
+test("all known audit-writing modules use the shared versioned audit builder", () => {
+  const auditWriters = [
+    "src/modules/AdminSecurity.jsx",
+    "src/modules/RBACCommandCenter.jsx",
+    "src/modules/AuditLogForensics.jsx",
+    "src/modules/SettingsHardwareWorkbench.jsx",
+    "src/modules/DataManagement.jsx",
+    "src/modules/TransactionsSalesLedgerCommandCenter.jsx",
+    "src/modules/ExpensesPayablesCommandCenter.jsx",
+    "src/modules/AccountingTaxCommandCenter.jsx",
+    "src/modules/PurchasingCommandCenter.jsx",
+    "src/modules/SuppliersCommandCenter.jsx",
+    "src/modules/CustomersCommandCenter.jsx",
+    "src/services/financeTransactions.js",
+    "src/services/workforceTransactions.js",
+    "src/services/purchasingTransactions.js",
+    "src/services/salesLedgerTransactions.js"
+  ];
+  for (const file of auditWriters) {
+    const source = readFileSync(join(process.cwd(), file), "utf8");
+    assert.match(source, /buildAuditRecord\s*\(/, `${file} must use the shared audit builder.`);
+    const rawWrites = source.split("\n").filter(line =>
+      /auditLogs|auditRef\(\)/.test(line)
+      && /addDoc|setDoc|tx\.set/.test(line)
+      && !/buildAuditRecord/.test(line)
+    );
+    assert.deepEqual(rawWrites, [], `${file} contains an audit write that bypasses the shared audit builder.`);
+  }
+});
