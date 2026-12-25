@@ -17,3 +17,5 @@
 .atc-statement-tabs{display:flex;gap:5px;padding:10px 12px;border-bottom:1px solid var(--line)}.atc-statement-tabs button{border:1px solid var(--line);background:var(--bg);color:var(--muted);border-radius:6px;padding:7px 11px;font-size:9px;font-weight:700}.atc-statement-tabs button.active{background:var(--gold2);color:var(--hero-text);border-color:transparent}
 .atc-journal-line{grid-template-columns:1.2fr .9fr .8fr .7fr .65fr .65fr 28px}
 @media(max-width:820px){.atc-journal-line{grid-template-columns:1fr 1fr}.atc-journal-line select,.atc-journal-line input:nth-child(2){grid-column:1/-1}}
+
+.atc-tax-tabs button{border:1px solid var(--line);border-radius:6px;background:var(--gold2);color:var(--hero-text);padding:6px 9px;font-size:8px;font-weight:700}
