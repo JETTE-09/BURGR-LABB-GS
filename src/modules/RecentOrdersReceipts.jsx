@@ -2,6 +2,7 @@ import React,{useEffect,useMemo,useState} from "react";
 import {auth,db} from "../firebase";
 import { STORE_ID, STORE_ROOT } from "../config/store";
 import { buildAuditRecord } from "../services/auditRecords.js";
+import { postSaleToLedger } from "../services/salesLedgerTransactions.js";
 import {collection,doc,onSnapshot,runTransaction,serverTimestamp} from "firebase/firestore";
 import {Search,Printer,ReceiptText,FileDown,RefreshCw,CalendarDays,ShieldCheck,ChevronDown,ExternalLink,Clock3,Wallet,RotateCcw,FileText} from "lucide-react";
 import "./recent-orders-receipts.css";
@@ -15,36 +16,44 @@ const tenderName=t=>t?.method||t?.type||t?.provider||t?.paymentMethod||"Payment"
 const statusOf=o=>String(o?.status||o?.paymentStatus||"open").toLowerCase().replace(/[ -]/g,"_");
 const channelOf=o=>String(o?.serviceType||o?.channel||o?.orderType||"Unspecified");
 const orderLabel=o=>o?.receiptNumber||o?.invoiceNumber||o?.orNumber||o?.orderNumber||o?.id||"Unnumbered";
-const amountOf=o=>Number(o?.net_amount??o?.netTotal??o?.total??o?.grandTotal??0);
+const amountOf=o=>Number(o?.amountDue??o?.total??o?.grandTotal??o?.net_amount??o?.netTotal??0);
 const lineItems=o=>Array.isArray(o?.items)?o.items:Array.isArray(o?.lines)?o.lines:[];
 const tenderRows=o=>Array.isArray(o?.tenders)?o.tenders:Array.isArray(o?.payments)?o.payments:[];
-const settled=o=>["paid","settled","completed","closed"].includes(statusOf(o))||o?.paymentStatus==="paid";
+const settled=o=>["paid","settled"].includes(String(o?.paymentStatus||o?.settlementStatus||"").toLowerCase())||Boolean(o?.ledgerRecordId);
 const refunded=o=>["refunded","partially_refunded","voided","cancelled","comp"].includes(statusOf(o));
 
 export default function RecentOrdersReceipts(){
- const [orders,setOrders]=useState([]),[ledger,setLedger]=useState([]),[readings,setReadings]=useState([]),[member,setMember]=useState(null),[settings,setSettings]=useState({});
+ const [orders,setOrders]=useState([]),[ledger,setLedger]=useState([]),[readings,setReadings]=useState([]),[sessions,setSessions]=useState([]),[member,setMember]=useState(null),[settings,setSettings]=useState({});
  const [query,setQuery]=useState(""),[from,setFrom]=useState(dayKey(new Date())),[to,setTo]=useState(dayKey(new Date()));
  const [channel,setChannel]=useState("All Channels"),[status,setStatus]=useState("All Statuses"),[shift,setShift]=useState("All Shifts"),[branch,setBranch]=useState("All Branches");
  const [savedView,setSavedView]=useState("Custom"),[selectedId,setSelectedId]=useState(""),[page,setPage]=useState(1),[selectedRows,setSelectedRows]=useState([]);
  const [events,setEvents]=useState([]),[control,setControl]=useState({reprintCount:0}),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
- const [receiptOpen,setReceiptOpen]=useState(false),[reprintNo,setReprintNo]=useState(0);
+ const [receiptOpen,setReceiptOpen]=useState(false),[reprintNo,setReprintNo]=useState(0),[paymentOpen,setPaymentOpen]=useState(false),[paymentLines,setPaymentLines]=useState([{type:"cash",amount:"",referenceNumber:"",network:"",last4:"",approvalCode:"",platformOrderId:"",feeAmount:""}]),[selectedShiftId,setSelectedShiftId]=useState("");
  useEffect(()=>{
   const stops=[];
   const watch=(path,fn,label)=>stops.push(onSnapshot(path,fn,e=>setError(label+": "+e.message)));
   watch(collection(db,...ROOT,"sales"),s=>setOrders(s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(asDate(b.createdAt)?.getTime()||0)-(asDate(a.createdAt)?.getTime()||0))),"Sales access");
   watch(collection(db,...ROOT,"finance","salesLedger","records"),s=>setLedger(s.docs.map(d=>({id:d.id,...d.data()}))),"Sales ledger access");
   watch(collection(db,...ROOT,"finance","cashReadings","records"),s=>setReadings(s.docs.map(d=>({id:d.id,...d.data()}))),"Z-reading access");
+  watch(collection(db,...ROOT,"finance","cashSessions","records"),s=>setSessions(s.docs.map(d=>({id:d.id,...d.data()}))),"Cash shift access");
   if(auth.currentUser?.uid)watch(doc(db,...ROOT,"members",auth.currentUser.uid),s=>setMember(s.exists()?{id:s.id,...s.data()}:null),"Staff access");
   watch(doc(db,...ROOT,"finance","accountingSettings"),s=>setSettings(s.exists()?s.data():{}),"Tax settings access");
   return()=>stops.forEach(stop=>stop());
  },[]);
+ const isSettled=o=>settled(o)||ledger.some(x=>x.transactionId===o.id||x.sourceSaleId===o.id||x.orderId===o.id);
+ const myOpenShifts=sessions.filter(s=>s.status==="open"&&s.cashierUid===auth.currentUser?.uid);
+ const selectedShift=myOpenShifts.find(s=>s.id===selectedShiftId)||myOpenShifts[0]||null;
+ const memberRole=String(member?.role||"").toLowerCase();
+ const manager=member?.active===true&&["owner","manager"].includes(memberRole);
+ const canSettle=member?.active===true&&(memberRole==="owner"||(member?.permissions?.finance?.write===true&&member?.permissions?.sales?.write===true));
+ useEffect(()=>{if(!myOpenShifts.some(s=>s.id===selectedShiftId))setSelectedShiftId(myOpenShifts[0]?.id||"");},[sessions,selectedShiftId]);
  const branches=useMemo(()=>["All Branches",...new Set(orders.map(o=>o.branchName||o.branchId).filter(Boolean))],[orders]);
  const shifts=useMemo(()=>["All Shifts",...new Set([...orders.map(o=>o.shiftId||o.zReadingId),...readings.map(r=>r.shiftId||r.id)].filter(Boolean).map(String))],[orders,readings]);
  const filtered=useMemo(()=>{
   const q=query.trim().toLowerCase();
   return orders.filter(o=>{
    const date=dayKey(o.businessDate||o.createdAt),st=statusOf(o),channelMatch=channel==="All Channels"||channelOf(o).toLowerCase().includes(channel.toLowerCase());
-   const statusMatch=status==="All Statuses"||(status==="Paid / Settled"&&settled(o))||(status==="Open / Unsettled"&&!settled(o)&&!refunded(o))||(status==="Split"&&(st.includes("split")||tenderRows(o).length>1))||(status==="Partially Refunded"&&st==="partially_refunded")||(status==="Refunded"&&st==="refunded")||(status==="Voided"&&["voided","cancelled"].includes(st))||(status==="Comp"&&st==="comp");
+   const statusMatch=status==="All Statuses"||(status==="Paid / Settled"&&isSettled(o))||(status==="Open / Unsettled"&&!isSettled(o)&&!refunded(o))||(status==="Split"&&(st.includes("split")||tenderRows(o).length>1))||(status==="Partially Refunded"&&st==="partially_refunded")||(status==="Refunded"&&st==="refunded")||(status==="Voided"&&["voided","cancelled"].includes(st))||(status==="Comp"&&st==="comp");
    const shiftId=String(o.shiftId||o.zReadingId||"");const shiftMatch=shift==="All Shifts"||shiftId===shift;
    const branchValue=o.branchName||o.branchId||"";const branchMatch=branch==="All Branches"||String(branchValue)===branch;
    const dateMatch=(!from||date>=from)&&(!to||date<=to);
@@ -53,7 +62,7 @@ export default function RecentOrdersReceipts(){
    const hay=[o.id,orderLabel(o),o.orderNumber,o.queueNumber,o.buzzerNumber,o.dailyQueueNumber,o.externalReference,o.externalRef,o.channelReference,o.paymentReference,o.tableNumber,o.tableId,o.checkId,o.customerName,o.guestName,o.guestPhone,o.phone,o.createdByName,o.cashierName,o.serverName,channelOf(o),tenders,items].join(" ").toLowerCase();
    return channelMatch&&statusMatch&&shiftMatch&&branchMatch&&dateMatch&&(!q||hay.includes(q));
   });
- },[orders,query,from,to,channel,status,shift,branch]);
+ },[orders,ledger,query,from,to,channel,status,shift,branch]);
  const pageRows=filtered.slice(0,page*PAGE_SIZE);
  const selected=filtered.find(o=>o.id===selectedId)||pageRows[0]||null;
  const ticket=selected?ledger.find(x=>x.orderId===selected.id||x.transactionId===selected.id||x.receiptId===selected.id)||null:null;
@@ -69,14 +78,14 @@ export default function RecentOrdersReceipts(){
   const gross=filtered.reduce((n,o)=>n+Number(o.gross_amount??o.grossTotal??o.subtotal??o.total??0),0);
   const discounts=filtered.reduce((n,o)=>n+Number(o.discountAmount??o.discount_total??o.discountsTotal??0),0);
   const reversals=filtered.filter(refunded),reversalValue=reversals.reduce((n,o)=>n+Number(o.refundAmount??o.refundedAmount??(statusOf(o)==="voided"?amountOf(o):0)),0);
-  const settledValue=filtered.filter(settled).reduce((n,o)=>n+amountOf(o),0),pending=filtered.filter(o=>!settled(o)&&!refunded(o)).reduce((n,o)=>n+amountOf(o),0);
+  const settledValue=filtered.filter(isSettled).reduce((n,o)=>n+amountOf(o),0),pending=filtered.filter(o=>!isSettled(o)&&!refunded(o)).reduce((n,o)=>n+amountOf(o),0);
   return {gross,discounts,reversals:reversals.length,reversalValue,settledValue,pending};
- },[filtered]);
+ },[filtered,ledger]);
  const clearFilters=()=>{setQuery("");setFrom("");setTo("");setChannel("All Channels");setStatus("All Statuses");setShift("All Shifts");setBranch("All Branches");setSavedView("Custom");setPage(1);};
  const applyView=v=>{setSavedView(v);setPage(1);if(v==="Today's Exceptions"){setFrom(dayKey(new Date()));setTo(dayKey(new Date()));setStatus("Voided");}else if(v==="SC/PWD Receipts"){setFrom("");setTo("");setStatus("All Statuses");setQuery("senior");}else if(v==="Unsettled Tenders"){setFrom("");setTo("");setStatus("Open / Unsettled");setQuery("");}else clearFilters();};
  const exportCsv=()=>{
   const cols=["Timestamp","Shift / Z-Day","Receipt / Invoice","Order ID","Channel","Table / Queue","Items","Cashier / Server","Payment Method","Net Total","Status"];
-  const rows=filtered.map(o=>[stamp(o.createdAt),o.shiftId||o.zReadingId||"",orderLabel(o),o.id,channelOf(o),o.tableNumber||o.queueNumber||o.buzzerNumber||"",lineItems(o).map(i=>Number(i.quantity||1)+"x "+(i.name||i.productName||"Item")).join("; "),o.cashierName||o.serverName||o.createdByName||o.createdBy||"",tenderRows(o).map(tenderName).join(" / "),amountOf(o),o.status||o.paymentStatus||"open"]);
+  const rows=filtered.map(o=>[stamp(o.createdAt),o.shiftId||o.zReadingId||"",orderLabel(o),o.id,channelOf(o),o.tableNumber||o.queueNumber||o.buzzerNumber||"",lineItems(o).map(i=>Number(i.quantity||1)+"x "+(i.name||i.productName||"Item")).join("; "),o.cashierName||o.serverName||o.createdByName||o.createdBy||"",tenderRows(o).map(tenderName).join(" / "),amountOf(o),o.paymentStatus||o.status||"unpaid"]);
   const csv=[cols,...rows].map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");
   const blob=new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="burgr-labb-orders-"+(from||"all")+"-"+(to||"all")+".csv";a.click();URL.revokeObjectURL(url);
  };
