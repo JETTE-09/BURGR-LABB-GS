@@ -438,6 +438,31 @@ service cloud.firestore {
         && request.resource.data.tenders is list;
       allow update, delete: if false;
     }
+    // Append-only payout reconciliation batches and investigation notes; posted sales and tender legs are never rewritten.
+    match /stores/{storeId}/finance/salesLedger/payoutBatches/records/{batchId} {
+      allow read: if permitted(storeId, 'finance', 'read');
+      allow create: if permitted(storeId, 'finance', 'write')
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.provider in ['GrabFood', 'Foodpanda', 'Card']
+        && request.resource.data.batchReference is string
+        && request.resource.data.grossAmount is number
+        && request.resource.data.feeAmount is number
+        && request.resource.data.netAmount is number
+        && request.resource.data.transactionIds is list
+        && request.resource.data.status == 'review_pending';
+      allow update, delete: if false;
+    }
+    match /stores/{storeId}/finance/salesLedger/discrepancies/records/{discrepancyId} {
+      allow read: if permitted(storeId, 'finance', 'read');
+      allow create: if permitted(storeId, 'finance', 'write')
+        && managerOrOwner(storeId)
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.transactionId is string
+        && request.resource.data.note is string
+        && request.resource.data.note.size() > 0
+        && request.resource.data.status == 'open';
+      allow update, delete: if false;
+    }
     match /stores/{storeId}/finance/salesLedger/adjustments/{adjustmentId} {
       allow read: if permitted(storeId, 'finance', 'read');
       allow create: if permitted(storeId, 'finance', 'write')
