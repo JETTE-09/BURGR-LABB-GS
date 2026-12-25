@@ -2,6 +2,7 @@ import {
   collection, doc, runTransaction, serverTimestamp
 } from "firebase/firestore";
 import { ORDER_STATUSES, ORDER_TRANSITIONS } from "../config/transactionLifecycle.js";
+import { assertStoreId } from "../config/store.js";
 
 export async function updateOrderStatusTransaction({
   db, store, orderId, status, actorUid = null
