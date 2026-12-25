@@ -196,3 +196,20 @@ test("branch-aware modules persist canonical branch identities", () => {
     assert.match(source, /resolveBranchIdentity/, `${file} must use the shared branch identity resolver.`);
   }
 });
+
+
+test("transaction services enforce domain-specific lifecycle contracts", () => {
+  const lifecycleServices = {
+    "src/services/orderTransactions.js": ["ORDER_STATUSES", "ORDER_TRANSITIONS"],
+    "src/services/financeTransactions.js": ["CASH_SHIFT_TRANSITIONS"],
+    "src/services/workforceTransactions.js": ["ATTENDANCE_STATUS_BY_EVENT", "ATTENDANCE_TRANSITIONS", "PAYROLL_TRANSITIONS"],
+    "src/services/purchasingTransactions.js": ["RECEIVABLE_PURCHASE_ORDER_STATUSES", "BLOCKED_SUPPLIER_BILL_PAYMENT_STATUSES"]
+  };
+  for (const [file, contracts] of Object.entries(lifecycleServices)) {
+    const source = readFileSync(join(process.cwd(), file), "utf8");
+    assert.match(source, /transactionLifecycle\.js/, `${file} must import shared lifecycle definitions.`);
+    for (const contract of contracts) {
+      assert.match(source, new RegExp(`\\b${contract}\\b`), `${file} must enforce ${contract}.`);
+    }
+  }
+});
