@@ -175,6 +175,18 @@ export async function postSaleToLedger({
     if (Math.abs(netTendered-amountDue)>0.01)
       throw new Error("Net tender after change does not match the amount due.");
     const cashNet = round(Math.max(0, cashAmount - changeGiven));
+    let remainingChange = changeGiven;
+    const settledTenderLines = tenderLines.map(line => {
+      if (line.type !== "cash" || remainingChange <= 0) return line;
+      const allocatedChange = round(Math.min(line.amount, remainingChange));
+      remainingChange = round(remainingChange - allocatedChange);
+      return {
+        ...line,
+        changeGiven: allocatedChange,
+        netExpectedPayout: round(line.netExpectedPayout - allocatedChange)
+      };
+    });
+    if (remainingChange > 0.01) throw new Error("Cash change could not be allocated to the cash tender lines.");
     if (cashAmount > 0) {
       if (!shiftRef || !shiftSnap?.exists() || shiftSnap.data().status !== "open")
         throw new Error("Cash tender requires an active cashier shift.");
@@ -206,13 +218,13 @@ export async function postSaleToLedger({
       taxBreakdown: normalizedTax, taxConfigSnapshot: sale.taxConfigSnapshot || {},
       outputVat, customerTaxAmount, discounts: storedDiscounts,
       totalCogs: cogs, cogsComplete, grossProfit: cogsComplete ? round(netSales-cogs) : null,
-      tenders: tenderLines, tenderTotal,
+      tenders: settledTenderLines, tenderTotal,
       grossTender: tenderTotal, netTendered, changeGiven,
       cashTendered: cashAmount, cashNet,
       paymentMethod: tenderLines.length === 1 ? tenderLines[0].type : "split",
-      paymentMethods: [...new Set(tenderLines.map(t => t.type))],
+      paymentMethods: [...new Set(settledTenderLines.map(t => t.type))],
       merchantFees: round(tenderLines.reduce((s,t)=>s+t.feeAmount,0)),
-      netExpectedPayout: round(tenderLines.reduce((s,t)=>s+t.netExpectedPayout,0)-changeGiven),
+      netExpectedPayout: round(settledTenderLines.reduce((s,t)=>s+t.netExpectedPayout,0)),
       businessDate, ...buildRecordMetadata({actorUid,timestamp:serverTimestamp()}),
       correctionOf: null, schemaVersion: 1
     };
@@ -225,7 +237,7 @@ export async function postSaleToLedger({
       balanceDue: 0,
       paymentMethod: header.paymentMethod,
       paymentMethods: header.paymentMethods,
-      tenders: tenderLines,
+      tenders: settledTenderLines,
       ledgerRecordId: id,
       ledgerDocumentNumber: header.ledgerDocumentNumber,
       receiptNumber: header.ledgerDocumentNumber,
