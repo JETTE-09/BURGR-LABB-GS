@@ -46,8 +46,8 @@ export default function PointOfSale() {
         }));
         setLoading(false);
       },e=>{setError("Menu access: "+e.message);setLoading(false)}),
-      onSnapshot(collection(db,"stores",STORE,"guests"),snap=>setGuests(snap.docs.map(d=>({id:d.id,...d.data()}))),()=>setGuests([])),
-      onSnapshot(collection(db,"stores",STORE,"guests","tables","records"),snap=>setTables(snap.docs.map(d=>({id:d.id,...d.data()}))),()=>setTables([]))
+      onSnapshot(collection(db,"stores",STORE,"guests"),snap=>setGuests(snap.docs.map(d=>({id:d.id,...d.data()}))),e=>setError("Customer access: "+e.message)),
+      onSnapshot(collection(db,"stores",STORE,"guests","tables","records"),snap=>setTables(snap.docs.map(d=>({id:d.id,...d.data()}))),e=>setError("Table access: "+e.message))
     ];
     return ()=>stops.forEach(stop=>stop());
   },[channel]);
