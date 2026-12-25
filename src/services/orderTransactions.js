@@ -291,6 +291,8 @@ export async function updateKitchenItemStateTransaction({
       orderUpdates.preparingAt = now;
     } else if (currentStatus === "ready" && status === "cooking") {
       orderUpdates.status = "preparing";
+      orderUpdates.acceptedAt = now;
+      orderUpdates.acceptedBy = actorUid;
       orderUpdates.preparingAt = now;
     } else if (currentStatus === "preparing" && allDone) {
       orderUpdates.status = "ready";
