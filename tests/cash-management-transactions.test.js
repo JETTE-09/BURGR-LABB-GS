@@ -33,6 +33,9 @@ test("cash shift enforces terminal lock and validates opening float",async()=>{
   await assert.rejects(()=>openCashDrawerTransaction({db,store,drawerName:"Main Drawer",cashierName:"Other",terminalId:"terminal-a",actorUid:"manager",openingFloat:1000}),/active cashier shift/);
   await assert.rejects(()=>openCashDrawerTransaction({db,store,drawerName:"Main Drawer",cashierName:"Other",terminalId:"terminal-b",actorUid:"manager",openingCounts:{500:1},openingFloat:500,previousLeftInDrawer:1000}),/Manager approval/);
   await closeCashShiftTransaction({db,store,sessionId:id,closingCounts:{1000:1,500:1},actualCash:1500,actorUid:"manager",terminalId:"terminal-a"});
+  const closed=(await getDoc(doc(db,`stores/${store}/finance/cashSessions/records/${id}`))).data();
+  assert.equal(closed.updatedBy,"manager");
+  assert.ok(closed.updatedAt);
   assert.ok(id);
 });
 
@@ -66,6 +69,8 @@ test("POS cash tender is idempotent and updates the active drawer once",async()=
   assert.equal(first,second);
   const session=(await getDoc(doc(db,`stores/${store}/finance/cashSessions/records/${shiftId}`))).data();
   assert.equal(session.cashSales,150);
+  assert.equal(session.updatedBy,"manager");
+  assert.ok(session.updatedAt);
   const movement=(await getDoc(doc(db,`stores/${store}/finance/cashMovements/records/${first}`))).data();
   assert.equal(movement.createdBy,"manager");
   assert.equal(movement.updatedBy,"manager");
