@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { auth, db } from "../firebase";
-import { STORE_ID } from "../config/store";
+import { STORE_ID, STORE_ROOT } from "../config/store";
 import {
   collection, doc, onSnapshot, runTransaction, serverTimestamp, setDoc, updateDoc
 } from "firebase/firestore";
@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 
 const STORE = STORE_ID;
-const ROOT = ["stores", STORE_ID];
+const ROOT = STORE_ROOT;
 const reservationsRef = () => collection(db, ...ROOT, "guests", "reservations", "records");
 const guestsRef = () => collection(db, ...ROOT, "guests");
 const tablesRef = () => collection(db, ...ROOT, "guests", "tables", "records");
