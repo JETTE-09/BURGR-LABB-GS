@@ -90,10 +90,11 @@ export default function PointOfSale() {
     if(!cart.length||busy)return;
     setBusy(true);setError("");setNotice("");
     try{
-      const salesRef=doc(collection(db,"stores",STORE,"sales")), kitchenRef=doc(collection(db,"stores",STORE,"kitchen"));
+      const salesRef=doc(collection(db,"stores",STORE,"sales")), kitchenRef=doc(db,"stores",STORE,"kitchen",salesRef.id);
       const orderNumber="BL-"+Date.now().toString().slice(-8);
       const items=cart.map(x=>({productId:x.id,name:x.name,quantity:x.quantity,price:x.unitPrice,basePrice:x.basePrice,category:x.category,modifiers:Object.entries(x.choices||{}).map(([k,v])=>({group:k,...v})),addOns:Object.entries(x.extras||{}).filter(([,v])=>v.quantity>0).map(([k,v])=>({name:k,quantity:v.quantity,price:v.price})),removals:x.removals||[],notes:x.kitchenNote||"",allergy:x.allergy===true,status:"new",station:x.station||"Assembly / Expo"}));
-      const payload={orderNumber,serviceType:channel,channel,customerName:customer||"",guestId:guestId||"",tableNumber:table||"",queueReference:context||"",items,total:subtotal,status:"new",createdAt:serverTimestamp(),updatedAt:serverTimestamp(),createdBy:auth.currentUser?.uid||"",source:"new-pos"};
+      const actorUid=auth.currentUser?.uid||"", now=serverTimestamp();
+      const payload={transactionId:salesRef.id,orderNumber,serviceType:channel,channel,customerName:customer||"",guestId:guestId||"",tableNumber:table||"",queueReference:context||"",items,total:subtotal,status:"new",createdAt:now,updatedAt:now,createdBy:actorUid,updatedBy:actorUid,actorUid,sourceModule:"pos",schemaVersion:1,source:"new-pos"};
       const batch=writeBatch(db);batch.set(salesRef,payload);batch.set(kitchenRef,{...payload,saleId:salesRef.id,items,station:"all",status:"new"});await batch.commit();
       setCart([]);setNotice("Sent to kitchen · "+orderNumber);
     }catch(e){setError("Could not send order: "+e.message)}finally{setBusy(false)}
