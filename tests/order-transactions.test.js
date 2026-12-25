@@ -62,9 +62,9 @@ async function fixture({ mode = "made_to_order", recipe = [{ ingredientId: "bun"
       stockOnHand: stock
     });
     await setDoc(doc(admin, `${base}/sales/${id}`), {
-      orderNumber: id, status, guestId, total,
+      orderNumber: id, status, guestId, total, subtotal: total, discountAmount: 0,
       items: [{
-        id: "burger", name: "Classic Burger", quantity,
+        id: "burger", name: "Classic Burger", quantity, price: total / quantity,
         stockMode: mode, recipe
       }]
     });
