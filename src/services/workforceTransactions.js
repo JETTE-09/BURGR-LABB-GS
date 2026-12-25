@@ -9,6 +9,7 @@ import { ATTENDANCE_STATUS_BY_EVENT, ATTENDANCE_TRANSITIONS, PAYROLL_TRANSITIONS
 export { PAYROLL_TRANSITIONS as payrollTransitions };
 
 function writeWorkforceAudit(tx, db, store, { action, entityType, entityId, actorUid, details = {} }) {
+  assertStoreId(store);
   const ref = doc(collection(db, `stores/${store}/auditLogs`));
   tx.set(ref, { action, entityType, entityId, actorUid, details, createdAt: serverTimestamp() });
 }
