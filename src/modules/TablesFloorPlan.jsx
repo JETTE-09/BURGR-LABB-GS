@@ -76,24 +76,24 @@ export default function TablesFloorPlan(){
  const dineRevenue=dineIn.reduce((n,o)=>n+amount(o),0);
  const seated=tables.filter(t=>activeStates.includes(String(t.status||"").toLowerCase())&&t.seatedAt);
  const avgTurn=seated.length?Math.round(seated.reduce((n,t)=>n+(now-ms(t.seatedAt))/60000,0)/seated.length):0;
- const run=async(fn,success)=>{setBusy(true);setError("");setNotice("");try{await fn();setNotice(success);}catch(e){setError(e.message||"The action could not be completed.");}finally{setBusy(false);}};
+ const run=async(fn,success)=>{setBusy(true);setError("");setNotice("");try{await fn();setNotice(success);return true;}catch(e){setError(e.message||"The action could not be completed.");return false;}finally{setBusy(false);}};
  const goPOS=()=>{const p=new URLSearchParams(location.search);p.set("section","sales");p.set("module","Point of Sale (POS)");history.pushState({},"",location.pathname+"?"+p);dispatchEvent(new PopStateEvent("popstate"));};
  async function createTable(e){
   e.preventDefault();if(!canManage)return setError("Manager permission is required.");
   if(!newName.trim())return setError("Enter a table name.");
-  await run(()=>addDoc(tablesRef(),{name:newName.trim(),seats:Math.max(1,Number(newSeats)||2),shape:newShape,status:"available",zoneId:zone,x:120+(zoneTables.length%5)*145,y:100+(Math.floor(zoneTables.length/5)%3)*120,createdAt:serverTimestamp(),createdBy:auth.currentUser?.uid||""}),"New table created.");
-  setNewTableOpen(false);setNewName("");
+  const ok=await run(()=>addDoc(tablesRef(),{name:newName.trim(),seats:Math.max(1,Number(newSeats)||2),shape:newShape,status:"available",zoneId:zone,x:120+(zoneTables.length%5)*145,y:100+(Math.floor(zoneTables.length/5)%3)*120,createdAt:serverTimestamp(),createdBy:auth.currentUser?.uid||""}),"New table created.");
+  if(!ok)return;setNewTableOpen(false);setNewName("");
  }
  async function seatParty(e,openAfter=false){
   e.preventDefault();if(!selected||!canManage)return setError("Supervisor permission is required.");
   if(Number(pax)<1||Number(pax)>Number(selected.seats||2))return setError("Party size must fit the table capacity.");
-  await run(()=>runTransaction(db,async tx=>{
+  const ok=await run(()=>runTransaction(db,async tx=>{
    const ref=doc(tablesRef(),selected.id),snap=await tx.get(ref);
    if(!snap.exists()||!["available","reserved"].includes(String(snap.data().status||"available")))throw Error("This table is no longer available.");
    const member=members.find(m=>m.id===serverId);
    tx.update(ref,{status:"occupied",currentGuestName:guestName.trim()||null,currentGuestCount:Number(pax),serverId:serverId||null,serverName:member?.displayName||member?.name||member?.fullName||null,assignedServer:member?.displayName||member?.name||null,allergyNote:allergy.trim()||null,seatedAt:serverTimestamp(),updatedAt:serverTimestamp(),updatedBy:auth.currentUser?.uid||""});
   }),selected.name+" seated. Open POS to start a check.");
-  setSeatOpen(false);setGuestName("");setAllergy("");if(openAfter)goPOS();
+  if(!ok)return;setSeatOpen(false);setGuestName("");setAllergy("");if(openAfter)goPOS();
  }
  async function changeStatus(table,status){
   if(!canManage)return setError("Supervisor permission is required.");
@@ -110,7 +110,7 @@ export default function TablesFloorPlan(){
   if(!selected||!destination||!canManage)return setError("Choose a destination and confirm manager permission.");
   const to=tables.find(t=>t.id===destination);
   if(!to||!selectedChecks.length)return setError("No open check or destination table was found.");
-  await run(()=>runTransaction(db,async tx=>{
+  const ok=await run(()=>runTransaction(db,async tx=>{
    const fromRef=doc(tablesRef(),selected.id),toRef=doc(tablesRef(),to.id);
    const [fromSnap,toSnap]=await Promise.all([tx.get(fromRef),tx.get(toRef)]);
    if(!fromSnap.exists()||!toSnap.exists()||!["available","reserved"].includes(String(toSnap.data().status||"available")))throw Error("Destination table is no longer available.");
@@ -121,12 +121,12 @@ export default function TablesFloorPlan(){
    tx.update(fromRef,{status:"available",currentGuestName:null,currentGuestCount:0,seatedAt:null,serverId:null,serverName:null,allergyNote:null,updatedAt:serverTimestamp()});
    tx.set(doc(collection(db,"stores",STORE,"auditLogs")),{action_type:"table_transfer",from_table_id:selected.id,to_table_id:to.id,order_ids:selectedChecks.map(o=>o.id),actorUid:auth.currentUser?.uid||"",createdAt:serverTimestamp()});
   }),"Open checks and linked kitchen tickets transferred to "+to.name+".");
-  setDestination("");
+  if(!ok)return;setDestination("");
  }
  async function saveLayout(){
   if(!canManage)return setError("Layout publishing is restricted to supervisors and managers.");
-  await run(()=>Promise.all(Object.entries(layoutDraft).map(([id,point])=>updateDoc(doc(tablesRef(),id),{...point,updatedAt:serverTimestamp(),updatedBy:auth.currentUser?.uid||""}))),"Floor layout published.");
-  setLayoutDraft({});setLayoutEdit(false);setMode("map");
+  const ok=await run(()=>Promise.all(Object.entries(layoutDraft).map(([id,point])=>updateDoc(doc(tablesRef(),id),{...point,updatedAt:serverTimestamp(),updatedBy:auth.currentUser?.uid||""}))),"Floor layout published.");
+  if(!ok)return;setLayoutDraft({});setLayoutEdit(false);setMode("map");
  }
  async function batchClean(){
   const eligible=tables.filter(t=>["dirty","needs_cleaning","turnover"].includes(String(t.status||"").toLowerCase())&&!checksFor(t).length&&!ticketsFor(t).some(k=>!cleanStates.includes(String(k.status||"").toLowerCase())));
