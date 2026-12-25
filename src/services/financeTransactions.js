@@ -53,7 +53,7 @@ function movementPath(db,store,id){return doc(db,`stores/${store}/finance/cashMo
 export async function openCashDrawerTransaction({
   db,store,drawerName,cashierName,openingCounts,openingFloat,actorUid,
   terminalId="default",managerApprovalId=null,previousLeftInDrawer=null,
-  businessDate=new Date().toISOString().slice(0,10),branchName="Main"
+  businessDate=new Date().toISOString().slice(0,10),branchName="Main",branchId=null
 }) {
   assertActor(actorUid);
   const name=clean(drawerName).replace(/\s+/g," ");
@@ -64,7 +64,7 @@ export async function openCashDrawerTransaction({
   if(previousLeftInDrawer!==null && Math.abs(total-assertMoney(previousLeftInDrawer,"Previous drawer balance"))>0.01 && !managerApprovalId) {
     throw new Error("Manager approval is required when the opening float differs from the previous shift's left-in-drawer amount.");
   }
-  const branch = resolveBranchIdentity({ branchName });
+  const branch = resolveBranchIdentity({ branchId, branchName });
   const key=drawerKey(terminalId), base=`stores/${store}/finance`;
   const lockRef=doc(db,`${base}/cashDrawerLocks/records/${key}`);
   const zLockRef=doc(db,`${base}/zLocks/records/${businessDate}`);
