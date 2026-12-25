@@ -7,6 +7,8 @@ import { resolveEntityId } from "../config/recordIdentity.js";
 import { buildAuditRecord } from "./auditRecords.js";
 import { buildRecordMetadata } from "./recordMetadata.js";
 import { requireActorUid, requireText } from "./recordValidation.js";
+import { DEFAULT_LOYALTY_CONFIG } from "./loyaltyRewards.js";
+import { prepareLoyaltyReward, applyLoyaltyReward } from "./loyaltyTransaction.js";
 
 export async function updateOrderStatusTransaction({
   db, store, orderId, status, actorUid = null, extraFields = {}
@@ -29,6 +31,20 @@ export async function updateOrderStatusTransaction({
     const current = salesSnap.data();
     const currentStatus = current.status || "new";
     const kitchenStatus = kitchenSnap.data().status || "new";
+    let loyaltyReward = null;
+    if (status === "completed" && current.guestId) {
+      const settingsRef = doc(db, "stores", store, "loyalty", "settings");
+      const settingsSnap = await tx.get(settingsRef);
+      loyaltyReward = await prepareLoyaltyReward(tx, {
+        db,
+        store,
+        orderId: transactionId,
+        guestId: current.guestId,
+        total: current.total ?? current.net_amount ?? current.netSales ?? 0,
+        config: settingsSnap.exists() ? settingsSnap.data() : DEFAULT_LOYALTY_CONFIG,
+        context: { channel: current.channel || current.serviceType || "dine_in" }
+      });
+    }
 
     if (!ORDER_STATUSES.includes(status))
       throw new Error("Invalid order status.");
@@ -237,11 +253,22 @@ export async function updateOrderStatusTransaction({
       ...updates,
       ...buildRecordMetadata({ actorUid, timestamp: now, existing: kitchenSnap.data() })
     });
+    if (loyaltyReward) {
+      applyLoyaltyReward(tx, loyaltyReward, {
+        orderNumber: current.orderNumber || transactionId,
+        actorUid,
+        now
+      });
+    }
     const auditRef = doc(collection(db, "stores", store, "auditLogs"));
     tx.set(auditRef, buildAuditRecord({
       action: "order_status_changed", entityType: "sales_order", entityId: transactionId,
       actorUid, sourceModule: "sales-kitchen", oldValue: currentStatus, newValue: status,
-      details: { orderNumber: current.orderNumber || transactionId }, createdAt: now
+      details: {
+        orderNumber: current.orderNumber || transactionId,
+        loyaltyPointsAwarded: loyaltyReward?.points || 0,
+        guestId: current.guestId || null
+      }, createdAt: now
     }));
     return status;
   });
