@@ -39,7 +39,11 @@ export async function updateOrderStatusTransaction({
         const now = serverTimestamp();
         tx.update(kitchenRef, {
           status: "completed",
-          completedAt: current.completedAt || now,
+          completedAt: now,
+          completedBy: actorUid,
+          updatedAt: now,
+          updatedBy: actorUid,
+          actorUid,
           ...buildRecordMetadata({ actorUid, timestamp: now, existing: kitchenSnap.data() })
         });
       }
