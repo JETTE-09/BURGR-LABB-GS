@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { auth, db } from "../firebase";
 import {
-  addDoc, collection, doc, onSnapshot, runTransaction, serverTimestamp, setDoc, updateDoc
+  collection, doc, onSnapshot, runTransaction, serverTimestamp, setDoc, updateDoc
 } from "firebase/firestore";
 import {
-  AlertTriangle, ArrowLeft, ArrowRight, CalendarDays, Check, ChevronDown, Clock3,
-  Download, ExternalLink, Filter, LayoutGrid, List, Plus, RefreshCw, Search,
+  AlertTriangle, ArrowLeft, ArrowRight, CalendarDays, Check,
+  Download, ExternalLink, Filter, LayoutGrid, List, Plus, Search,
   ShieldAlert, Users, Utensils, X
 } from "lucide-react";
 
@@ -44,7 +44,7 @@ export default function ReservationsCommandCenter(){
   const [search,setSearch]=useState("");
   const [selectedId,setSelectedId]=useState("");
   const [tableChoice,setTableChoice]=useState("");
-  const [showCreate,setShowCreate]=useState(false);
+  const [showCreate,setShowCreate]=useState(false);\n  const [editingId,setEditingId]=useState("");
   const [form,setForm]=useState({guestId:"",guestName:"",phone:"",email:"",date:dateKey(),time:"18:00",duration:"75",partySize:"2",zone:"Main Dining",table:"",source:"phone",tags:"",notes:""});
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
@@ -103,7 +103,7 @@ export default function ReservationsCommandCenter(){
 
   function moveDate(delta){const d=dateTime(selectedDate,"12:00");d.setDate(d.getDate()+delta);setSelectedDate(dateKey(d));}
   function navigate(section,module){const p=new URLSearchParams(window.location.search);p.set("section",section);p.set("module",module);window.history.pushState({},"",window.location.pathname+"?"+p.toString());window.dispatchEvent(new PopStateEvent("popstate"));}
-  function openCreate(){setError("");setNotice("");setForm({...form,date:selectedDate,guestId:"",guestName:"",phone:"",email:"",time:"18:00",duration:"75",partySize:"2",zone:"Main Dining",table:"",source:"phone",tags:"",notes:""});setShowCreate(true);}
+  function openCreate(){setEditingId("");setError("");setNotice("");setForm({...form,date:selectedDate,guestId:"",guestName:"",phone:"",email:"",time:"18:00",duration:"75",partySize:"2",zone:"Main Dining",table:"",source:"phone",tags:"",notes:""});setShowCreate(true);}\n  function openEdit(item){setEditingId(item.id);setError("");setNotice("");setForm({guestId:item.guestId||"",guestName:item.guestName||"",phone:item.phone||"",email:item.email||"",date:item.date||selectedDate,time:item.time||"18:00",duration:String(item.duration||75),partySize:String(item.partySize||2),zone:item.zone||"Main Dining",table:item.tableId||"",source:item.source||"phone",tags:Array.isArray(item.tags)?item.tags.join(", "):"",notes:item.notes||""});setShowCreate(true);}
   async function createReservation(e){
     e.preventDefault();setBusy(true);setError("");setNotice("");
     try{
@@ -167,8 +167,8 @@ export default function ReservationsCommandCenter(){
   const loyaltyRows=linkedGuest?loyalty.filter(x=>x.guestId===linkedGuest.id):[];
   const guestReservations=linkedGuest?reservations.filter(r=>r.guestId===linkedGuest.id||r.phone===linkedGuest.phone):[];
   const selectedPreorders=selected?.preOrders||selected?.preOrderItems||[];
-  const timelineSlots=Array.from({length:22},(_,i)=>{const mins=9*60+i*30;return String(Math.floor(mins/60)).padStart(2,"0")+":"+String(mins%60).padStart(2,"0");});
-  const capacitySlots=Array.from({length:22},(_,i)=>{const mins=10*60+i*30;return String(Math.floor(mins/60)).padStart(2,"0")+":"+String(mins%60).padStart(2,"0");});
+  const timelineSlots=Array.from({length:26},(_,i)=>{const mins=9*60+i*30;return String(Math.floor(mins/60)).padStart(2,"0")+":"+String(mins%60).padStart(2,"0");});
+  const capacitySlots=Array.from({length:24},(_,i)=>{const mins=10*60+i*30;return String(Math.floor(mins/60)).padStart(2,"0")+":"+String(mins%60).padStart(2,"0");});
   const statusPills=[["all","All"],["confirmed","Booked"],["arrived","Checked-in"],["seated","Seated"],["completed","Completed"],["late","Late / Grace"],["no_show","No-show"],["cancelled","Cancelled"],["deposit_pending","Deposit pending"]];
 
   return <main className="rc-workspace">
@@ -199,7 +199,7 @@ export default function ReservationsCommandCenter(){
           {!filtered.length&&<tr><td colSpan="8" className="rc-empty">No reservations match this date and filter.</td></tr>}
         </tbody></table></div>}
         {view==="timeline"&&<div className="rc-timeline-scroll"><div className="rc-timeline"><div className="rc-time-head"><b>Zone / table</b>{timelineSlots.map(t=><span key={t}>{t}</span>)}</div>
-          {tables.length?tables.map(t=><div className="rc-time-row" key={t.id}><strong>{t.name}<small>{t.zoneId||"Main Dining"} · {t.seats||2} seats</small></strong><div className="rc-time-track">{dayBookings.filter(r=>activeStatus(r)&&(r.tableId===t.id||r.table===t.name)).map(r=>{const start=bookingStart(r),mins=dateTime(selectedDate,"09:00").getTime(),left=Math.max(0,(start-mins)/((22*30)*60000)*100),width=Math.max(2,Math.min(100-left,(Number(r.duration||75)/(22*30))*100));return <button key={r.id} className={"rc-booking "+(r.status||"booked")} style={{left:left+"%",width:width+"%"}} onClick={()=>setSelectedId(r.id)} title={r.guestName+" · "+r.time+" · "+r.partySize+" pax"}>{r.guestName} · {r.partySize}</button>;})}</div></div>):<p className="rc-empty">No table pools configured yet. Existing reservations remain in the ledger.</p>}
+          {tables.length?tables.map(t=><div className="rc-time-row" key={t.id}><strong>{t.name}<small>{t.zoneId||"Main Dining"} · {t.seats||2} seats</small></strong><div className="rc-time-track">{filtered.filter(r=>activeStatus(r)&&(r.tableId===t.id||r.table===t.name)).map(r=>{const start=bookingStart(r),mins=dateTime(selectedDate,"09:00").getTime(),left=Math.max(0,(start-mins)/((26*30)*60000)*100),width=Math.max(2,Math.min(100-left,(Number(r.duration||75)/(26*30))*100));return <button key={r.id} className={"rc-booking "+(r.status||"booked")} style={{left:left+"%",width:width+"%"}} onClick={()=>setSelectedId(r.id)} title={r.guestName+" · "+r.time+" · "+r.partySize+" pax"}>{r.guestName} · {r.partySize}</button>;})}</div></div>):<p className="rc-empty">No table pools configured yet. Existing reservations remain in the ledger.</p>}
         </div></div>}
         {view==="capacity"&&<div className="rc-capacity-grid">{capacitySlots.map(slot=>{const start=dateTime(selectedDate,slot).getTime(),end=start+30*60000;const covers=dayBookings.filter(r=>activeStatus(r)&&bookingStart(r)<end&&bookingEnd(r)>start).reduce((n,r)=>n+Number(r.partySize||0),0);const remaining=Math.max(0,capacity-covers);return <article key={slot}><span>{slot}</span><b>{remaining} seats</b><small>{covers} / {capacity} held</small><i><em style={{width:(capacity?Math.min(100,covers/capacity*100):0)+"%"}}/></i></article>;})}</div>}
         <div className="rc-list-foot"><span>{filtered.length} shown · live Firestore listener</span><button onClick={exportManifest}><Download size={14}/> Export daily manifest</button><button onClick={()=>navigate("guests","Tables & Floor Plan")}><Utensils size={14}/> Tables & floor plan</button></div>
@@ -207,7 +207,7 @@ export default function ReservationsCommandCenter(){
       <aside className="rc-inspector">
         {!selected?<div className="rc-empty-inspector"><CalendarDays size={25}/><b>Select a reservation</b><span>Guest, seating, pre-order and settlement context will appear here.</span></div>:<>
           <div className="rc-inspector-head"><div><small>BOOKING REFERENCE</small><h2>{selected.bookingId||selected.reservationId||("RSV-"+selected.id.slice(-7).toUpperCase())}</h2><span className={"rc-status "+(selected.status||"booked")}>{statusLabel(selected.status)}</span></div><button onClick={()=>setSelectedId("")} aria-label="Clear selection"><X size={16}/></button></div>
-          <div className="rc-inspector-actions"><button disabled={busy||selected.status==="booked"} onClick={()=>changeStatus(selected,"booked")}>Confirm</button><button disabled={busy||!["booked","arrived"].includes(selected.status||"booked")} onClick={()=>changeStatus(selected,"arrived")}>Check-in</button><button disabled={busy||selected.status==="seated"} onClick={()=>seatNow(selected)}>Seat now</button></div>
+          <div className="rc-inspector-actions"><button onClick={()=>openEdit(selected)} disabled={busy||["seated","completed","cancelled","no_show"].includes(selected.status)} >Edit booking</button><button disabled={busy||selected.status==="booked"} onClick={()=>changeStatus(selected,"booked")}>Confirm</button><button disabled={busy||!["booked","arrived"].includes(selected.status||"booked")} onClick={()=>changeStatus(selected,"arrived")}>Check-in</button><button disabled={busy||selected.status==="seated"} onClick={()=>seatNow(selected)}>Seat now</button></div>
           <p className="rc-note"><ShieldAlert size={13}/> Cancel / no-show, deposit refunds and rule overrides require manager PIN / RBAC workflows not currently connected; historical records remain untouched.</p>
           <section><h3>Guest & loyalty</h3><div className="rc-guest-card"><b>{selected.guestName||"Guest"}</b><span>{selected.phone||"No phone"} {selected.email?"· "+selected.email:""}</span><small>{linkedGuest?"Linked customer profile":"No linked customer profile"}</small><div><strong>{visitCount}</strong><small>Recorded visits</small><strong>{points}</strong><small>Loyalty points</small></div>{linkedGuest?.dietaryNotes&&<p className="rc-warning"><AlertTriangle size={13}/>{linkedGuest.dietaryNotes}</p>}{linkedGuest?.allergies&&<p className="rc-warning"><AlertTriangle size={13}/>Allergies: {linkedGuest.allergies}</p>}{guestReservations.filter(r=>r.status==="no_show").length>0&&<p className="rc-warning">Historical no-shows: {guestReservations.filter(r=>r.status==="no_show").length}</p>}</div></section>
           <section><h3>Seating & buffer</h3><div className="rc-detail-grid"><div><small>Requested</small><b>{selected.date} · {selected.time}</b></div><div><small>Duration</small><b>{selected.duration||75} min</b></div><div><small>Grace / late</small><b>{selected.graceMinutes??10} min</b></div><div><small>Zone</small><b>{selected.zone||"Main Dining"}</b></div></div><label className="rc-table-select">Assigned table<select value={tableChoice} onChange={e=>setTableChoice(e.target.value)}><option value="">Unassigned pool</option>{tables.filter(t=>["available","reserved"].includes(t.status||"available")||t.id===tableChoice).map(t=><option key={t.id} value={t.id}>{t.name} · {t.seats||2} seats · {t.zoneId||"Main Dining"}</option>)}</select></label><p className="rc-note">{selected.notes||"No host note recorded."}</p></section>
@@ -217,10 +217,10 @@ export default function ReservationsCommandCenter(){
         </>}
       </aside>
     </section>
-    <footer className="rc-dock"><div><b>{dayBookings.length} bookings</b><small>Daily host manifest</small></div><div><button onClick={exportManifest}><Download size={14}/> Export manifest</button><button disabled title="Messaging integration is not connected"><ExternalLink size={14}/> Send reminder batch</button></div><div><button onClick={()=>navigate("sales","Prep & Batch Lists")}>Push cover forecast to Prep</button><span><i/> {capacity?Math.max(0,capacity-totalCovers)+" seats unallocated":"No table capacity configured"}</span></div><small>Last sync: {lastSync?lastSync.toLocaleTimeString("en-PH"):"Connecting…"}</small></footer>
+    <footer className="rc-dock"><div><b>{dayBookings.length} bookings</b><small>Daily host manifest</small></div><div><button onClick={exportManifest}><Download size={14}/> Export manifest</button><button disabled title="Messaging integration is not connected"><ExternalLink size={14}/> Send reminder batch</button></div><div><button onClick={()=>navigate("sales","Prep & Batch Lists")}>Open Prep & Batch Lists</button><span><i/> {capacity?Math.max(0,capacity-totalCovers)+" seats unallocated":"No table capacity configured"}</span></div><small>Last sync: {lastSync?lastSync.toLocaleTimeString("en-PH"):"Connecting…"}</small></footer>
 
     {showCreate&&<div className="rc-modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setShowCreate(false);}}><form className="rc-modal" onSubmit={createReservation}>
-      <header><div><small>NEW BOOKING</small><h2>Create reservation</h2></div><button type="button" onClick={()=>setShowCreate(false)} aria-label="Close"><X size={18}/></button></header>
+      <header><div><small>NEW BOOKING</small><h2>{editingId?"Edit reservation":"Create reservation"}</h2></div><button type="button" onClick={()=>setShowCreate(false)} aria-label="Close"><X size={18}/></button></header>
       <label>Existing guest profile<select value={form.guestId} onChange={e=>{const g=guests.find(x=>x.id===e.target.value);setForm(f=>({...f,guestId:e.target.value,guestName:g?.name||f.guestName,phone:g?.phone||f.phone,email:g?.email||f.email}));}}><option value="">Quick entry / unlinked guest</option>{guests.map(g=><option key={g.id} value={g.id}>{guestLabel(g)} {g.phone?"· "+g.phone:""}</option>)}</select></label>
       <label>Guest name<input required value={form.guestName} onChange={e=>setForm({...form,guestName:e.target.value})}/></label>
       <div className="rc-form-grid"><label>Phone<input value={form.phone} onChange={e=>setForm({...form,phone:e.target.value})}/></label><label>Email<input type="email" value={form.email} onChange={e=>setForm({...form,email:e.target.value})}/></label></div>
@@ -229,7 +229,7 @@ export default function ReservationsCommandCenter(){
       <div className="rc-form-grid"><label>Zone<select value={form.zone} onChange={e=>setForm({...form,zone:e.target.value})}>{["Main Dining","Counter / Bar","Al Fresco / Outdoor","Takeout Waiting","Delivery Staging"].map(x=><option key={x}>{x}</option>)}</select></label><label>Table<select value={form.table} onChange={e=>setForm({...form,table:e.target.value})}><option value="">Unassigned pool</option>{tables.filter(t=>(t.status||"available")==="available"&&Number(t.seats||2)>=Number(form.partySize||1)).map(t=><option key={t.id} value={t.id}>{t.name} · {t.seats||2} seats</option>)}</select></label></div>
       <div className="rc-form-grid"><label>Booking source<select value={form.source} onChange={e=>setForm({...form,source:e.target.value})}><option value="phone">Phone</option><option value="walk-in">Walk-in</option><option value="facebook">Messenger / Facebook</option><option value="website">Web / Online</option><option value="partner">Partner</option></select></label><label>Tags<input value={form.tags} onChange={e=>setForm({...form,tags:e.target.value})} placeholder="Birthday, allergy alert…"/></label></div>
       <label>Host notes<textarea rows="3" value={form.notes} onChange={e=>setForm({...form,notes:e.target.value})}/></label>
-      <footer><button type="button" className="rc-secondary" onClick={()=>setShowCreate(false)}>Close</button><button className="rc-primary" disabled={busy}><Plus size={15}/> {busy?"Saving…":"Save reservation"}</button></footer>
+      <footer><button type="button" className="rc-secondary" onClick={()=>setShowCreate(false)}>Close</button><button className="rc-primary" disabled={busy}><Plus size={15}/> {busy?"Saving…":editingId?"Save changes":"Save reservation"}</button></footer>
     </form></div>}
   </main>;
 }
