@@ -433,12 +433,48 @@ service cloud.firestore {
         && request.resource.data.storeId == (('storeId' in resource.data) ? resource.data.storeId : storeId);
     }
 
+    function supplierCommitmentPath(storeId, supplierId) {
+      return /databases/$(database)/documents/stores/$(storeId)/purchasing/supplierCommitments/records/$(supplierId);
+    }
+
+    // Every purchase-order create/update must advance this supplier-scoped revision
+    // in the same atomic write. This makes the auto-reorder query snapshot verifiable.
+    function supplierCommitmentAdvanced(storeId, supplierId) {
+      let path = supplierCommitmentPath(storeId, supplierId);
+      return supplierId is string
+        && supplierId.size() > 0
+        && existsAfter(path)
+        && getAfter(path).data.supplierId == supplierId
+        && getAfter(path).data.updatedBy == request.auth.uid
+        && getAfter(path).data.version is int
+        && getAfter(path).data.version == (exists(path) ? get(path).data.version + 1 : 1);
+    }
+
+    match /stores/{storeId}/purchasing/supplierCommitments/records/{supplierId} {
+      allow read: if permitted(storeId, 'purchasing', 'read');
+      allow create: if permitted(storeId, 'purchasing', 'write')
+        && request.resource.data.supplierId == supplierId
+        && request.resource.data.version == 1
+        && request.resource.data.updatedBy == request.auth.uid;
+      allow update: if permitted(storeId, 'purchasing', 'write')
+        && resource.data.supplierId == supplierId
+        && request.resource.data.supplierId == supplierId
+        && request.resource.data.version == resource.data.version + 1
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'supplierId', 'version', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
     match /stores/{storeId}/purchasing/orders/records/{orderId} {
       allow read: if permitted(storeId, 'purchasing', 'read');
       allow create: if permitted(storeId, 'purchasing', 'write')
+        && supplierCommitmentAdvanced(storeId, request.resource.data.supplierId)
         && request.resource.data.status == 'draft'
         && request.resource.data.createdBy == request.auth.uid;
-      allow update: if permitted(storeId, 'purchasing', 'write') && (
+      allow update: if permitted(storeId, 'purchasing', 'write')
+        && supplierCommitmentAdvanced(storeId, resource.data.supplierId) && (
         (resource.data.status in ['draft', 'pending_approval']
           && request.resource.data.status in ['draft', 'pending_approval', 'sent', 'cancelled']
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
