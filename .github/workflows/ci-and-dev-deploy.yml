@@ -48,6 +48,8 @@ jobs:
         run: npm run test:loyalty
       - name: Loyalty rule unit tests
         run: npm run test:loyalty-rules
+      - name: Guest feedback transaction and audit tests
+        run: npm run test:guest-feedback
       - name: Promotions and discounts tests
         run: npm run test:promotions-discounts
       - name: Dashboard tests

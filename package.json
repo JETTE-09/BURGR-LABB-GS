@@ -24,7 +24,8 @@
     "test:store-config": "node --test tests/store-config.test.js",
     "test:record-metadata": "node --test tests/record-metadata.test.js",
     "test:workforce": "firebase emulators:exec --only firestore \"node --test tests/workforce-transactions.test.js\" --project burgr-labb-gs",
-    "test:inventory-stocktakes": "firebase emulators:exec --only firestore \"node --test tests/inventory-stocktake-transactions.test.js\" --project burgr-labb-gs && node --test tests/inventory-costing.test.js"
+    "test:inventory-stocktakes": "firebase emulators:exec --only firestore \"node --test tests/inventory-stocktake-transactions.test.js\" --project burgr-labb-gs && node --test tests/inventory-costing.test.js",
+    "test:guest-feedback": "firebase emulators:exec --only firestore \"node --test tests/guest-feedback-transactions.test.js\" --project burgr-labb-gs"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.2",
