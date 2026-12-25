@@ -18,7 +18,7 @@ export function branchIdFor(value) {
 export function resolveBranchIdentity({ branchId, branchName, branch, branchCode } = {}) {
   const name = normalizeBranchLabel(branchName || branch || branchCode);
   if (!name && !branchId) return null;
-  const stableId = normalizeBranchLabel(branchId) || branchIdFor(branchCode || name);
+  const stableId = normalizeBranchLabel(branchId) || branchIdFor(name || branchCode);
   if (!stableId) return null;
   return { branchId: stableId, branchName: name || stableId };
 }
