@@ -4,13 +4,14 @@ import {
   query, serverTimestamp, setDoc
 } from "firebase/firestore";
 import { auth, db } from "../firebase";
+import { STORE_ID } from "../config/store";
 import {
   ShieldCheck, ClipboardList, Settings, FileDown, Save,
   Search, RefreshCw, Lock, Printer, Database, Users
 } from "lucide-react";
 
-const STORE = "burgr-labb";
-const ROOT = ["stores", STORE];
+const STORE = STORE_ID;
+const ROOT = ["stores", STORE_ID];
 const MODULES = ["sales", "kitchen", "guests", "inventory", "purchasing", "finance", "workforce"];
 const ACTIONS = ["view", "create", "edit", "delete", "approve", "export"];
 
