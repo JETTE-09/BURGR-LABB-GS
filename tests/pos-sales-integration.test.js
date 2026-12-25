@@ -123,6 +123,52 @@ test("POS rejects recipe unit mismatches and ingredients without counted stock",
   }), /valid counted stock balance/);
 });
 
+
+test("POS applies eligible active promotions to the persisted Sales and Kitchen totals", async () => {
+  const productId = await fixture({ price: 100 });
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), `stores/${store}/promotions/takeout-ten-percent`), {
+      name: "Takeout offer", status: "active", applicationMode: "automatic",
+      discountType: "percentage", discountValue: 10, channels: ["Takeout"],
+      stackable: false, priority: 1
+    });
+  });
+  const db = env.authenticatedContext("cashier").firestore();
+  const result = await createPosOrderTransaction({
+    db, store, actorUid: "cashier", channel: "Takeout",
+    cart: [{ id: productId, quantity: 1 }]
+  });
+  const sales = (await getDoc(doc(db, `stores/${store}/sales/${result.orderId}`))).data();
+  const kitchen = (await getDoc(doc(db, `stores/${store}/kitchen/${result.orderId}`))).data();
+  assert.equal(result.subtotal, 100);
+  assert.equal(result.discountAmount, 10);
+  assert.equal(result.total, 90);
+  assert.equal(sales.discountAmount, 10);
+  assert.equal(sales.total, 90);
+  assert.equal(sales.appliedPromotions[0].id, "takeout-ten-percent");
+  assert.equal(kitchen.total, sales.total);
+  assert.deepEqual(kitchen.appliedPromotions, sales.appliedPromotions);
+  assert.equal(sales.taxBreakdown.status, "not_configured");
+  assert.equal(sales.taxBreakdown.amount, null);
+});
+
+test("POS does not apply a promotion outside its configured order channel", async () => {
+  const productId = await fixture({ price: 100 });
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), `stores/${store}/promotions/dine-in-only`), {
+      name: "Dine-in offer", status: "active", applicationMode: "automatic",
+      discountType: "fixed", discountValue: 20, channels: ["Dine-In"]
+    });
+  });
+  const db = env.authenticatedContext("cashier").firestore();
+  const result = await createPosOrderTransaction({
+    db, store, actorUid: "cashier", channel: "Takeout",
+    cart: [{ id: productId, quantity: 1 }]
+  });
+  assert.equal(result.discountAmount, 0);
+  assert.equal(result.total, 100);
+});
+
 test("configured modifiers and add-ons are repriced from the live menu configuration", async () => {
   const productId = await fixture({
     price: 50,
