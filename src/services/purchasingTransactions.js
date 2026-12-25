@@ -2,6 +2,7 @@ import { collection, doc, runTransaction, serverTimestamp } from "firebase/fires
 import { RECEIVABLE_PURCHASE_ORDER_STATUSES, BLOCKED_SUPPLIER_BILL_PAYMENT_STATUSES } from "../config/transactionLifecycle.js";
 import { assertStoreId } from "../config/store.js";
 import { resolveEntityId } from "../config/recordIdentity.js";
+import { buildAuditRecord } from "./auditRecords.js";
 const round = n => Number(Number(n || 0).toFixed(4));
 const clean = value => String(value || "").trim();
 
@@ -58,7 +59,7 @@ export async function postGoodsReceipt({db,store,orderId=null,receiptId,lines,ac
     }
     tx.set(receiptRef,{receiptId,grnNumber:receiptId,purchaseOrderId:orderId,supplierId,supplierName:supplier?.name||order.supplierName||"",direct,lines:receiptLines,acceptedTotal:round(acceptedTotal),invoiceNumber:invoice.number||"",invoiceDate:invoice.date||receivedAt.slice(0,10),invoiceAmount:Number(invoice.amount||acceptedTotal),paymentMode,receivedAt,notes,attachments,receivedBy:actorUid,createdAt:serverTimestamp(),status:"confirmed"});
     const auditRef=doc(collection(db,"stores",store,"auditLogs"));
-    tx.set(auditRef,{entityType:"goods_receipt",entityId:receiptId,action:"grn_confirmed",actorUid:actorUid,oldValue:null,newValue:{purchaseOrderId:orderId,supplierId,acceptedTotal:round(acceptedTotal),direct},createdAt:serverTimestamp()});
+    tx.set(auditRef,buildAuditRecord({entityType:"goods_receipt",entityId:receiptId,action:"grn_confirmed",actorUid,oldValue:null,newValue:{purchaseOrderId:orderId,supplierId,acceptedTotal:round(acceptedTotal),direct},createdAt:serverTimestamp()}));
     if(invoice.number&&paymentMode!=="COD"&&paymentMode!=="Petty Cash"){
       const billId=invoice.id||receiptId,billRef=doc(db,...root,"bills","records",billId),days=Number(invoice.termsDays||0),due=new Date((invoice.date||receivedAt.slice(0,10))+"T12:00:00");
       due.setDate(due.getDate()+days);
