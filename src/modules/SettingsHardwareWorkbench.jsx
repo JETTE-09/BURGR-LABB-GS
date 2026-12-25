@@ -2,7 +2,7 @@ import React,{useEffect,useMemo,useState} from "react";
 import {collection,doc,getDoc,limit,onSnapshot,orderBy,query,serverTimestamp,setDoc} from "firebase/firestore";
 import {auth,db} from "../firebase";
 import { STORE_ID, STORE_ROOT } from "../config/store";
-import { resolveBranchIdentity } from "../config/branch";
+import { resolveBranchIdentity } from "../config/branch.js";
 import {Activity,AlertTriangle,ArrowDownToLine,Building2,Check,ChevronRight,Clock3,FileText,HardDrive,Info,Monitor,Network,Plus,Printer,RotateCcw,Save,Search,ShieldCheck,Smartphone,Wifi,X} from "lucide-react";
 import "./settings-hardware-workbench.css";
 const STORE = STORE_ID, ROOT = STORE_ROOT;
