@@ -16,10 +16,10 @@ const today=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOff
 const stamp=v=>{const d=dateOf(v);return d?d.toLocaleDateString("en-PH",{year:"numeric",month:"short",day:"numeric"}):"—";};
 const balanceOf=b=>Math.max(0,Number(b.balance??(Number(b.amount||0)-Number(b.paidAmount||0))));
 const dueDays=b=>{const d=dateOf(b.dueDate);return d?Math.floor((new Date(today()+"T12:00:00")-d)/86400000):null;};
-const billStatus=b=>{if(b.status==="disputed"||b.disputed===true)return "Disputed";if(b.status==="pending_approval"||b.approvalStatus==="pending")return "Pending Approval";if(balanceOf(b)<=.009)return "Paid";if(Number(b.paidAmount||0)>0)return "Partially Paid";const late=dueDays(b);return late!==null&&late>0?"Overdue":b.status==="scheduled"?"Scheduled":"Unpaid";};
+const billStatus=b=>{if(b.status==="disputed"||b.disputed===true)return "Disputed";if(b.status==="draft")return "Draft";if(b.status==="pending_approval"||b.approvalStatus==="pending")return "Pending Approval";if(balanceOf(b)<=.009)return "Paid";if(Number(b.paidAmount||0)>0)return "Partially Paid";const late=dueDays(b);return late!==null&&late>0?"Overdue":b.status==="scheduled"?"Scheduled":"Unpaid";};
 const csv=(name,rows)=>{const body=rows.map(r=>r.map(v=>'"'+String(v??"").replaceAll('"','""')+'"').join(",")).join("\r\n");const url=URL.createObjectURL(new Blob(["\ufeff"+body],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);};
 const expenseCategory=e=>e.category||e.accountCode||"Uncategorised";
-const isOpen=b=>balanceOf(b)>.009&&billStatus(b)!=="Pending Approval"&&billStatus(b)!=="Disputed";
+const isOpen=b=>balanceOf(b)>.009&&billStatus(b)!=="Pending Approval";
 
 export default function ExpensesPayablesCommandCenter(){
  const [access,setAccess]=useState({ready:false,financeRead:false,financeWrite:false,purchasingRead:false,purchasingWrite:false,manager:false,owner:false,auditRead:false});
@@ -27,7 +27,7 @@ export default function ExpensesPayablesCommandCenter(){
  const [loading,setLoading]=useState(true),[error,setError]=useState(""),[message,setMessage]=useState(""),[busy,setBusy]=useState(false);
  const [mode,setMode]=useState("all"),[search,setSearch]=useState(""),[from,setFrom]=useState(""),[to,setTo]=useState(""),[branch,setBranch]=useState("all"),[cost,setCost]=useState("all"),[status,setStatus]=useState("all"),[agingOnly,setAgingOnly]=useState(false),[page,setPage]=useState(0),[pageSize]=useState(25);
  const [selected,setSelected]=useState(null),[inspectorTab,setInspectorTab]=useState("lines"),[createOpen,setCreateOpen]=useState(false),[createType,setCreateType]=useState("bill"),[batchOpen,setBatchOpen]=useState(false),[disputeOpen,setDisputeOpen]=useState(false);
- const [form,setForm]=useState({supplierId:"",description:"",reference:"",amount:"",billDate:today(),dueDate:"",category:"Kitchen / COGS",costCenter:"Kitchen / COGS",branchName:"Main",source:"direct_bill",poId:"",grnId:"",taxStatus:"",inputVat:"",ewtRate:"",ewtAmount:"",recurring:false,receiptUrl:"",fundingSource:"back_office_safe"});
+ const [form,setForm]=useState({supplierId:"",description:"",payee:"",reference:"",amount:"",billDate:today(),dueDate:"",category:"Kitchen / COGS",costCenter:"Kitchen / COGS",branchName:"Main",source:"direct_bill",poId:"",grnId:"",taxStatus:"",inputVat:"",ewtRate:"",ewtAmount:"",recurring:false,receiptUrl:"",fundingSource:"back_office_safe"});
  const [paymentForm,setPaymentForm]=useState({amount:"",method:"Bank Transfer",reference:"",date:today()});
  const [batchIds,setBatchIds]=useState({}),[disputeNote,setDisputeNote]=useState(""),[disputeProof,setDisputeProof]=useState("");
 
@@ -86,7 +86,7 @@ export default function ExpensesPayablesCommandCenter(){
  const lineItems=selectedRow?.raw.lines||linkedGRN?.lines||linkedPO?.lines||[];
  const buckets=useMemo(()=>{const b=[0,0,0,0];bills.filter(x=>balanceOf(x)>0).forEach(x=>{const d=dueDays(x);if(d===null||d<=0)b[0]+=balanceOf(x);else if(d<=30)b[1]+=balanceOf(x);else if(d<=60)b[2]+=balanceOf(x);else b[3]+=balanceOf(x);});return b;},[bills]);
  const branches=[...new Set(rows.map(r=>r.branch).filter(Boolean))];
- const selectedBatch=bills.filter(b=>batchIds[b.id]&&isOpen(b));
+ const selectedBatch=bills.filter(b=>batchIds[b.id]&&isOpen(b)&&billStatus(b)!=="Disputed");
  const batchTotal=selectedBatch.reduce((n,b)=>n+balanceOf(b),0);
 
  function resetFilters(){setSearch("");setFrom("");setTo("");setBranch("all");setCost("all");setStatus("all");setAgingOnly(false);setMode("all");}
@@ -119,14 +119,14 @@ export default function ExpensesPayablesCommandCenter(){
     await addDoc(collection(db,"stores",STORE,"finance","expenses","records"),{
      description:form.description.trim(),category:form.category,accountCode:form.category,costCenter:form.costCenter,branchName:form.branchName||null,
      amount:value,expenseDate:form.billDate,incurredAt:Timestamp.fromDate(new Date(form.billDate+"T12:00:00")),dueDate:form.dueDate||null,
-     fundingSource:form.fundingSource,receiptUrl:form.receiptUrl.trim()||null,supplierName:form.description.trim(),supplierReference:form.reference.trim()||null,
+     fundingSource:form.fundingSource,receiptUrl:form.receiptUrl.trim()||null,supplierName:form.payee.trim()||null,payee:form.payee.trim()||null,supplierReference:form.reference.trim()||null,
      supplierTaxStatus:form.taxStatus||"non_vat",inputVat:form.inputVat===""?0:Number(form.inputVat),ewtRate:form.ewtRate===""?0:Number(form.ewtRate),ewtAmount:form.ewtAmount===""?0:Number(form.ewtAmount),
      recurringTemplate:form.recurring,approvalStatus:"approved",approvedBy:auth.currentUser.uid,approvedAt:serverTimestamp(),createdAt:serverTimestamp(),createdBy:auth.currentUser.uid,
      audit:{created_by:auth.currentUser.uid,approved_by:auth.currentUser.uid,created_at:serverTimestamp()}
     });
     setMessage("Operating expense recorded with audit metadata.");
    }
-   setCreateOpen(false);setForm(v=>({...v,supplierId:"",description:"",reference:"",amount:"",dueDate:"",poId:"",grnId:"",receiptUrl:"",ewtAmount:"",inputVat:""}));
+   setCreateOpen(false);setForm(v=>({...v,supplierId:"",description:"",payee:"",reference:"",amount:"",dueDate:"",poId:"",grnId:"",receiptUrl:"",ewtAmount:"",inputVat:""}));
   }catch(err){setError("Could not save record: "+err.message);}finally{setBusy(false);}
  }
  async function approveBill(b){
@@ -230,6 +230,7 @@ export default function ExpensesPayablesCommandCenter(){
   {createOpen&&<div className="epc-modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setCreateOpen(false);}}><form className="epc-modal" onSubmit={saveRecord}><header><div><small>NEW RECORD</small><h2>{createType==="bill"?"Record supplier bill":"Record operating expense"}</h2></div><button type="button" onClick={()=>setCreateOpen(false)}><X size={16}/></button></header>
    {createType==="bill"&&<label>Supplier<select required value={form.supplierId} onChange={e=>setForm(v=>({...v,supplierId:e.target.value}))}><option value="">Select supplier</option>{suppliers.filter(s=>s.active!==false).map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
    <label>Description / invoice lines<input required value={form.description} onChange={e=>setForm(v=>({...v,description:e.target.value}))}/></label>
+   {createType==="expense"&&<label>Payee / vendor<input value={form.payee} onChange={e=>setForm(v=>({...v,payee:e.target.value}))}/></label>}
    <div className="epc-formgrid"><label>Bill / expense reference<input value={form.reference} onChange={e=>setForm(v=>({...v,reference:e.target.value}))}/></label><label>Gross amount (₱)<input type="number" min="0.01" step="0.01" required value={form.amount} onChange={e=>setForm(v=>({...v,amount:e.target.value}))}/></label>
    <label>Bill date<input type="date" value={form.billDate} onChange={e=>setForm(v=>({...v,billDate:e.target.value}))}/></label><label>Due date<input type="date" value={form.dueDate} onChange={e=>setForm(v=>({...v,dueDate:e.target.value}))}/></label>
    <label>Category<select value={form.category} onChange={e=>setForm(v=>({...v,category:e.target.value,costCenter:e.target.value}))}>{["Kitchen / COGS","Food ingredients","Packaging & supplies","Front-of-House","Delivery / Logistics","Rent & Utilities","Admin / Compliance","Marketing","Repairs & Maintenance","Other"].map(x=><option key={x}>{x}</option>)}</select></label><label>Cost center<select value={form.costCenter} onChange={e=>setForm(v=>({...v,costCenter:e.target.value}))}>{COSTS.map(x=><option key={x}>{x}</option>)}</select></label>
@@ -242,7 +243,7 @@ export default function ExpensesPayablesCommandCenter(){
    <p>New supplier bills created by non-managers remain pending approval. Existing bill, expense, payment, PO, GRN and audit records are not overwritten.</p><footer><button type="button" onClick={()=>setCreateOpen(false)}>Cancel</button><button className="epc-primary" disabled={busy}>{busy?"Saving…":"Save record"}</button></footer>
   </form></div>}
   {batchOpen&&<div className="epc-modal-backdrop"><section className="epc-modal"><header><div><small>DISBURSEMENT CONTROL</small><h2>Batch payment run</h2></div><button onClick={()=>setBatchOpen(false)}><X size={16}/></button></header><p>Select approved supplier bills. This run pays from the recorded back-office safe balance only; bank and e-wallet balances are not connected for automated verification.</p>
-   <div className="epc-batch-list">{bills.filter(isOpen).map(b=><label key={b.id}><input type="checkbox" checked={!!batchIds[b.id]} onChange={e=>setBatchIds(v=>({...v,[b.id]:e.target.checked}))}/><span>{b.supplierName||"Supplier"} · {b.invoiceReference||b.id}</span><b>{money(balanceOf(b))}</b></label>)}</div>
+   <div className="epc-batch-list">{bills.filter(b=>isOpen(b)&&billStatus(b)!=="Disputed").map(b=><label key={b.id}><input type="checkbox" checked={!!batchIds[b.id]} onChange={e=>setBatchIds(v=>({...v,[b.id]:e.target.checked}))}/><span>{b.supplierName||"Supplier"} · {b.invoiceReference||b.id}</span><b>{money(balanceOf(b))}</b></label>)}</div>
    <div className="epc-totals"><span>Selected bills <b>{selectedBatch.length}</b></span><span>Batch total <b>{money(batchTotal)}</b></span><span>Safe balance <b>{money(safeBalance)}</b></span><span>Remaining after run <b>{money(safeBalance-batchTotal)}</b></span></div>
    {batchTotal>safeBalance&&<p className="epc-warning">Insufficient recorded safe funds. The batch cannot be posted.</p>}<footer><button onClick={()=>setBatchOpen(false)}>Cancel</button><button className="epc-primary" disabled={busy||!selectedBatch.length||batchTotal>safeBalance} onClick={runBatch}>{busy?"Posting…":"Verify & Post Batch"}</button></footer>
   </section></div>}
