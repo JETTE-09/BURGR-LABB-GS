@@ -116,7 +116,7 @@ export async function postSaleToLedger({
       ...(shiftRef ? [tx.get(shiftRef)] : [])
     ]);
     if (!saleSnap.exists()) throw new Error("The POS sale no longer exists.");
-    if (ledgerSnap.exists() || saleSnap.data()?.paymentStatus === "paid" || saleSnap.data()?.ledgerRecordId) throw new Error("This sale already has a posted payment and ledger transaction.");
+    if (ledgerSnap.exists() || saleSnap.data()?.paymentStatus === "paid" || saleSnap.data()?.ledgerRecordId) throw new Error("This sale already has a posted ledger transaction or payment.");
     const sale = saleSnap.data();
     if (["cancelled","voided"].includes(String(sale.status||"").toLowerCase()))
       throw new Error("A cancelled or voided order cannot be settled.");
