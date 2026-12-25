@@ -247,6 +247,16 @@ async function handle(request, env) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: originHeaders });
   const url = new URL(request.url);
   if (request.method === "GET" && url.pathname === "/health") return json({ ok: true, service: "customer-push" });
+  if (request.method === "GET" && url.pathname === "/OneSignalSDKWorker.js") {
+    return new Response('importScripts("https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js");', {
+      headers: {
+        "content-type": "application/javascript; charset=utf-8",
+        "cache-control": "public, max-age=300",
+        "service-worker-allowed": "/",
+        "x-content-type-options": "nosniff"
+      }
+    });
+  }
   if (request.method === "GET" && url.pathname === "/subscribe") {
     return new Response(subscribePage(env), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": "default-src 'self' https://cdn.onesignal.com; script-src 'self' 'unsafe-inline' https://cdn.onesignal.com; connect-src 'self' https://api.onesignal.com https://cdn.onesignal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" } });
   }

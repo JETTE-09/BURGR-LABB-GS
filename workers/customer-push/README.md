@@ -40,4 +40,4 @@ This Worker is an external notification boundary. It does not require Firebase B
 
 ## Important deployment blockers
 
-The Worker is not live until a Cloudflare account, D1 database, OneSignal app, app ID, and secrets are configured. The PWA event hooks and CRM pairing UI are intentionally not represented as complete in this initial backend slice. No live notifications are sent by this repository change alone. Firebase project settings, billing, Firestore rules, and production hosting are not changed by this Worker.
+The Worker is not live until a Cloudflare account, D1 database, OneSignal app, app ID, and secrets are configured. The Worker serves the OneSignal root-scope service-worker script required for web push. The PWA event hooks and CRM pairing UI are intentionally not represented as complete in this initial backend slice. No live notifications are sent by this repository change alone. Firebase project settings, billing, Firestore rules, and production hosting are not changed by this Worker.
