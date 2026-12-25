@@ -1,6 +1,6 @@
 import React,{useEffect,useMemo,useState} from "react";
 import {auth,db} from "../firebase";
-import { STORE_ID } from "../config/store";
+import { STORE_ID, STORE_ROOT } from "../config/store";
 import {collection,doc,onSnapshot,runTransaction,serverTimestamp,Timestamp,updateDoc} from "firebase/firestore";
 import {AlertTriangle,Bell,BellOff,ChefHat,Clock3,Expand,Flame,GlassWater,LockKeyhole,Package,PackageCheck,Pause,Printer,RefreshCw,Search,ShieldAlert,Snowflake,Undo2,Utensils,Volume2,VolumeX,X} from "lucide-react";
 import "./kds-display.css";
