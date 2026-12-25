@@ -47,7 +47,7 @@ export function calculateOrderTax(items = [], taxConfig = {}) {
       nonVatSales = roundMoney(nonVatSales + amount);
       continue;
     }
-    if (["vat_exempt", "exempt", "senior_exempt", "pwd_exempt"].includes(taxClass)) {
+    if (["vat_exempt", "exempt", "non_vat", "senior_exempt", "pwd_exempt"].includes(taxClass)) {
       vatExemptSales = roundMoney(vatExemptSales + amount);
       continue;
     }
