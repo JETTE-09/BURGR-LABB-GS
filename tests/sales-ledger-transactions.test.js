@@ -2,8 +2,8 @@ import { before, after, test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { initializeTestEnvironment, assertFails, assertSucceeds } from "@firebase/rules-unit-testing";
-import { collection, doc, getDoc, setDoc, updateDoc } from "firebase/firestore";
-import { postSaleToLedger, appendLedgerCorrection } from "../src/services/salesLedgerTransactions.js";
+import { collection, doc, getDoc, getDocs, setDoc, updateDoc } from "firebase/firestore";
+import { postSaleToLedger, postSaleRefundTransaction, appendLedgerCorrection } from "../src/services/salesLedgerTransactions.js";
 
 const projectId="burgr-labb-gs", store="burgr-labb";
 let env, db;
@@ -216,4 +216,70 @@ test("cash overpayment records change and synchronizes net cash to the active sh
   assert.equal(sale.changeGiven,20);
   const shift=(await getDoc(doc(db,`stores/${store}/finance/cashSessions/records/shift-ledger-2`))).data();
   assert.equal(shift.cashSales,100);
+});
+
+test("partial cash refund and full void append reversals and synchronize Sales and cash drawer",async()=>{
+  await env.withSecurityRulesDisabled(async ctx=>{
+    const admin=ctx.firestore();
+    await setDoc(doc(admin,`stores/${store}/sales/sale-refund-1`),{
+      transactionId:"sale-refund-1",status:"completed",total:100,amountDue:100,
+      paymentStatus:"paid",refundStatus:"none",amountPaid:100,amountTendered:100,
+      balanceDue:0,amountRefunded:0,netPaid:100,ledgerRecordId:"sale-refund-1",
+      ledgerDocumentNumber:"BL-00000021",receiptNumber:"BL-00000021",
+      paymentMethod:"cash",paymentMethods:["cash"],tenders:[{type:"cash",amount:100}],
+      lastRefundId:null,lastRefundAmount:0,lastRefundMethod:null,lastRefundReference:null,
+      lastRefundReason:null,lastRefundAt:null,lastRefundBy:null
+    });
+    await setDoc(doc(admin,`stores/${store}/finance/salesLedger/records/sale-refund-1`),{
+      transactionId:"sale-refund-1",sourceSaleId:"sale-refund-1",status:"completed",
+      ledgerDocumentNumber:"BL-00000021",amountDue:100,tenderTotal:100,netTendered:100,
+      grossSales:100,netSales:90,outputVat:10,customerTaxAmount:0,discountAmount:0,
+      totalCogs:40,grossProfit:50,deliveryFee:0,serviceCharge:0,tips:0,
+      paymentMethod:"cash",paymentMethods:["cash"],tenders:[{type:"cash",amount:100}]
+    });
+    await setDoc(doc(admin,`stores/${store}/finance/cashSessions/records/shift-refund-1`),{
+      status:"open",terminalId:"terminal-1",cashierUid:"manager",cashSales:100,cashRefunds:0
+    });
+  });
+  const partial=await postSaleRefundTransaction({
+    db,store,transactionId:"sale-refund-1",type:"refund",amount:25,
+    reason:"Partial order quality refund",actorUid:"manager",refundMethod:"cash",
+    shiftId:"shift-refund-1",terminalId:"terminal-1"
+  });
+  assert.equal(partial.refundStatus,"partially_refunded");
+  assert.equal(partial.amountRefunded,25);
+  assert.equal(partial.netPaid,75);
+  const partialSale=(await getDoc(doc(db,`stores/${store}/sales/sale-refund-1`))).data();
+  assert.equal(partialSale.paymentStatus,"partially_refunded");
+  assert.equal(partialSale.amountRefunded,25);
+  assert.equal(partialSale.netPaid,75);
+  const partialAdjustment=(await getDoc(doc(db,`stores/${store}/finance/salesLedger/adjustments/${partial.adjustmentId}`))).data();
+  assert.equal(partialAdjustment.type,"refund");
+  assert.equal(partialAdjustment.amount,25);
+  assert.equal(partialAdjustment.netSalesReversal,22.5);
+  assert.equal(partialAdjustment.outputVatReversal,2.5);
+  assert.equal(partialAdjustment.cashRefund,25);
+  const shiftAfterCash=(await getDoc(doc(db,`stores/${store}/finance/cashSessions/records/shift-refund-1`))).data();
+  assert.equal(shiftAfterCash.cashRefunds,25);
+  const movements=await getDocs(collection(db,`stores/${store}/finance/cashMovements/records`));
+  assert.ok(movements.docs.some(d=>d.data().correctionId===partial.adjustmentId&&d.data().type==="cash_refund"));
+
+  const voided=await postSaleRefundTransaction({
+    db,store,transactionId:"sale-refund-1",type:"void",amount:75,
+    reason:"Full sale void after partial refund",actorUid:"manager",refundMethod:"gcash",
+    referenceNumber:"GCASH-VOID-1"
+  });
+  assert.equal(voided.refundStatus,"voided");
+  assert.equal(voided.amountRefunded,100);
+  assert.equal(voided.netPaid,0);
+  const voidSale=(await getDoc(doc(db,`stores/${store}/sales/sale-refund-1`))).data();
+  assert.equal(voidSale.paymentStatus,"voided");
+  assert.equal(voidSale.amountRefunded,100);
+  assert.equal(voidSale.netPaid,0);
+  const shiftAfterNonCash=(await getDoc(doc(db,`stores/${store}/finance/cashSessions/records/shift-refund-1`))).data();
+  assert.equal(shiftAfterNonCash.cashRefunds,25);
+  await assert.rejects(()=>postSaleRefundTransaction({
+    db,store,transactionId:"sale-refund-1",type:"refund",amount:1,
+    reason:"Duplicate refund",actorUid:"manager",refundMethod:"gcash",referenceNumber:"DUP-1"
+  }),/fully refunded or voided/);
 });
