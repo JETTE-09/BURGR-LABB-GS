@@ -155,7 +155,7 @@ export async function postSaleToLedger({
     tx.set(auditRef, buildAuditRecord({
       action:"sale_posted_to_immutable_ledger", entityType:"sales_transaction",
       entityId:id, actorUid, terminalId, shiftId:shiftId||null,
-      details:{documentNumber:header.ledgerDocumentNumber, grossSales, netSales, tenderTotal},
+      details:{documentNumber:header.ledgerDocumentNumber, grossSales, netSales, tenderTotal}, sourceModule:"sales",
       createdAt:serverTimestamp()
     }));
     result = {id, documentNumber:header.ledgerDocumentNumber, documentSequence:documentNumber};
@@ -191,7 +191,7 @@ export async function appendLedgerCorrection({
     const auditRef = doc(collection(db, `stores/${store}/auditLogs`));
     tx.set(auditRef, buildAuditRecord({
       action:`sales_ledger_${type}`, entityType:"sales_ledger_adjustment",
-      entityId:correctionRef.id, actorUid, details:{transactionId,amount:value,reason:text(reason)},
+      entityId:correctionRef.id, actorUid, details:{transactionId,amount:value,reason:text(reason)}, sourceModule:"sales",
       createdAt:serverTimestamp()
     }));
   });
