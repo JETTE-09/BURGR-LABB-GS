@@ -5,6 +5,7 @@ import { collection, doc, onSnapshot, runTransaction, serverTimestamp, updateDoc
 import { ArrowDownUp, Boxes, ClipboardCheck, Download, Filter, Package, RefreshCw, Search, ShieldCheck, SlidersHorizontal, Truck, Warehouse } from "lucide-react";
 import { getInventoryAlerts } from "../services/inventoryAlerts";
 import { buildAuditRecord } from "../services/auditRecords.js";
+import { approveStocktakeTransaction } from "../services/inventoryStocktakeTransactions.js";
 import "./inventory-stocktakes-command-center.css";
 
 const STORE = STORE_ID;
@@ -160,31 +161,10 @@ export default function InventoryStocktakesCommandCenter() {
     if (!manager) return;
     setBusy(true); setError(""); setNotice("");
     try {
-      await runTransaction(db, async tx => {
-        const countRef = doc(db,"stores",STORE,"stocktakes",count.id), snap = await tx.get(countRef);
-        if (!snap.exists() || snap.data().status !== "pending") throw new Error("This count is no longer pending.");
-        const rows = snap.data().rows || [];
-        const refs = rows.map(row => doc(db,"stores",STORE,"inventory",row.itemId));
-        const snaps = await Promise.all(refs.map(ref => tx.get(ref)));
-        const movementRefs = rows.map(row => doc(collection(db,"stores",STORE,"inventory",row.itemId,"movements")));
-        const auditRef = doc(collection(db,"stores",STORE,"auditLogs"));
-        const varianceRows = rows.map((row,i) => {
-          if (!snaps[i].exists()) throw new Error("A counted SKU no longer exists.");
-          const before = Number(snaps[i].data().stockOnHand), factor = Number(row.countToBase || 1);
-          const physical = Number(row.physicalCount) * factor;
-          if (!Number.isFinite(before) || before < 0 || !Number.isFinite(physical) || physical < 0 || !Number.isFinite(factor) || factor <= 0) throw new Error("A stocktake row contains an invalid balance or unit conversion.");
-          return {...row,before,physical,delta:physical-before};
-        });
-        varianceRows.forEach((row,i) => {
-          if (row.delta !== 0) {
-            tx.update(refs[i],{stockOnHand:row.physical,updatedAt:serverTimestamp(),updatedBy:auth.currentUser?.uid || null});
-            tx.set(movementRefs[i],{type:"approved_stocktake",quantityBefore:row.before,quantityChange:row.delta,quantityAfter:row.physical,enteredQuantity:row.physicalCount,enteredUnit:row.countUnit,baseUnit:row.baseUnit,reason:"Approved stocktake " + count.id,stocktakeId:count.id,actorUid:auth.currentUser?.uid || null,managerApprovalUid:auth.currentUser?.uid || null,createdAt:serverTimestamp()});
-          }
-        });
-        tx.update(countRef,{status:"approved",approvedBy:auth.currentUser?.uid || null,approvedAt:serverTimestamp()});
-        tx.set(auditRef,buildAuditRecord({entityType:"stocktake",entityId:count.id,action:"stocktake_approved",actorUid:auth.currentUser?.uid || null,oldValue:{status:"pending"},newValue:{status:"approved",skuCount:rows.length,changedSkuCount:varianceRows.filter(row=>row.delta!==0).length},details:{stocktakeId:count.id},sourceModule:"inventory",createdAt:serverTimestamp()}));
+      const result = await approveStocktakeTransaction({
+        db, store: STORE, stocktakeId: count.id, actorUid: auth.currentUser?.uid
       });
-      setNotice("Stocktake approved; variance movements posted to the SKU ledgers.");
+      setNotice(`Stocktake approved: ${result.changedSkuCount} SKU variances posted to the movement ledger.`);
     } catch(err) { setError("Could not approve count: " + err.message); } finally { setBusy(false); }
   }
 
