@@ -88,6 +88,8 @@ test("supplier payment writes canonical supplier identity and a versioned audit 
 
 test("reorder draft recomputes live stock and open PO commitments atomically", async () => {
  const f=await fixture();
+ const flourId = "flour-" + f.id;
+ const openOrderId = "open-flour-" + f.id;
  await env.withSecurityRulesDisabled(async ctx=>{
   const db=ctx.firestore();
   await setDoc(doc(db,`${f.base}/purchasing/suppliers/records/bakery`),{name:"Bakery",status:"active",active:true});
@@ -97,11 +99,9 @@ test("reorder draft recomputes live stock and open PO commitments atomically", a
    parWeekday:30,costPrice:4
   });
   await setDoc(doc(db,`${f.base}/purchasing/orders/records/${openOrderId}`),{
-   supplierId:"bakery",status:"sent",lines:[{productId:"flour",orderedQty:1,receivedQty:0,rejectedQty:0,cancelledQty:0,purchaseToBase:10}]
+   supplierId:"bakery",status:"sent",lines:[{productId:flourId,orderedQty:1,receivedQty:0,rejectedQty:0,cancelledQty:0,purchaseToBase:10}]
   });
  });
- const flourId = "flour-" + f.id;
- const openOrderId = "open-flour-" + f.id;
  const result=await createReorderDraftTransaction({
   db:f.db,store,supplierId:"bakery",itemIds:[flourId],actorUid:"receiver"
  });
@@ -115,7 +115,7 @@ test("reorder draft recomputes live stock and open PO commitments atomically", a
  const audits=await getDocs(collection(f.db,`${f.base}/auditLogs`));
  assert.ok(audits.docs.some(row=>row.data().action==="reorder_draft_created"&&row.data().entityId===result.orderId));
  await assert.rejects(()=>createReorderDraftTransaction({
-  db:f.db,store,supplierId:"bakery",itemIds:["flour"],actorUid:"receiver"
+  db:f.db,store,supplierId:"bakery",itemIds:[flourId],actorUid:"receiver"
  }),/already been covered/);
 });
 
@@ -143,6 +143,7 @@ test("reorder draft rejects inactive suppliers and changed supplier mappings wit
 
 test("reorder draft uses weighted-average cost fallback and rejects missing saved costs", async () => {
  const f=await fixture();
+ const flourId = "flour-cost-" + f.id;
  await env.withSecurityRulesDisabled(async ctx=>{
   const db=ctx.firestore();
   await setDoc(doc(db,`${f.base}/purchasing/suppliers/records/bakery`),{name:"Bakery",status:"active",active:true});
@@ -152,7 +153,6 @@ test("reorder draft uses weighted-average cost fallback and rejects missing save
    parWeekday:30,weightedAverageCost:4
   });
  });
- const flourId = "flour-cost-" + f.id;
  const result=await createReorderDraftTransaction({db:f.db,store,supplierId:"bakery",itemIds:[flourId],actorUid:"receiver"});
  assert.equal(result.total,100);
  assert.equal(result.lines[0].unitCost,40);
