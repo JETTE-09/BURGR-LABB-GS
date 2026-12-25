@@ -254,6 +254,8 @@ test("critical transaction services retain idempotency guards", () => {
     ["src/services/loyaltyTransaction.js", /ledgerSnap\.exists\(\)/],
     ["src/services/purchasingTransactions.js", /receiptRef\)\)\.exists\(\)/],
     ["src/services/purchasingTransactions.js", /if\(p\.exists\(\)\)return\s*\{duplicate:true\}/],
+    ["src/services/purchasingTransactions.js", /snaps\[1\]\.exists\(\).*payment run was already posted/],
+    ["src/services/purchasingTransactions.js", /paymentSnaps\[i\]\.exists\(\)/],
     ["src/services/financeTransactions.js", /if\(existing\.exists\(\)\)\s*return/]
   ];
   for (const [file, pattern] of guards) {
