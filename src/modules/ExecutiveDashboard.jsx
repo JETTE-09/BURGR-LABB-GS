@@ -1,9 +1,10 @@
 import React,{useEffect,useMemo,useState} from "react";
 import {collection,doc,onSnapshot} from "firebase/firestore";
 import {auth,db} from "../firebase";
+import { STORE_ID } from "../config/store";
 import {Activity,AlertTriangle,ArrowUpRight,ChefHat,ClipboardCheck,Clock3,Package,Receipt,ShoppingBag,ShoppingCart,Users,Wallet} from "lucide-react";
 import "./executive-dashboard.css";
-const S="burgr-labb",R=["stores",S],cash=n=>"₱"+Number(n||0).toLocaleString("en-PH",{minimumFractionDigits:2,maximumFractionDigits:2});
+const S = STORE_ID, R = ["stores", STORE_ID],cash=n=>"₱"+Number(n||0).toLocaleString("en-PH",{minimumFractionDigits:2,maximumFractionDigits:2});
 const dt=v=>v?.toDate?.()||(v?new Date(v):null),day=v=>{const d=dt(v);return d&&!isNaN(d)?[d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-"):"";};
 const active=s=>!["completed","cancelled","void","voided","refunded"].includes(String(s||"").toLowerCase());
 const when=o=>o.completedAt||o.paidAt||o.paid_at||o.createdAt;
