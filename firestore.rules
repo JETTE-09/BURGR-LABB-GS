@@ -149,28 +149,23 @@ service cloud.firestore {
       let nextStatus = (('type' in adjustment) && adjustment.type == 'void')
         ? 'voided'
         : (newRefunded >= due ? 'refunded' : 'partially_refunded');
-      return cashierMember(storeId)
-        && permitted(storeId, 'finance', 'write')
-        && ((('paymentStatus' in resource.data) && resource.data.paymentStatus in ['paid', 'partially_refunded'])
-          || (('ledgerRecordId' in resource.data) && resource.data.ledgerRecordId == orderId))
+      return ('ledgerRecordId' in resource.data)
+        && resource.data.ledgerRecordId == orderId
         && existsAfter(adjustmentPath)
         && adjustment.correctionId == adjustmentId
         && adjustment.transactionId == orderId
-        && adjustment.sourceSaleId == orderId
-        && adjustment.originalDocumentNumber == resource.data.ledgerDocumentNumber
         && adjustment.type in ['refund', 'void']
         && adjustment.status == 'posted'
         && adjustment.createdBy == request.auth.uid
-        && adjustment.amount is number
         && adjustment.amount > 0
         && adjustment.amount <= due - priorRefunded
+        && adjustment.originalDocumentNumber == resource.data.ledgerDocumentNumber
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'paymentStatus', 'refundStatus', 'amountRefunded', 'netPaid',
           'lastRefundId', 'lastRefundAmount', 'lastRefundMethod', 'lastRefundReference',
           'lastRefundReason', 'lastRefundAt', 'lastRefundBy', 'updatedAt', 'updatedBy'
         ])
         && request.resource.data.amountRefunded == newRefunded
-        && request.resource.data.amountRefunded <= due
         && request.resource.data.netPaid == due - newRefunded
         && request.resource.data.refundStatus == nextStatus
         && request.resource.data.paymentStatus == nextStatus
