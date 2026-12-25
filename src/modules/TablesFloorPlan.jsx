@@ -120,7 +120,7 @@ export default function TablesFloorPlan(){
    const data=fromSnap.data();
    tx.update(toRef,{status:"occupied",currentGuestName:data.currentGuestName||null,currentGuestCount:data.currentGuestCount||0,seatedAt:data.seatedAt||serverTimestamp(),serverId:data.serverId||null,serverName:data.serverName||null,allergyNote:data.allergyNote||null,updatedAt:serverTimestamp()});
    tx.update(fromRef,{status:"available",currentGuestName:null,currentGuestCount:0,seatedAt:null,serverId:null,serverName:null,allergyNote:null,updatedAt:serverTimestamp()});
-   tx.set(doc(collection(db,"stores",STORE,"auditLogs")),{action_type:"table_transfer",from_table_id:selected.id,to_table_id:to.id,order_ids:selectedChecks.map(o=>o.id),actorUid:auth.currentUser?.uid||"",createdAt:serverTimestamp()});
+   tx.set(doc(collection(db,"stores",STORE,"auditLogs")),buildAuditRecord({action:"table_transfer",action_type:"table_transfer",entityType:"table",entityId:selected.id,from_table_id:selected.id,to_table_id:to.id,order_ids:selectedChecks.map(o=>o.id),actorUid:auth.currentUser?.uid||"",sourceModule:"guests",details:{fromTableId:selected.id,toTableId:to.id,orderIds:selectedChecks.map(o=>o.id)},createdAt:serverTimestamp()}));
   }),"Open checks and linked kitchen tickets transferred to "+to.name+".");
   if(!ok)return;setDestination("");
  }
