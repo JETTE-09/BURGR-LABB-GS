@@ -1,11 +1,12 @@
 import React,{useEffect,useMemo,useState} from "react";
 import {addDoc,collection,doc,onSnapshot,serverTimestamp} from "firebase/firestore";
 import {auth,db} from "../firebase";
+import { STORE_ID } from "../config/store";
 import {updatePayrollStatusTransaction,payrollTransitions} from "../services/workforceTransactions";
 import {Search,CalendarDays,Wallet,CircleDollarSign,Users,ShieldCheck,AlertTriangle,Download,Plus,LockKeyhole,FileText,ArrowDownToLine,Clock3,ChevronRight,RefreshCw} from "lucide-react";
 import "./hr-payroll-command-center.css";
 
-const STORE="burgr-labb",ROOT=["stores",STORE];
+const STORE = STORE_ID, ROOT = ["stores", STORE];
 const membersRef=()=>collection(db,...ROOT,"members");
 const runsRef=()=>collection(db,...ROOT,"workforce","payroll","runs");
 const shiftsRef=()=>collection(db,...ROOT,"workforce","shifts","records");
