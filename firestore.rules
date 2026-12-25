@@ -73,7 +73,7 @@ service cloud.firestore {
       let ledgerPath = /databases/$(database)/documents/stores/$(storeId)/finance/salesLedger/records/$(orderId);
       return cashierMember(storeId)
         && permitted(storeId, 'finance', 'write')
-        && resource.data.paymentStatus != 'paid'
+        && (!('paymentStatus' in resource.data) || resource.data.paymentStatus != 'paid')
         && existsAfter(ledgerPath)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'paymentStatus', 'amountPaid', 'amountTendered', 'changeGiven', 'balanceDue',
@@ -139,7 +139,7 @@ service cloud.firestore {
         : (newRefunded >= due ? 'refunded' : 'partially_refunded');
       return cashierMember(storeId)
         && permitted(storeId, 'finance', 'write')
-        && (resource.data.paymentStatus in ['paid', 'partially_refunded']
+        && ((('paymentStatus' in resource.data) && resource.data.paymentStatus in ['paid', 'partially_refunded'])
           || (ledgerExists && ledger.status == 'completed'))
         && (!('refundStatus' in resource.data) || (resource.data.refundStatus != 'refunded' && resource.data.refundStatus != 'voided'))
         && adjustmentExists
