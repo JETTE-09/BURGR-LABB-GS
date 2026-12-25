@@ -4,6 +4,9 @@ import {
 import { resolveBranchIdentity } from "../config/branch.js";
 import { ATTENDANCE_STATUS_BY_EVENT, ATTENDANCE_TRANSITIONS, PAYROLL_TRANSITIONS } from "../config/transactionLifecycle.js";
 
+// Preserve the legacy export consumed by the People & Workforce UI.
+export { PAYROLL_TRANSITIONS as payrollTransitions };
+
 function writeWorkforceAudit(tx, db, store, { action, entityType, entityId, actorUid, details = {} }) {
   const ref = doc(collection(db, `stores/${store}/auditLogs`));
   tx.set(ref, { action, entityType, entityId, actorUid, details, createdAt: serverTimestamp() });
