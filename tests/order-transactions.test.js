@@ -41,7 +41,7 @@ before(async () => {
 after(async () => { await env?.cleanup(); });
 
 async function fixture({ mode = "made_to_order", recipe = [{ ingredientId: "bun", quantity: 1 }],
-  stock = 10, menuStock = 10, status = "ready", quantity = 2 } = {}) {
+  stock = 10, menuStock = 10, status = "ready", quantity = 2, guestId = "", total = 200 } = {}) {
   const id = `tx-test-${++sequence}`;
   const ingredientId = `bun-${id}`;
   recipe = recipe.map(line => ({
@@ -62,15 +62,20 @@ async function fixture({ mode = "made_to_order", recipe = [{ ingredientId: "bun"
       stockOnHand: stock
     });
     await setDoc(doc(admin, `${base}/sales/${id}`), {
-      orderNumber: id, status,
+      orderNumber: id, status, guestId, total,
       items: [{
         id: "burger", name: "Classic Burger", quantity,
         stockMode: mode, recipe
       }]
     });
+    if (guestId) {
+      await setDoc(doc(admin, `${base}/guests/${guestId}`), {
+        name: "Linked Guest", loyaltyPoints: 0
+      });
+    }
     await setDoc(doc(admin, `${base}/kitchen/${id}`), { status });
   });
-  return { db, id, base, ingredientId };
+  return { db, id, base, ingredientId, guestId };
 }
 
 
@@ -115,6 +120,24 @@ async function complete(f) {
 async function read(f, path) {
   return (await getDoc(doc(f.db, `${f.base}/${path}`))).data();
 }
+
+test("completed eligible guest sales award loyalty points exactly once", async () => {
+  const guestId = "guest-loyalty-completion";
+  const f = await fixture({ stock: 10, quantity: 1, guestId, total: 250 });
+
+  await complete(f);
+  const guest = await read(f, `guests/${guestId}`);
+  assert.equal(guest.loyaltyPoints, 2);
+
+  const ledger = await read(f, `guests/loyalty/records/sale_${f.id}`);
+  assert.equal(ledger.type, "purchase_reward");
+  assert.equal(ledger.change, 2);
+  assert.equal(ledger.salesOrderId, f.id);
+
+  assert.equal(await complete(f), "already-completed");
+  assert.equal((await read(f, `guests/${guestId}`)).loyaltyPoints, 2);
+  assert.equal((await read(f, `guests/loyalty/records/sale_${f.id}`)).change, 2);
+});
 
 test("uses saved recipe snapshot after menu recipe is changed", async () => {
   const f = await fixture({
