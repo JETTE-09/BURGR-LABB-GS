@@ -27,6 +27,7 @@ import TransactionsSalesLedgerCommandCenter from "./modules/TransactionsSalesLed
 import ExpensesPayablesCommandCenter from "./modules/ExpensesPayablesCommandCenter";
 import AccountingTaxCommandCenter from "./modules/AccountingTaxCommandCenter";
 import PeopleWorkforce from "./modules/PeopleWorkforce";
+import StaffEmployeesCommandCenter from "./modules/StaffEmployeesCommandCenter";
 import AdminSecurity from "./modules/AdminSecurity";
 import SettingsHardware from "./modules/SettingsHardware";
 import DataManagement from "./modules/DataManagement";
@@ -324,11 +325,11 @@ function App() {
                 "Stock Control":"stock",
                 "Purchasing":"purchasing",
                 "Raw Materials & Recipes":"recipes"
-              })[activeModule] || "catalog"} /> : activeSection === "finance" ? (activeModule === "Cash Management" ? <CashManagementCommandCenter /> : activeModule === "Transactions & Sales Ledger" ? <TransactionsSalesLedgerCommandCenter /> : activeModule === "Expenses & Payables" ? <ExpensesPayablesCommandCenter /> : activeModule === "Accounting & Tax" ? <AccountingTaxCommandCenter /> : <BusinessReportPerformance />) : activeSection === "people" ? <PeopleWorkforce initialTab={({
+              })[activeModule] || "catalog"} /> : activeSection === "finance" ? (activeModule === "Cash Management" ? <CashManagementCommandCenter /> : activeModule === "Transactions & Sales Ledger" ? <TransactionsSalesLedgerCommandCenter /> : activeModule === "Expenses & Payables" ? <ExpensesPayablesCommandCenter /> : activeModule === "Accounting & Tax" ? <AccountingTaxCommandCenter /> : <BusinessReportPerformance />) : activeSection === "people" ? (activeModule === "Staff / Employees" ? <StaffEmployeesCommandCenter /> : <PeopleWorkforce initialTab={({
                 "Staff / Employees":"staff",
                 "Attendance & Timekeeping":"attendance",
                 "HR & Payroll":"payroll"
-              })[activeModule] || "staff"} /> : activeSection === "admin" && activeModule === "Settings & Hardware" ? <SettingsHardware /> : activeSection === "admin" && activeModule === "Data Management" ? <DataManagement /> : activeSection === "admin" ? <AdminSecurity initialTab={({ "Roles & Permissions (RBAC)":"roles", "Audit Log":"audit", "Settings & Hardware":"settings", "Data Management":"data" })[activeModule] || "roles"} /> : <>
+              })[activeModule] || "staff"} />) : activeSection === "admin" && activeModule === "Settings & Hardware" ? <SettingsHardware /> : activeSection === "admin" && activeModule === "Data Management" ? <DataManagement /> : activeSection === "admin" ? <AdminSecurity initialTab={({ "Roles & Permissions (RBAC)":"roles", "Audit Log":"audit", "Settings & Hardware":"settings", "Data Management":"data" })[activeModule] || "roles"} /> : <>
               <div className="module-heading">
                 <div className="eyebrow">{current?.subtitle.toUpperCase()}</div>
                 <h1>{current?.title}</h1>
