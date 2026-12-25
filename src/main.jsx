@@ -38,6 +38,7 @@ import RBACCommandCenter from "./modules/RBACCommandCenter";
 import SettingsHardwareWorkbench from "./modules/SettingsHardwareWorkbench";
 import DataManagement from "./modules/DataManagement";
 import ExecutiveDashboard from "./modules/ExecutiveDashboard";
+import "./module-consistency.css";
 
 const sections = [
   {
