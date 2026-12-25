@@ -151,7 +151,7 @@ export default function AdminSecurity({ initialTab = "roles" }) {
         }
         setAuthorized(true);
         unsubscribers.push(onSnapshot(collection(db, ...ROOT, "members"), s =>
-          setMembers(s.docs.map(d => ({ id: d.id, ...d.data() })),
+          setMembers(s.docs.map(d => ({ id: d.id, ...d.data() }))),
           e => setMessage("Staff directory could not be loaded: " + e.message)
         ));
         unsubscribers.push(onSnapshot(
