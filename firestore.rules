@@ -586,6 +586,21 @@ service cloud.firestore {
         || get(accountingPeriodPath(storeId, periodId)).data.status != 'locked';
     }
 
+    match /stores/{storeId}/finance/accounting/taxMappings/{mappingId} {
+      allow read: if permitted(storeId, 'finance', 'read');
+      allow create: if permitted(storeId, 'finance', 'write')
+        && accountingApprover(storeId)
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.sourceType in ['sku', 'category', 'vendor', 'tender']
+        && request.resource.data.sourceRef is string
+        && request.resource.data.sourceRef.size() > 0
+        && request.resource.data.accountCode is string
+        && request.resource.data.taxCode is string
+        && request.resource.data.taxCode.size() > 0
+        && request.resource.data.taxClass is string;
+      allow update, delete: if false;
+    }
+
     match /stores/{storeId}/finance/accounting/journals/{journalId} {
       allow read: if permitted(storeId, 'finance', 'read');
       allow create: if permitted(storeId, 'finance', 'write')
