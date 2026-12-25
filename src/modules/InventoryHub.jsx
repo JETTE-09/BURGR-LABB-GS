@@ -1,6 +1,6 @@
 import React from "react";
 import RawMaterialsRecipes from "./RawMaterialsRecipes";
-import InventoryCatalog from "./InventoryCatalog";
+import ProductsMenuCommandCenter from "./ProductsMenuCommandCenter";
 import StockControl from "./StockControl";
 import Purchasing from "./Purchasing";
 import WasteLog from "./WasteLog";
@@ -13,6 +13,6 @@ export default function InventoryHub({ initialTab = "catalog" }) {
     case "waste": return <WasteLog />;
     case "suppliers": return <Suppliers />;
     case "purchasing": return <Purchasing />;
-    default: return <InventoryCatalog />;
+    default: return <ProductsMenuCommandCenter />;
   }
 }
