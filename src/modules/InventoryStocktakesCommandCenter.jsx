@@ -47,7 +47,7 @@ export default function InventoryStocktakesCommandCenter() {
     setItems(rows); setLoading(false);
     setSelectedId(current => current && rows.some(x => x.id === current) ? current : (rows[0]?.id || ""));
   }, err => { setError("Inventory could not be loaded: " + err.message); setLoading(false); }), []);
-  useEffect(() => onSnapshot(doc(db, "stores", STORE, "members", auth.currentUser?.uid || "_"), snap => setRole(snap.exists() ? snap.data().role || "" : ""), () => setRole("")), []);
+  useEffect(() => onSnapshot(doc(db, "stores", STORE, "members", auth.currentUser?.uid || "_"), snap => setRole(snap.exists() ? snap.data().role || "" : ""), err => setError("Staff profile access: " + err.message)), []);
   useEffect(() => {
     if (!manager) { setCounts([]); return; }
     return onSnapshot(collection(db, "stores", STORE, "stocktakes"), snap => setCounts(snap.docs.map(d => ({ id:d.id, ...d.data() })).sort((a,b)=>(b.createdAt?.seconds || 0)-(a.createdAt?.seconds || 0))), err => setError("Stocktake review access: " + err.message));
