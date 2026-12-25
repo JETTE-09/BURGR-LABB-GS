@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import {initializeTestEnvironment} from "@firebase/rules-unit-testing";
 import {doc,setDoc,getDoc,collection,getDocs} from "firebase/firestore";
-import {postGoodsReceipt,recordSupplierPayment} from "../src/services/purchasingTransactions.js";
+import {postGoodsReceipt,recordSupplierPayment,createPurchaseOrderTransaction,transitionPurchaseOrderTransaction,closePurchaseOrderBalanceTransaction} from "../src/services/purchasingTransactions.js";
 import {createReorderDraftTransaction} from "../src/services/reorderTransactions.js";
 
 const projectId="burgr-labb-gs",store="burgr-labb";let env,seq=0;
@@ -179,4 +179,39 @@ test("reorder draft uses weighted-average cost fallback and rejects missing save
  await assert.rejects(()=>createReorderDraftTransaction({
   db:f.db,store,supplierId:"bakery",itemIds:["unpriced"],actorUid:"receiver"
  }),/saved unit cost is missing/);
+});
+
+test("purchase order creation, issue and close advance supplier commitments atomically", async () => {
+ const f=await fixture();
+ const orderId="coordinated-po-"+f.id;
+ await env.withSecurityRulesDisabled(async ctx=>{
+  await setDoc(doc(ctx.firestore(),`${f.base}/purchasing/suppliers/records/bakery`),{name:"Bakery",status:"active",active:true});
+ });
+ await createPurchaseOrderTransaction({
+  db:f.db,store,orderId,actorUid:"receiver",
+  order:{poNumber:"PO-COORD",supplierId:"bakery",supplierName:"Bakery",status:"draft",total:120,
+   lines:[{productId:"bun",productName:"Buns",orderedQty:4,receivedQty:0,rejectedQty:0,cancelledQty:0,purchaseToBase:1,unitCost:30}]}
+ });
+ let lock=(await getDoc(doc(f.db,`${f.base}/purchasing/supplierCommitments/records/bakery`))).data();
+ assert.equal(lock.version,1);
+ await transitionPurchaseOrderTransaction({db:f.db,store,orderId,nextStatus:"sent",actorUid:"receiver"});
+ lock=(await getDoc(doc(f.db,`${f.base}/purchasing/supplierCommitments/records/bakery`))).data();
+ assert.equal(lock.version,2);
+ await closePurchaseOrderBalanceTransaction({db:f.db,store,orderId,actorUid:"receiver"});
+ lock=(await getDoc(doc(f.db,`${f.base}/purchasing/supplierCommitments/records/bakery`))).data();
+ assert.equal(lock.version,3);
+ const order=(await getDoc(doc(f.db,`${f.base}/purchasing/orders/records/${orderId}`))).data();
+ assert.equal(order.status,"closed");
+ assert.equal(order.lines[0].cancelledQty,4);
+ const audits=await getDocs(collection(f.db,`${f.base}/auditLogs`));
+ assert.ok(audits.docs.some(row=>row.data().entityId===orderId&&row.data().action==="po_draft_created"));
+ assert.ok(audits.docs.some(row=>row.data().entityId===orderId&&row.data().action==="po_sent"));
+ assert.ok(audits.docs.some(row=>row.data().entityId===orderId&&row.data().action==="po_balance_cancelled"));
+});
+
+test("Firestore rules reject purchase-order writes that omit supplier commitment coordination", async () => {
+ const f=await fixture();
+ await assert.rejects(()=>setDoc(doc(f.db,`${f.base}/purchasing/orders/records/uncoordinated-po`),{
+  supplierId:"bakery",supplierName:"Bakery",status:"draft",createdBy:"receiver",lines:[],total:0
+ }));
 });
