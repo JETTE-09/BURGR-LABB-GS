@@ -286,6 +286,7 @@ test("POS entry points share one transaction ID across sales and kitchen records
   const legacyPos = readFileSync(join(process.cwd(), "src/modules/SalesKitchen.jsx"), "utf8");
   assert.match(pos, /kitchenRef\s*=\s*doc\(db,"stores",STORE,"kitchen",salesRef\.id\)/);
   assert.match(pos, /transactionId:salesRef\.id/);
+  assert.match(pos, /orderNumber="BL-"\+salesRef\.id\.slice\(-7\)\.toUpperCase\(\)/);
   assert.match(legacyPos, /kitchenRef\s*=\s*doc\(db,\s*"stores",\s*STORE,\s*"kitchen",\s*salesRef\.id\)/);
   assert.match(legacyPos, /transactionId:\s*salesRef\.id/);
   for (const source of [pos, legacyPos]) {
