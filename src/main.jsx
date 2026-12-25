@@ -24,6 +24,7 @@ import InventoryHub from "./modules/InventoryHub";
 import FinanceAnalytics from "./modules/FinanceAnalytics";
 import CashManagementCommandCenter from "./modules/CashManagementCommandCenter";
 import TransactionsSalesLedgerCommandCenter from "./modules/TransactionsSalesLedgerCommandCenter";
+import ExpensesPayablesCommandCenter from "./modules/ExpensesPayablesCommandCenter";
 import PeopleWorkforce from "./modules/PeopleWorkforce";
 import AdminSecurity from "./modules/AdminSecurity";
 import SettingsHardware from "./modules/SettingsHardware";
@@ -293,11 +294,7 @@ function App() {
                 "Stock Control":"stock",
                 "Purchasing":"purchasing",
                 "Raw Materials & Recipes":"recipes"
-              })[activeModule] || "catalog"} /> : activeSection === "finance" ? (activeModule === "Cash Management" ? <CashManagementCommandCenter /> : activeModule === "Transactions & Sales Ledger" ? <TransactionsSalesLedgerCommandCenter /> : <FinanceAnalytics initialTab={({
-                "Expenses & Payables":"payables",
-                "Accounting & Tax":"accounting",
-                "Business Report & Performance":"business"
-              })[activeModule] || "ledger"} />) : activeSection === "people" ? <PeopleWorkforce initialTab={({
+              })[activeModule] || "catalog"} /> : activeSection === "finance" ? (activeModule === "Cash Management" ? <CashManagementCommandCenter /> : activeModule === "Transactions & Sales Ledger" ? <TransactionsSalesLedgerCommandCenter /> : activeModule === "Expenses & Payables" ? <ExpensesPayablesCommandCenter /> : <FinanceAnalytics initialTab= {({ "Accounting & Tax":"accounting", "Business Report & Performance":"business" })[activeModule] || "accounting"} />) : activeSection === "people" ? <PeopleWorkforce initialTab={({
                 "Staff / Employees":"staff",
                 "Attendance & Timekeeping":"attendance",
                 "HR & Payroll":"payroll"
