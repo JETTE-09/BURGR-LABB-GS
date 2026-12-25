@@ -4,6 +4,7 @@ import { assertStoreId } from "../config/store.js";
 import { resolveEntityId } from "../config/recordIdentity.js";
 import { buildAuditRecord } from "./auditRecords.js";
 import { buildRecordMetadata } from "./recordMetadata.js";
+import { resolveInventoryUnitCost } from "./inventoryCosting.js";
 import { requireActorUid, requireNonNegativeAmount, requirePositiveAmount, requireText } from "./recordValidation.js";
 const round = n => Number(Number(n || 0).toFixed(4));
 const clean = value => String(value || "").trim();
@@ -41,8 +42,9 @@ export async function postGoodsReceipt({db,store,orderId=null,receiptId,lines,ac
         po.receivedQty=round(Number(po.receivedQty||0)+l.acceptedQty);
         po.rejectedQty=round(Number(po.rejectedQty||0)+l.rejectedQty);
       }
-      const accepted=l.acceptedBaseQty, oldCost=Number(item.costPrice??item.unitCost??(l.unitCost/l.purchaseToBase)), newCost=l.unitCost/l.purchaseToBase;
-      const stock=before+accepted, wac=stock>0?(before*(Number.isFinite(oldCost)?oldCost:newCost)+accepted*newCost)/stock:newCost;
+      const accepted=l.acceptedBaseQty, newCost=l.unitCost/l.purchaseToBase;
+      const oldCost=resolveInventoryUnitCost(item,newCost);
+      const stock=before+accepted, wac=stock>0?(before*oldCost+accepted*newCost)/stock:newCost;
       if(accepted>0){
         tx.update(refs[i],{stockOnHand:stock,costPrice:round(wac),unitCost:round(wac),...buildRecordMetadata({actorUid,timestamp:serverTimestamp(),existing:item})});
         tx.set(moves[i],{type:"purchase_receipt",quantityBefore:before,quantityChange:accepted,quantityAfter:stock,baseUnit:item.baseUnit||item.unit||"unit",unitCost:round(newCost),totalCost:round(accepted*newCost),purchaseOrderId:orderId,receiptId,actorUid,...buildRecordMetadata({actorUid,timestamp:serverTimestamp()})});
