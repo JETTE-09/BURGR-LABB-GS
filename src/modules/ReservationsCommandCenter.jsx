@@ -99,11 +99,11 @@ export default function ReservationsCommandCenter(){
   const riskCount=dayBookings.filter(r=>["booked","arrived"].includes(r.status||"booked")&&bookingStart(r)<Date.now()-10*60000&&r.date===dateKey()).length+
     guests.filter(g=>Number(g.noShowCount||g.noShows||0)>0).filter(g=>dayBookings.some(r=>r.guestId===g.id)).length;
   const waitingCount=waitlist.filter(w=>["waiting","held"].includes(w.status)).length;
-  const assignedTables=tables.filter(t=>t.status==="available"||t.status==="reserved");
 
   function moveDate(delta){const d=dateTime(selectedDate,"12:00");d.setDate(d.getDate()+delta);setSelectedDate(dateKey(d));}
   function navigate(section,module){const p=new URLSearchParams(window.location.search);p.set("section",section);p.set("module",module);window.history.pushState({},"",window.location.pathname+"?"+p.toString());window.dispatchEvent(new PopStateEvent("popstate"));}
-  function openCreate(){setEditingId("");setError("");setNotice("");setForm({...form,date:selectedDate,guestId:"",guestName:"",phone:"",email:"",time:"18:00",duration:"75",partySize:"2",zone:"Main Dining",table:"",source:"phone",tags:"",notes:""});setShowCreate(true);}\n  function openEdit(item){setEditingId(item.id);setError("");setNotice("");setForm({guestId:item.guestId||"",guestName:item.guestName||"",phone:item.phone||"",email:item.email||"",date:item.date||selectedDate,time:item.time||"18:00",duration:String(item.duration||75),partySize:String(item.partySize||2),zone:item.zone||"Main Dining",table:item.tableId||"",source:item.source||"phone",tags:Array.isArray(item.tags)?item.tags.join(", "):"",notes:item.notes||""});setShowCreate(true);}
+  function openCreate(){setEditingId("");setError("");setNotice("");setForm({...form,date:selectedDate,guestId:"",guestName:"",phone:"",email:"",time:"18:00",duration:"75",partySize:"2",zone:"Main Dining",table:"",source:"phone",tags:"",notes:""});setShowCreate(true);}
+  function openEdit(item){setEditingId(item.id);setError("");setNotice("");setForm({guestId:item.guestId||"",guestName:item.guestName||"",phone:item.phone||"",email:item.email||"",date:item.date||selectedDate,time:item.time||"18:00",duration:String(item.duration||75),partySize:String(item.partySize||2),zone:item.zone||"Main Dining",table:item.tableId||"",source:item.source||"phone",tags:Array.isArray(item.tags)?item.tags.join(", "):"",notes:item.notes||""});setShowCreate(true);}
   async function createReservation(e){
     e.preventDefault();setBusy(true);setError("");setNotice("");
     try{
@@ -113,22 +113,24 @@ export default function ReservationsCommandCenter(){
       const chosen=tables.find(t=>t.id===form.table||t.name===form.table);
       if(form.table&&!chosen)throw new Error("The selected table no longer exists.");
       if(chosen){
-        const conflict=reservations.find(r=>r.date===form.date&&activeStatus(r)&&(r.tableId===chosen.id||r.table===chosen.name)&&start<bookingEnd(r)&&end>bookingStart(r));
+        const conflict=reservations.find(r=>r.id!==editingId&&r.date===form.date&&activeStatus(r)&&(r.tableId===chosen.id||r.table===chosen.name)&&start<bookingEnd(r)&&end>bookingStart(r));
         if(conflict)throw new Error("That table conflicts with "+(conflict.guestName||"another reservation")+".");
         if(Number(chosen.seats||2)<Number(form.partySize))throw new Error("The selected table does not have enough seats.");
       }
       const linked=guests.find(g=>g.id===form.guestId)||guests.find(g=>form.phone.trim()&&String(g.phone||"").replace(/\s/g,"")===form.phone.trim().replace(/\s/g,""));
-      const ref=doc(reservationsRef());
-      const bookingId="RSV-"+ref.id.slice(-7).toUpperCase();
-      await setDoc(ref,{
+      const ref=editingId?doc(reservationsRef(),editingId):doc(reservationsRef());
+      const bookingId=editingId?(reservations.find(r=>r.id===editingId)?.bookingId||"RSV-"+ref.id.slice(-7).toUpperCase()):"RSV-"+ref.id.slice(-7).toUpperCase();
+      const payload={
         reservationId:ref.id,bookingId,guestId:linked?.id||form.guestId||"",
         guestName:form.guestName.trim(),phone:form.phone.trim(),email:form.email.trim(),
         date:form.date,time:form.time,duration,partySize:Math.max(1,Number(form.partySize)||1),
         zone:form.zone,table:chosen?.name||"",tableId:chosen?.id||"",source:form.source,
         tags:form.tags.split(",").map(x=>x.trim()).filter(Boolean),notes:form.notes.trim(),
-        status:"booked",createdAt:serverTimestamp(),createdBy:auth.currentUser?.uid||""
-      });
-      setSelectedId(ref.id);setShowCreate(false);setNotice("Reservation saved to the existing Firestore reservation ledger.");
+        updatedAt:serverTimestamp(),updatedBy:auth.currentUser?.uid||""
+      };
+      if(editingId) await updateDoc(ref,payload);
+      else await setDoc(ref,{...payload,status:"booked",createdAt:serverTimestamp(),createdBy:auth.currentUser?.uid||""});
+      setSelectedId(ref.id);setShowCreate(false);setEditingId("");setNotice(editingId?"Reservation updated.":"Reservation saved to the existing Firestore reservation ledger.");
     }catch(e){setError(e.message||"Reservation could not be saved.");}finally{setBusy(false);}
   }
   async function changeStatus(item,status){
@@ -220,7 +222,7 @@ export default function ReservationsCommandCenter(){
     <footer className="rc-dock"><div><b>{dayBookings.length} bookings</b><small>Daily host manifest</small></div><div><button onClick={exportManifest}><Download size={14}/> Export manifest</button><button disabled title="Messaging integration is not connected"><ExternalLink size={14}/> Send reminder batch</button></div><div><button onClick={()=>navigate("sales","Prep & Batch Lists")}>Open Prep & Batch Lists</button><span><i/> {capacity?Math.max(0,capacity-totalCovers)+" seats unallocated":"No table capacity configured"}</span></div><small>Last sync: {lastSync?lastSync.toLocaleTimeString("en-PH"):"Connecting…"}</small></footer>
 
     {showCreate&&<div className="rc-modal-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setShowCreate(false);}}><form className="rc-modal" onSubmit={createReservation}>
-      <header><div><small>NEW BOOKING</small><h2>{editingId?"Edit reservation":"Create reservation"}</h2></div><button type="button" onClick={()=>setShowCreate(false)} aria-label="Close"><X size={18}/></button></header>
+      <header><div><small>RESERVATION WORKSPACE</small><h2>{editingId?"Edit reservation":"Create reservation"}</h2></div><button type="button" onClick={()=>setShowCreate(false)} aria-label="Close"><X size={18}/></button></header>
       <label>Existing guest profile<select value={form.guestId} onChange={e=>{const g=guests.find(x=>x.id===e.target.value);setForm(f=>({...f,guestId:e.target.value,guestName:g?.name||f.guestName,phone:g?.phone||f.phone,email:g?.email||f.email}));}}><option value="">Quick entry / unlinked guest</option>{guests.map(g=><option key={g.id} value={g.id}>{guestLabel(g)} {g.phone?"· "+g.phone:""}</option>)}</select></label>
       <label>Guest name<input required value={form.guestName} onChange={e=>setForm({...form,guestName:e.target.value})}/></label>
       <div className="rc-form-grid"><label>Phone<input value={form.phone} onChange={e=>setForm({...form,phone:e.target.value})}/></label><label>Email<input type="email" value={form.email} onChange={e=>setForm({...form,email:e.target.value})}/></label></div>
