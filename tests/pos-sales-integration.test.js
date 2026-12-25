@@ -4,6 +4,8 @@ import fs from "node:fs";
 import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
 import { collection, doc, getDoc, onSnapshot, setDoc } from "firebase/firestore";
 import { createPosOrderTransaction } from "../src/services/posOrderTransactions.js";
+import { updateOrderStatusTransaction } from "../src/services/orderTransactions.js";
+import { buildGuestPurchaseHistory } from "../src/services/guestPurchaseHistory.js";
 
 const projectId = "burgr-labb-gs";
 const store = "burgr-labb";
@@ -48,7 +50,11 @@ async function fixture({ price = 50, modifiers = [], addOns = [], recipe = [{ in
       modifierGroups: modifiers,
       addOnGroups: addOns
     });
-    await setDoc(doc(context.firestore(), `stores/${store}/inventory/bun`), ingredient);
+    const now = new Date("2026-12-25T00:00:00.000Z");
+    await setDoc(doc(context.firestore(), `stores/${store}/inventory/bun`), {
+      ...ingredient, createdAt: now, createdBy: "cashier", updatedAt: now,
+      updatedBy: "cashier", schemaVersion: 1, storeId: store
+    });
   });
   return productId;
 }
@@ -294,5 +300,33 @@ test("every configured POS order channel creates matching Sales and Kitchen reco
     assert.deepEqual(kitchen.items, sales.items);
     assert.equal(kitchen.queueReference, sales.queueReference);
   }
+});
+
+
+
+test("completed POS orders appear once in the linked guest purchase history", async () => {
+  const productId = await fixture({ price: 50 });
+  const guestId = `guest-history-${++sequence}`;
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), `stores/${store}/guests/${guestId}`), {
+      name: "Guest History Test", phone: "09170000000"
+    });
+  });
+  const db = env.authenticatedContext("cashier").firestore();
+  const order = await createPosOrderTransaction({
+    db, store, actorUid: "cashier", channel: "Takeout",
+    guestId, customerName: "Guest History Test",
+    cart: [{ id: productId, quantity: 1 }]
+  });
+  await updateOrderStatusTransaction({ db, store, orderId: order.orderId, status: "preparing", actorUid: "cashier" });
+  await updateOrderStatusTransaction({ db, store, orderId: order.orderId, status: "ready", actorUid: "cashier" });
+  await updateOrderStatusTransaction({ db, store, orderId: order.orderId, status: "completed", actorUid: "cashier" });
+  const sale = (await getDoc(doc(db, `stores/${store}/sales/${order.orderId}`))).data();
+  const history = buildGuestPurchaseHistory([sale]);
+  assert.equal(sale.status, "completed");
+  assert.equal(sale.guestId, guestId);
+  assert.equal(history[guestId].orderCount, 1);
+  assert.equal(history[guestId].totalSpend, sale.total);
+  assert.equal(history[guestId].latestOrders[0].orderNumber, sale.orderNumber);
 });
 
