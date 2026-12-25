@@ -288,7 +288,7 @@ export async function postSaleRefundTransaction({
   const value = money(amount, "Refund amount");
   if (value <= 0 || !text(reason)) throw new Error("A positive refund amount and reason are required.");
   const method = text(refundMethod).toLowerCase();
-  if (!["cash", "card", "gcash", "maya", "qrph"].includes(method)) throw new Error("Unsupported refund method.");
+  if (!["cash", "card", "gcash", "maya", "qrph", "grabfood", "foodpanda"].includes(method)) throw new Error("Unsupported refund method.");
   const reference = text(referenceNumber);
   if (method !== "cash" && !reference) throw new Error("A refund reference is required for non-cash refunds.");
   const terminal = text(terminalId) || "default";
