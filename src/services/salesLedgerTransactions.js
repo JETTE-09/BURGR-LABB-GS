@@ -164,7 +164,7 @@ export async function postSaleToLedger({
     const amountDue = round(netCustomerSubtotal + customerTaxAmount + delivery + charge + tip);
     const storedOrderTotal = Number(sale.amountDue ?? sale.total);
     if (Number.isFinite(storedOrderTotal) &&
-      Math.abs(storedOrderTotal - (netCustomerSubtotal + customerTaxAmount + delivery + charge + tip)) > 0.01)
+      Math.abs(storedOrderTotal - (netCustomerSubtotal + customerTaxAmount + delivery + charge + tip)) > 0.001)
       throw new Error("POS order total does not match its stored discount and tax breakdown.");
     if (tenderTotal + 0.01 < amountDue)
       throw new Error(`Tender is short by ${round(amountDue-tenderTotal).toFixed(2)}.`);
