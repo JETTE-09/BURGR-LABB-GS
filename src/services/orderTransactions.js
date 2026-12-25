@@ -3,6 +3,7 @@ import {
 } from "firebase/firestore";
 import { ORDER_STATUSES, ORDER_TRANSITIONS } from "../config/transactionLifecycle.js";
 import { assertStoreId } from "../config/store.js";
+import { resolveEntityId } from "../config/recordIdentity.js";
 
 export async function updateOrderStatusTransaction({
   db, store, orderId, status, actorUid = null
@@ -49,7 +50,7 @@ export async function updateOrderStatusTransaction({
     if (status === "completed") {
       const products = new Map();
       for (const item of current.items || []) {
-        const id = item.id;
+        const id = resolveEntityId("product", item);
         const quantity = Number(item.quantity);
         if (!id || !Number.isInteger(quantity) || quantity <= 0)
           throw new Error("Order contains an invalid product or quantity.");
