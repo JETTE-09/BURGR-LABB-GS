@@ -1,6 +1,6 @@
 const OPTIONAL_AUDIT_FIELDS = Object.freeze([
   "terminalId", "shiftId", "managerApprovalId", "oldValue", "newValue",
-  "actorEmail", "sourceModule", "summary"
+  "actorEmail", "sourceModule", "summary", "exportFormat", "exportedEventCount"
 ]);
 
 export function buildAuditRecord({
