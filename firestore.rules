@@ -628,6 +628,7 @@ service cloud.firestore {
         && accountingApprover(storeId)
         && request.resource.data.periodId == periodId
         && request.resource.data.status in ['locked', 'unlocked']
+        && (request.resource.data.status != 'unlocked' || ownerOrAdmin(storeId))
         && request.resource.data.updatedBy == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'status', 'updatedBy', 'updatedAt'
