@@ -170,6 +170,34 @@ export default function RecentOrdersReceipts(){
   }catch(e){setError("Payment could not be posted: "+(e.message||"Check the tender details and active cash shift."));}
   finally{setBusy(false);}
  }
+ const refundRemaining=selected?Math.max(0,Number((amountOf(selected)-Number(selected.amountRefunded||0)).toFixed(2))):0;
+ const canRefund=Boolean(selected&&canSettle&&hasPaidSale(selected)&&refundRemaining>0&&!["refunded","voided"].includes(refundStatusOf(selected)));
+ const refundAmountValue=refundMode==="partial"?Number(refundAmount||0):refundRemaining;
+ const refundValid=Boolean(refundReason.trim())&&refundAmountValue>0&&refundAmountValue<=refundRemaining+0.001
+  &&(refundMode!=="void"||Math.abs(refundAmountValue-refundRemaining)<=0.001)
+  &&(refundMethod==="cash"?Boolean(selectedShift):Boolean(refundReference.trim()));
+ const openRefund=()=>{
+  if(!canRefund)return;
+  setError("");setNotice("");setRefundMode("partial");setRefundAmount(String(refundRemaining));
+  setRefundReason("");setRefundMethod(selectedShift?"cash":"gcash");setRefundReference("");setRefundOpen(true);
+ };
+ async function submitRefund(){
+  if(!selected||!auth.currentUser||!canRefund)return;
+  if(!refundValid){setError("Enter a valid refund amount and reason. Cash refunds require an active drawer shift; non-cash refunds require a reference.");return;}
+  setBusy(true);setError("");setNotice("");
+  try{
+   const result=await postSaleRefundTransaction({
+    db,store:STORE,transactionId:selected.id,type:refundMode==="void"?"void":"refund",
+    amount:refundAmountValue,reason:refundReason,actorUid:auth.currentUser.uid,
+    refundMethod,referenceNumber:refundReference,
+    shiftId:refundMethod==="cash"?selectedShift?.id:null,
+    terminalId:selectedShift?.terminalId||selected.terminalId||"default"
+   });
+   setRefundOpen(false);
+   setNotice(`${result.refundStatus.replaceAll("_"," ")} posted. Total refunded ${money(result.amountRefunded)}; net retained ${money(result.netPaid)}.`);
+  }catch(e){setError("Refund / void could not be posted: "+(e.message||"Check the remaining balance and drawer shift."));}
+  finally{setBusy(false);}
+ }
  const items=selected?lineItems(selected):[],tenders=selected?(tenderRows(selected).length?tenderRows(selected):(ticket?.tenders||[])):[];
  const trail=[...(selected?.lifecycleTrail||selected?.events||[]),...events].sort((a,b)=>(asDate(a.timestamp||a.createdAt)?.getTime()||0)-(asDate(b.timestamp||b.createdAt)?.getTime()||0));
  const taxMode=selected?.taxBreakdown?.taxRegime||selected?.taxConfigSnapshot?.taxRegime||settings.taxRegime||selected?.taxMode||selected?.tax?.mode||"Not recorded";
