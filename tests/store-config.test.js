@@ -141,7 +141,7 @@ test("audit records share required actor, entity, details and timestamp fields",
     actorUid: "employee-1", createdAt, details: { source: "POS" }, sourceModule: "sales"
   }), {
     action: "record_created", entityType: "customer", entityId: "customer-1",
-    actorUid: "employee-1", createdAt, details: { source: "POS" }, sourceModule: "sales"
+    actorUid: "employee-1", createdAt, details: { source: "POS" }, schemaVersion: 1, sourceModule: "sales"
   });
   assert.throws(() => buildAuditRecord({
     action: "record_created", entityType: "customer", entityId: "customer-1", createdAt
