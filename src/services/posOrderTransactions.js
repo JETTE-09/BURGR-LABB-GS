@@ -108,7 +108,7 @@ function roundMoney(value) {
   return Number(value.toFixed(2));
 }
 
-async function flattenRecipe(transaction, store, recipe, cache, path = [], multiplier = 1) {
+async function flattenRecipe(transaction, db, store, recipe, cache, path = [], multiplier = 1) {
   if (!Array.isArray(recipe) || recipe.length === 0) {
     throw new Error("A made-to-order item needs a published recipe.");
   }
@@ -124,7 +124,7 @@ async function flattenRecipe(transaction, store, recipe, cache, path = [], multi
     }
     let snapshot = cache.get(ingredientId);
     if (!snapshot) {
-      snapshot = await transaction.get(doc(transaction._posDb, "stores", store, "inventory", ingredientId));
+      snapshot = await transaction.get(doc(db, "stores", store, "inventory", ingredientId));
       cache.set(ingredientId, snapshot);
     }
     if (!snapshot.exists()) throw new Error(`Recipe component no longer exists (${ingredientId}).`);
@@ -162,7 +162,7 @@ async function flattenRecipe(transaction, store, recipe, cache, path = [], multi
       throw new Error(`Sub-recipe ${component.name || ingredientId} has no published recipe.`);
     }
     flattened.push(...await flattenRecipe(
-      transaction, store, component.recipe, cache, [...path, ingredientId], requiredQuantity
+      transaction, db, store, component.recipe, cache, [...path, ingredientId], requiredQuantity
     ));
   }
   return flattened;
@@ -188,7 +188,6 @@ export async function createPosOrderTransaction({
   const guestRef = guestId ? doc(db, "stores", store, "guests", guestId) : null;
 
   return runTransaction(db, async transaction => {
-    transaction._posDb = db;
     const snapshots = await Promise.all([
       ...productRefs.map(ref => transaction.get(ref)),
       ...(guestRef ? [transaction.get(guestRef)] : [])
@@ -232,7 +231,7 @@ export async function createPosOrderTransaction({
       })) : [];
       const componentCache = new Map(products);
       const recipe = stockMode === "made_to_order"
-        ? await flattenRecipe(transaction, store, recipeComponents, componentCache, [productId])
+        ? await flattenRecipe(transaction, db, store, recipeComponents, componentCache, [productId])
         : [];
       const recipeCostSnapshot = recipe.length && recipe.every(row => row.unitCost !== null)
         ? roundMoney(recipe.reduce((sum, row) => sum + row.quantity * row.unitCost, 0))
