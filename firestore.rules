@@ -184,9 +184,11 @@ service cloud.firestore {
     function cashierSaleUpdateAllowed(storeId, orderId) {
       return (('paymentStatus' in request.resource.data)
           && request.resource.data.paymentStatus in ['partially_refunded', 'refunded', 'voided']
+          && request.resource.data.paymentStatus != resource.data.paymentStatus
           && cashierSaleRefundUpdate(storeId, orderId))
         || (('paymentStatus' in request.resource.data)
           && request.resource.data.paymentStatus == 'paid'
+          && (!('paymentStatus' in resource.data) || resource.data.paymentStatus != 'paid')
           && cashierSalePaymentUpdate(storeId, orderId))
         || cashierOrderStatusUpdate(storeId, orderId);
     }
