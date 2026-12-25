@@ -2,7 +2,7 @@ import { before, after, test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
-import { doc, getDoc, setDoc, collection, getDocs } from "firebase/firestore";
+import { doc, getDoc, setDoc, collection, getDocs, onSnapshot } from "firebase/firestore";
 import { updateOrderStatusTransaction } from "../src/services/orderTransactions.js";
 
 const projectId = "burgr-labb-gs";
@@ -150,3 +150,41 @@ test("stocked products deduct finished stock, not recipe ingredients", async () 
   assert.equal(movements.size, 1);
   assert.equal(movements.docs[0].data().type, "sale");
 });
+
+test("sales and kitchen listeners receive the same committed order lifecycle update", async () => {
+  const f = await fixture({ status: "new" });
+  const observed = new Promise((resolve, reject) => {
+    let sales = null, kitchen = null;
+    let stops = [];
+    const timer = setTimeout(() => {
+      stops.forEach(stop => stop());
+      reject(new Error("Timed out waiting for synchronized sales and kitchen snapshots."));
+    }, 10000);
+    const check = () => {
+      if (sales?.status === "preparing" && kitchen?.status === "preparing") {
+        clearTimeout(timer);
+        stops.forEach(stop => stop());
+        resolve({ sales, kitchen });
+      }
+    };
+    stops = [
+      onSnapshot(doc(f.db, `${f.base}/sales/${f.id}`), snap => {
+        sales = snap.exists() ? snap.data() : null;
+        check();
+      }, error => { clearTimeout(timer); stops.forEach(stop => stop()); reject(error); }),
+      onSnapshot(doc(f.db, `${f.base}/kitchen/${f.id}`), snap => {
+        kitchen = snap.exists() ? snap.data() : null;
+        check();
+      }, error => { clearTimeout(timer); stops.forEach(stop => stop()); reject(error); })
+    ];
+  });
+  await updateOrderStatusTransaction({
+    db: f.db, store, orderId: f.id, status: "preparing", actorUid: "manager"
+  });
+  const { sales, kitchen } = await observed;
+  assert.equal(sales.status, "preparing");
+  assert.equal(kitchen.status, "preparing");
+  assert.equal(sales.updatedBy, "manager");
+  assert.equal(kitchen.updatedBy, "manager");
+  assert.equal(sales.actorUid, kitchen.actorUid);
+}, { timeout: 15000 });
