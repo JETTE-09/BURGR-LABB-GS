@@ -160,17 +160,17 @@ test("stocked products deduct finished stock, not recipe ingredients", async () 
 test("sales and kitchen listeners receive the same committed order lifecycle update", async () => {
   const f = await fixture({ status: "new" });
   const observed = new Promise((resolve, reject) => {
-    let sales = null, kitchen = null;
+    let sales = null, kitchen = null, inventory = null;
     let stops = [];
     const timer = setTimeout(() => {
       stops.forEach(stop => stop());
       reject(new Error("Timed out waiting for synchronized sales and kitchen snapshots."));
     }, 10000);
     const check = () => {
-      if (sales?.status === "preparing" && kitchen?.status === "preparing") {
+      if (sales?.status === "preparing" && kitchen?.status === "preparing" && inventory?.stockOnHand === 8) {
         clearTimeout(timer);
         stops.forEach(stop => stop());
-        resolve({ sales, kitchen });
+        resolve({ sales, kitchen, inventory });
       }
     };
     stops = [
@@ -181,15 +181,20 @@ test("sales and kitchen listeners receive the same committed order lifecycle upd
       onSnapshot(doc(f.db, `${f.base}/kitchen/${f.id}`), snap => {
         kitchen = snap.exists() ? snap.data() : null;
         check();
+      }, error => { clearTimeout(timer); stops.forEach(stop => stop()); reject(error); }),
+      onSnapshot(doc(f.db, `${f.base}/inventory/${f.ingredientId}`), snap => {
+        inventory = snap.exists() ? snap.data() : null;
+        check();
       }, error => { clearTimeout(timer); stops.forEach(stop => stop()); reject(error); })
     ];
   });
   await updateOrderStatusTransaction({
     db: f.db, store, orderId: f.id, status: "preparing", actorUid: "manager"
   });
-  const { sales, kitchen } = await observed;
+  const { sales, kitchen, inventory } = await observed;
   assert.equal(sales.status, "preparing");
   assert.equal(kitchen.status, "preparing");
+  assert.equal(inventory.stockOnHand, 8);
   assert.equal(sales.updatedBy, "manager");
   assert.equal(kitchen.updatedBy, "manager");
   assert.equal(sales.actorUid, kitchen.actorUid);
