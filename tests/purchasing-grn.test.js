@@ -4,6 +4,7 @@ import fs from "node:fs";
 import {initializeTestEnvironment} from "@firebase/rules-unit-testing";
 import {doc,setDoc,getDoc,collection,getDocs} from "firebase/firestore";
 import {postGoodsReceipt,recordSupplierPayment} from "../src/services/purchasingTransactions.js";
+import {createReorderDraftTransaction} from "../src/services/reorderTransactions.js";
 
 const projectId="burgr-labb-gs",store="burgr-labb";let env,seq=0;
 before(async()=>{env=await initializeTestEnvironment({projectId,firestore:{host:"127.0.0.1",port:8080,rules:fs.readFileSync("firestore.rules","utf8")}});
@@ -70,4 +71,56 @@ test("supplier payment writes canonical supplier identity and a versioned audit 
  assert.equal(duplicate.duplicate,true);
  const bill=(await getDoc(doc(f.db,`${f.base}/purchasing/bills/records/bill-1`))).data();
  assert.equal(bill.paidAmount,10);
+});
+
+
+test("reorder draft recomputes live stock and open PO commitments atomically", async () => {
+ const f=await fixture();
+ await env.withSecurityRulesDisabled(async ctx=>{
+  const db=ctx.firestore();
+  await setDoc(doc(db,`${f.base}/purchasing/suppliers/records/bakery`),{name:"Bakery",status:"active",active:true});
+  await setDoc(doc(db,`${f.base}/inventory/flour`),{
+   name:"Flour",recordType:"raw_material",active:true,primarySupplierId:"bakery",
+   stockOnHand:5,unit:"kg",baseUnit:"kg",purchaseUnit:"bag",purchaseToBase:10,
+   parWeekday:30,costPrice:4
+  });
+  await setDoc(doc(db,`${f.base}/purchasing/orders/records/open-flour`),{
+   supplierId:"bakery",status:"sent",lines:[{productId:"flour",orderedQty:1,receivedQty:0,rejectedQty:0,cancelledQty:0,purchaseToBase:10}]
+  });
+ });
+ const result=await createReorderDraftTransaction({
+  db:f.db,store,supplierId:"bakery",itemIds:["flour"],actorUid:"receiver"
+ });
+ assert.equal(result.lines[0].suggestedBaseQty,15);
+ assert.equal(result.lines[0].orderedQty,1.5);
+ assert.equal(result.total,60);
+ const order=(await getDoc(doc(f.db,`${f.base}/purchasing/orders/records/${result.orderId}`))).data();
+ assert.equal(order.status,"draft");
+ assert.equal(order.source,"auto_reorder");
+ assert.equal(order.createdBy,"receiver");
+ const audits=await getDocs(collection(f.db,`${f.base}/auditLogs`));
+ assert.ok(audits.docs.some(row=>row.data().action==="reorder_draft_created"&&row.data().entityId===result.orderId));
+ await assert.rejects(()=>createReorderDraftTransaction({
+  db:f.db,store,supplierId:"bakery",itemIds:["flour"],actorUid:"receiver"
+ }),/already been covered/);
+});
+
+test("reorder draft rejects inactive suppliers and changed supplier mappings without writes", async () => {
+ const f=await fixture();
+ await env.withSecurityRulesDisabled(async ctx=>{
+  const db=ctx.firestore();
+  await setDoc(doc(db,`${f.base}/purchasing/suppliers/records/inactive`),{name:"Inactive",status:"inactive",active:false});
+  await setDoc(doc(db,`${f.base}/inventory/oil`),{
+   name:"Oil",recordType:"raw_material",active:true,primarySupplierId:"bakery",
+   stockOnHand:1,unit:"L",purchaseToBase:1,reorderPoint:5,costPrice:10
+  });
+ });
+ await assert.rejects(()=>createReorderDraftTransaction({
+  db:f.db,store,supplierId:"inactive",itemIds:["oil"],actorUid:"receiver"
+ }),/inactive/);
+ await assert.rejects(()=>createReorderDraftTransaction({
+  db:f.db,store,supplierId:"bakery",itemIds:["oil"],actorUid:"receiver"
+ }),/Supplier mapping changed/);
+ const orders=await getDocs(collection(f.db,`${f.base}/purchasing/orders/records`));
+ assert.equal(orders.docs.some(row=>row.data().source==="auto_reorder"),false);
 });
