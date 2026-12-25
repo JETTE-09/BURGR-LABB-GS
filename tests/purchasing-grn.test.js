@@ -53,6 +53,20 @@ test("GRN refuses quantities above outstanding PO balance",async()=>{
 });
 
 
+test("GRN rejects duplicate SKU lines before posting stock or receipt records", async () => {
+ const f=await fixture();
+ await assert.rejects(()=>postGoodsReceipt({
+  db:f.db,store,orderId:f.id,receiptId:f.id+"-duplicate",
+  actorUid:"receiver",
+  lines:[
+   {productId:"bun",productName:"Buns",receivedQty:1,rejectedQty:0,unitCost:12,purchaseToBase:2},
+   {productId:"bun",productName:"Buns",receivedQty:1,rejectedQty:0,unitCost:12,purchaseToBase:2}
+  ]
+ }),/duplicate inventory SKUs/);
+ assert.equal((await getDoc(doc(f.db,`${f.base}/inventory/bun`))).data().stockOnHand,10);
+ assert.equal((await getDoc(doc(f.db,`${f.base}/purchasing/receipts/records/${f.id}-duplicate`))).exists(),false);
+});
+
 test("supplier payment rejects missing actor identity before writing", async () => {
  const f=await fixture();
  await assert.rejects(()=>recordSupplierPayment({
