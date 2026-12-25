@@ -124,9 +124,9 @@ service cloud.firestore {
     }
 
     function refundMovementValid(storeId, adjustmentId, adjustment) {
-      let movementId = ('cashMovementId' in adjustment) ? adjustment.cashMovementId : '';
+      let movementId = (('cashMovementId' in adjustment) && adjustment.cashMovementId is string) ? adjustment.cashMovementId : 'missing-cash-movement';
       let movementPath = /databases/$(database)/documents/stores/$(storeId)/finance/cashMovements/records/$(movementId);
-      let movement = (movementId is string && existsAfter(movementPath)) ? getAfter(movementPath).data : {};
+      let movement = (adjustment.refundMethod == 'cash' && existsAfter(movementPath)) ? getAfter(movementPath).data : {};
       return adjustment.refundMethod != 'cash'
         || ((movementId is string)
           && movement.type == 'cash_refund'
