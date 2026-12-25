@@ -3,6 +3,7 @@ import {
 } from "firebase/firestore";
 import { resolveBranchIdentity } from "../config/branch.js";
 import { assertStoreId } from "../config/store.js";
+import { buildAuditRecord } from "./auditRecords.js";
 import { ATTENDANCE_STATUS_BY_EVENT, ATTENDANCE_TRANSITIONS, PAYROLL_TRANSITIONS } from "../config/transactionLifecycle.js";
 
 // Preserve the legacy export consumed by the People & Workforce UI.
@@ -11,7 +12,7 @@ export { PAYROLL_TRANSITIONS as payrollTransitions };
 function writeWorkforceAudit(tx, db, store, { action, entityType, entityId, actorUid, details = {} }) {
   assertStoreId(store);
   const ref = doc(collection(db, `stores/${store}/auditLogs`));
-  tx.set(ref, { action, entityType, entityId, actorUid, details, createdAt: serverTimestamp() });
+  tx.set(ref, buildAuditRecord({ action, entityType, entityId, actorUid, details, createdAt: serverTimestamp() }));
 }
 
 export async function recordAttendanceTransaction({
