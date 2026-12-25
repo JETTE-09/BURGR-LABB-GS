@@ -181,3 +181,18 @@ test("all known audit-writing modules use the shared versioned audit builder", (
     assert.deepEqual(rawWrites, [], `${file} contains an audit write that bypasses the shared audit builder.`);
   }
 });
+
+
+test("branch-aware modules persist canonical branch identities", () => {
+  const branchWriters = [
+    "src/modules/SettingsHardwareWorkbench.jsx",
+    "src/modules/AccountingTaxCommandCenter.jsx",
+    "src/modules/PurchasingCommandCenter.jsx",
+    "src/services/financeTransactions.js",
+    "src/services/workforceTransactions.js"
+  ];
+  for (const file of branchWriters) {
+    const source = readFileSync(join(process.cwd(), file), "utf8");
+    assert.match(source, /resolveBranchIdentity/, `${file} must use the shared branch identity resolver.`);
+  }
+});
