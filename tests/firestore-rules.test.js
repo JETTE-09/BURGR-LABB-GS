@@ -357,19 +357,32 @@ test("cashier refund requires a matching append-only adjustment and original led
       transactionId: "refund-rule-test", sourceSaleId: "refund-rule-test",
       status: "completed", ledgerDocumentNumber: "BL-00000010", amountDue: 100
     });
+    await setDoc(doc(admin, `stores/${store}/finance/cashSessions/records/shift-refund-rule-test`), {
+      status: "open", terminalId: "terminal-1", cashierUid: "settler", cashRefunds: 0
+    });
   });
   const db = env.authenticatedContext("settler").firestore();
   const adjustmentRef = doc(db, `stores/${store}/finance/salesLedger/adjustments/refund-rule-test-1`);
   const saleRef = doc(db, `stores/${store}/sales/refund-rule-test`);
+  const movementRef = doc(db, `stores/${store}/finance/cashMovements/records/cash-refund-rule-test-1`);
+  const shiftRef = doc(db, `stores/${store}/finance/cashSessions/records/shift-refund-rule-test`);
   const batch = writeBatch(db);
   batch.set(adjustmentRef, {
     correctionId: "refund-rule-test-1", transactionId: "refund-rule-test",
     sourceSaleId: "refund-rule-test", type: "refund", amount: 25,
     reason: "Partial refund test", referenceNumber: null, refundMethod: "cash",
-    cashRefund: 25, status: "posted", originalDocumentNumber: "BL-00000010",
+    cashRefund: 25, cashMovementId: "cash-refund-rule-test-1",
+    shiftId: "shift-refund-rule-test", terminalId: "terminal-1",
+    status: "posted", originalDocumentNumber: "BL-00000010",
     netSalesReversal: 22.5, outputVatReversal: 2.5, createdBy: "settler",
     createdAt: serverTimestamp(), updatedAt: serverTimestamp()
   });
+  batch.set(movementRef, {
+    type: "cash_refund", amount: 25, cashRefund: 25,
+    correctionId: "refund-rule-test-1", shiftId: "shift-refund-rule-test",
+    terminalId: "terminal-1", actorUid: "settler"
+  });
+  batch.update(shiftRef, { cashRefunds: 25, updatedAt: serverTimestamp(), updatedBy: "settler" });
   batch.update(saleRef, {
     paymentStatus: "partially_refunded", refundStatus: "partially_refunded",
     amountRefunded: 25, netPaid: 75, lastRefundId: "refund-rule-test-1",
