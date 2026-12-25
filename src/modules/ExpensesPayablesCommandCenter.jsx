@@ -3,6 +3,7 @@ import {addDoc,collection,doc,onSnapshot,serverTimestamp,Timestamp,updateDoc} fr
 import {auth,db} from "../firebase";
 import { STORE_ID, STORE_ROOT } from "../config/store";
 import { buildAuditRecord } from "../services/auditRecords.js";
+import { normalizeFirestoreError } from "../services/recordValidation.js";
 import {recordSupplierPayment,recordSupplierPaymentBatch} from "../services/purchasingTransactions";
 import {Activity,AlertTriangle,ArrowDownToLine,ArrowUpRight,CalendarDays,CheckCircle2,ChevronLeft,ChevronRight,Clock3,Download,FileText,Filter,LockKeyhole,Plus,Receipt,RefreshCw,Search,ShieldAlert,Wallet,X} from "lucide-react";
 import "./expenses-payables-command-center.css";
@@ -138,7 +139,7 @@ export default function ExpensesPayablesCommandCenter(){
  }
  async function approveBill(b){
   if(!access.manager)return setError("Manager or Owner permission is required to approve bills.");
-  setBusy(true);setError("");try{await updateDoc(doc(db,"stores",STORE,"purchasing","bills","records",b.id),{status:"unpaid",approvalStatus:"approved",approvedBy:auth.currentUser.uid,approvedAt:serverTimestamp(),updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid});await addDoc(collection(db,"stores",STORE,"auditLogs"),buildAuditRecord({entityType:"supplier_bill",entityId:b.id,action:"supplier_bill_approved",actorUid:auth.currentUser.uid,sourceModule:"finance",createdAt:serverTimestamp()}));setMessage("Bill approved. Its original invoice amount remains unchanged.");}catch(e){setError(e.message);}finally{setBusy(false);}
+  setBusy(true);setError("");try{await updateDoc(doc(db,"stores",STORE,"purchasing","bills","records",b.id),{status:"unpaid",approvalStatus:"approved",approvedBy:auth.currentUser.uid,approvedAt:serverTimestamp(),updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid});await addDoc(collection(db,"stores",STORE,"auditLogs"),buildAuditRecord({entityType:"supplier_bill",entityId:b.id,action:"supplier_bill_approved",actorUid:auth.currentUser.uid,sourceModule:"finance",createdAt:serverTimestamp()}));setMessage("Bill approved. Its original invoice amount remains unchanged.");}catch(e){setError(normalizeFirestoreError(e,"The finance action could not be completed."));}finally{setBusy(false);}
  }
  async function recordPayment(b){
   const amount=Number(paymentForm.amount||balanceOf(b));if(!Number.isFinite(amount)||amount<=0||amount>balanceOf(b)+.001)return setError("Enter a payment within the outstanding balance.");
@@ -148,7 +149,7 @@ export default function ExpensesPayablesCommandCenter(){
     await recordSupplierPaymentBatch({db,store:STORE,payments:[{billId:b.id,amount,paymentId}],runId:doc(collection(db,"stores",STORE,"purchasing","paymentRuns","records")).id,method:paymentForm.method,paymentDate:paymentForm.date,reference:paymentForm.reference,actorUid:auth.currentUser.uid});
    }else await recordSupplierPayment({db,store:STORE,billId:b.id,amount,paymentId,paymentDate:paymentForm.date,method:paymentForm.method,reference:paymentForm.reference,actorUid:auth.currentUser.uid});
    setPaymentForm(v=>({...v,amount:"",reference:""}));setMessage("Payment recorded against this bill. The original bill reference is retained.");
-  }catch(e){setError("Payment not posted: "+e.message);}finally{setBusy(false);}
+  }catch(e){setError("Payment not posted: "+normalizeFirestoreError(e,"The payment could not be posted."));}finally{setBusy(false);}
  }
  async function runBatch(){
   if(!access.manager)return setError("Manager or Owner access is required for a batch payment run.");
@@ -158,7 +159,7 @@ export default function ExpensesPayablesCommandCenter(){
    const items=selectedBatch.map(b=>({billId:b.id,amount:balanceOf(b),paymentId:doc(collection(db,"stores",STORE,"purchasing","payments","records")).id}));
    await recordSupplierPaymentBatch({db,store:STORE,payments:items,runId:doc(collection(db,"stores",STORE,"purchasing","paymentRuns","records")).id,method:"Cash (Back-office Safe)",paymentDate:today(),reference:"Batch payment run",actorUid:auth.currentUser.uid});
    setBatchIds({});setBatchOpen(false);setMessage("Batch payment run posted. Safe balance and each bill allocation were updated together.");
-  }catch(e){setError("Batch not posted: "+e.message);}finally{setBusy(false);}
+  }catch(e){setError("Batch not posted: "+normalizeFirestoreError(e,"The payment batch could not be posted."));}finally{setBusy(false);}
  }
  async function flagDispute(e){
   e.preventDefault();if(!access.manager)return setError("Manager or Owner access is required to place a bill on dispute hold.");
@@ -169,7 +170,7 @@ export default function ExpensesPayablesCommandCenter(){
    if(selectedRow.raw.status!=="disputed")await updateDoc(doc(db,"stores",STORE,"purchasing","bills","records",selectedRow.id),{status:"disputed",disputed:true,updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid});
    await addDoc(collection(db,"stores",STORE,"auditLogs"),buildAuditRecord({entityType:"supplier_bill",entityId:selectedRow.id,action:"supplier_bill_disputed",actorUid:auth.currentUser.uid,sourceModule:"finance",createdAt:serverTimestamp()}));
    setDisputeOpen(false);setDisputeNote("");setDisputeProof("");setMessage("Dispute hold recorded. No bill or payment history was deleted.");
-  }catch(e){setError("Could not record dispute: "+e.message);}finally{setBusy(false);}
+  }catch(e){setError("Could not record dispute: "+normalizeFirestoreError(e,"The dispute could not be recorded."));}finally{setBusy(false);}
  }
 
  if(!access.ready)return <section className="epc-workspace"><p className="epc-empty">Checking Finance and Purchasing permissions…</p></section>;

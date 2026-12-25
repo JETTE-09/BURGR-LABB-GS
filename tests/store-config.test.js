@@ -284,6 +284,17 @@ test("critical transaction services retain idempotency guards", () => {
 });
 
 
+test("critical write modules use the shared Firestore error normalizer", () => {
+  for (const file of [
+    "src/modules/ReservationsCommandCenter.jsx",
+    "src/modules/ExpensesPayablesCommandCenter.jsx",
+    "src/modules/AccountingTaxCommandCenter.jsx"
+  ]) {
+    const source = readFileSync(join(process.cwd(), file), "utf8");
+    assert.match(source, /normalizeFirestoreError/, `${file} must normalize Firebase errors consistently.`);
+  }
+});
+
 test("critical module listeners surface Firestore read failures instead of hiding them as empty data", () => {
   const errorSignals = {
     "src/modules/PointOfSale.jsx": ["Customer access:", "Table access:"],

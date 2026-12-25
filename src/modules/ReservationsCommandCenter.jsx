@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { auth, db } from "../firebase";
 import { STORE_ID, STORE_ROOT } from "../config/store";
+import { normalizeFirestoreError } from "../services/recordValidation.js";
 import { RESERVATION_STATUSES, RESERVATION_ACTIVE_STATUSES, RESERVATION_TRANSITIONS } from "../config/transactionLifecycle.js";
 import {
   collection, doc, onSnapshot, runTransaction, serverTimestamp, setDoc, updateDoc
@@ -134,7 +135,7 @@ export default function ReservationsCommandCenter(){
       if(editingId) await updateDoc(ref,payload);
       else await setDoc(ref,{...payload,status:"booked",createdAt:serverTimestamp(),createdBy:auth.currentUser?.uid||""});
       setSelectedId(ref.id);setShowCreate(false);setEditingId("");setNotice(editingId?"Reservation updated.":"Reservation saved to the existing Firestore reservation ledger.");
-    }catch(e){setError(e.message||"Reservation could not be saved.");}finally{setBusy(false);}
+    }catch(e){setError(normalizeFirestoreError(e,"Reservation could not be saved."));}finally{setBusy(false);}
   }
   async function changeStatus(item,status){
     if(!item)return;
@@ -145,7 +146,7 @@ export default function ReservationsCommandCenter(){
     }
     setBusy(true);setError("");setNotice("");
     try{await updateDoc(doc(reservationsRef(),item.id),{status,updatedAt:serverTimestamp(),updatedBy:auth.currentUser?.uid||"",...(status==="arrived"?{arrivedAt:serverTimestamp()}:{}),...(status==="completed"?{completedAt:serverTimestamp()}:{})});setNotice("Reservation status updated.");}
-    catch(e){setError(e.message||"Status update failed.");}finally{setBusy(false);}
+    catch(e){setError(normalizeFirestoreError(e,"Reservation status update failed."));}finally{setBusy(false);}
   }
   async function seatNow(item){
     const table=tables.find(t=>t.id===tableChoice);
@@ -163,7 +164,7 @@ export default function ReservationsCommandCenter(){
         tx.update(rRef,{status:"seated",table:ts.data().name||"",tableId:table.id,seatedAt:serverTimestamp(),updatedAt:serverTimestamp(),updatedBy:auth.currentUser?.uid||""});
       });
       setNotice("Party seated and table occupancy posted atomically. Start or attach the dining check from POS; no check was fabricated.");
-    }catch(e){setError(e.message||"Seating could not be completed.");}finally{setBusy(false);}
+    }catch(e){setError(normalizeFirestoreError(e,"Seating could not be completed."));}finally{setBusy(false);}
   }
   function exportManifest(){
     const rows=[["Booking ID","Date","Time","Guest","Phone","Pax","Zone","Table","Source","Status","Deposit","Pre-orders","Notes"],
