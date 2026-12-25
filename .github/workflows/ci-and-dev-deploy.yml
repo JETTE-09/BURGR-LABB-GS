@@ -132,25 +132,25 @@ jobs:
           ## BURGR LABB — Master Integration Progress Tracker
 
           **Section 3: Menu, Inventory & Purchasing**  
-          **Verified: 8 / 10 requirements**  
-          **Overall tracker: 27 / 109 requirements**
+          **Verified: 10 / 10 requirements**  
+          **Overall tracker: 29 / 109 requirements**
 
           | # | Formal requirement | Status | Supporting live walkthrough |
           |---:|---|---|---|
           | 1 | Connect menu items to their ingredient recipes | Verified | Check 1 — published recipe and ingredient costing |
           | 2 | Connect recipe quantities to inventory stock | Verified | Checks 1 and 7 — recipe quantities and resulting stock deductions |
           | 3 | Automatically deduct ingredients after qualifying completed sales, exactly once | Verified | Check 7 — completed POS order and no duplicate movements; combines the original exactly-once safeguard |
-          | 4 | Implement stock reservation or availability validation where necessary | Pending | Not covered by the seven live walkthrough checks |
+          | 4 | Implement stock reservation or availability validation where necessary | Verified | Check 8 — existing open order availability checked against current ingredient balances |
           | 5 | Connect low-stock alerts to purchasing | Verified | Check 2 — live stock/reorder threshold, supplier and draft PO |
           | 6 | Connect purchase orders to supplier records | Verified | Check 3 — supplier mapping, PO contents and approval/issue |
           | 7 | Connect receiving to inventory stock increases | Verified | Check 4 — GRN accepted/rejected quantities and resulting stock |
-          | 8 | Connect inventory adjustments to audit records | Pending | Transaction/emulator coverage exists; no live adjustment walkthrough was performed |
+          | 8 | Connect inventory adjustments to audit records | Verified | Check 9 — existing posted adjustment matched its stock movement and `stock_adjustment_posted` audit event |
           | 9 | Connect wastage and spoilage to inventory movements | Verified | Check 5 — waste record, stock deduction, cost snapshot and audit trail |
           | 10 | Ensure inventory valuation updates correctly | Verified | Check 6 — actual quantities, saved costs and exception handling |
 
-          Seven live walkthrough checks support eight of the ten formal tracker requirements. The original checklist's separate “verify that stock cannot be incorrectly deducted twice” safeguard is consolidated into requirement 3's exactly-once completion deduction; it is not counted as an eleventh requirement. Automated tests alone do not earn operational verification credit.
+          Nine live walkthrough checks support all ten of the formal tracker requirements. The original checklist's separate “verify that stock cannot be incorrectly deducted twice” safeguard is consolidated into requirement 3's exactly-once completion deduction; it is not counted as an eleventh requirement. Automated tests alone do not earn operational verification credit.
 
-          The master tracker advances from 19 / 109 to 27 / 109. The two remaining Section 3 requirements are live stock reservation/availability validation and a live inventory-adjustment-to-audit verification.
+          The master tracker advances from 27 / 109 to 29 / 109. All ten Section 3 requirements are now verified through implementation/regression evidence and user-confirmed live operational walkthroughs.
 
           - [Open this workflow run](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
           - [Open Section 3 pull request](https://github.com/${{ github.repository }}/pull/58)
