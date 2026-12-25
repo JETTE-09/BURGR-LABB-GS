@@ -202,7 +202,8 @@ export async function createPosOrderTransaction({
     }
 
     const now = serverTimestamp();
-    const itemSnapshots = cart.map(line => {
+    const itemSnapshots = [];
+    for (const line of cart) {
       const productId = String(line.id).trim();
       const quantity = Number(line.quantity);
       if (!Number.isInteger(quantity) || quantity <= 0) {
@@ -237,7 +238,7 @@ export async function createPosOrderTransaction({
         ? roundMoney(recipe.reduce((sum, row) => sum + row.quantity * row.unitCost, 0))
         : null;
 
-      return {
+      itemSnapshots.push({
         productId,
         id: productId,
         name,
