@@ -130,7 +130,7 @@ function normalizePayment(input, total) {
   if (["gcash", "maya", "qrph"].includes(type) && !referenceNumber) {
     throw new Error("An e-wallet / QR Ph reference number is required.");
   }
-  if (type === "card" && (!network || !/^\\d{4}$/.test(last4) || !approvalCode)) {
+  if (type === "card" && (!network || !/^\d{4}$/.test(last4) || !approvalCode)) {
     throw new Error("Card network, last four digits and approval code are required.");
   }
   if (["grabfood", "foodpanda"].includes(type) && !platformOrderId) {
