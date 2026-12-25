@@ -121,7 +121,7 @@ export async function recordCashMovement({
     if(type==="payout"&&!receiptUrl) throw new Error("Upload the payout receipt before recording this payout.");
     if(type==="no_sale"&&!managerApprovalId) throw new Error("Manager approval is required to open the drawer without a sale.");
     const change={pay_in:"payIns",safe_drop:"cashDrops",payout:"payouts",cash_refund:"cashRefunds"}[type];
-    if(change) tx.update(sessionRef,{[change]:(Number(s[change])||0)+value,updatedAt:serverTimestamp()});
+    if(change) tx.update(sessionRef,{[change]:(Number(s[change])||0)+value,updatedAt:serverTimestamp(),updatedBy:actorUid});
     if(type==="safe_drop") {
       const safe=await tx.get(r.safe);
       const balance=Number(safe.data()?.balance)||0;
@@ -145,7 +145,7 @@ export async function recordCashTender({db,store,shiftId,orderId,cashTendered=0,
     if(existing.exists()) return;
     if(!session.exists()||session.data().status!=="open") throw new Error("Cash tender requires an open cashier shift.");
     if(session.data().terminalId!==terminalId) throw new Error("POS terminal does not own this shift.");
-    tx.update(sessionRef,{cashSales:(Number(session.data().cashSales)||0)+tender,cashRefunds:(Number(session.data().cashRefunds)||0)+refund,updatedAt:serverTimestamp()});
+    tx.update(sessionRef,{cashSales:(Number(session.data().cashSales)||0)+tender,cashRefunds:(Number(session.data().cashRefunds)||0)+refund,updatedAt:serverTimestamp(),updatedBy:actorUid});
     tx.set(movementRef,{type:"pos_tender",orderId,cashTendered:tender,cashRefund:refund,shiftId,terminalId,actorUid,...buildRecordMetadata({actorUid,timestamp:serverTimestamp()})});
     audit(tx,db,store,{action:"pos_cash_tender_recorded",entityType:"cash_tender",entityId:id,actorUid,terminalId,shiftId,details:{orderId,cashTendered:tender,cashRefund:refund}});
   });
@@ -184,7 +184,7 @@ export async function closeCashShiftTransaction({db,store,sessionId,closingCount
     const variance=round(actual-expected);
     const dateStateRef=doc(db,`${base}/businessDates/records/${s.businessDate}`);
     const dateState=await tx.get(dateStateRef);
-    tx.update(sessionRef,{closingCounts,actualCash:actual,expectedCash:expected,cashVariance:variance,nonCashReconciliation,status:"closed",closedAt:serverTimestamp(),closedBy:actorUid});
+    tx.update(sessionRef,{closingCounts,actualCash:actual,expectedCash:expected,cashVariance:variance,nonCashReconciliation,status:"closed",closedAt:serverTimestamp(),closedBy:actorUid,updatedAt:serverTimestamp(),updatedBy:actorUid});
     tx.set(lockRef,{active:false,sessionId:null,terminalId,updatedAt:serverTimestamp(),updatedBy:actorUid});
     tx.set(dateStateRef,{activeShiftCount:Math.max(0,(Number(dateState.data()?.activeShiftCount)||0)-1),businessDate:s.businessDate,updatedAt:serverTimestamp(),updatedBy:actorUid},{merge:true});
     audit(tx,db,store,{action:"cash_shift_closed",entityType:"cash_shift",entityId:sessionId,actorUid,terminalId,shiftId:sessionId,details:{actualCash:actual,expectedCash:expected,cashVariance:variance}});
@@ -252,7 +252,7 @@ export async function approveCashVariance({db,store,sessionId,actorUid,explanati
     const s=snap.data();
     if(Math.abs(Number(s.cashVariance)||0)<0.005) throw new Error("This shift has no cash variance to approve.");
     if(s.varianceApproval?.approvedAt) throw new Error("This variance has already been approved.");
-    tx.update(sessionRef,{varianceApproval:{approvedBy:actorUid,explanation:note,approvedAt:serverTimestamp()}});
+    tx.update(sessionRef,{varianceApproval:{approvedBy:actorUid,explanation:note,approvedAt:serverTimestamp()},updatedAt:serverTimestamp(),updatedBy:actorUid});
     audit(tx,db,store,{action:"cash_variance_approved",entityType:"cash_shift",entityId:sessionId,actorUid,terminalId:s.terminalId,shiftId:sessionId,managerApprovalId:actorUid,details:{cashVariance:Number(s.cashVariance)||0,explanation:note}});
   });
 }
