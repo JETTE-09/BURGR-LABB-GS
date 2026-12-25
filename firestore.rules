@@ -126,7 +126,7 @@ service cloud.firestore {
           'transactionId', 'orderNumber', 'items', 'serviceType', 'channel', 'customerName', 'guestId',
           'guestPhone', 'tableNumber', 'queueReference', 'notes', 'subtotal', 'gross_amount',
           'discountAmount', 'discount_type_id', 'voucherCode', 'voucherDiscount', 'appliedPromotions',
-          'total', 'net_amount', 'promotionTimeBasis', 'promotionEvaluatedAt', 'status',
+          'total', 'net_amount', 'promotionTimeBasis', 'promotionEvaluatedAt', 'taxBreakdown', 'status',
           'createdAt', 'updatedAt', 'createdBy', 'updatedBy', 'actorUid', 'sourceModule',
           'schemaVersion', 'storeId'
         ])
@@ -170,7 +170,7 @@ service cloud.firestore {
           'transactionId', 'orderNumber', 'items', 'serviceType', 'channel', 'customerName', 'guestId',
           'guestPhone', 'tableNumber', 'queueReference', 'notes', 'subtotal', 'gross_amount',
           'discountAmount', 'discount_type_id', 'voucherCode', 'voucherDiscount', 'appliedPromotions',
-          'total', 'net_amount', 'promotionTimeBasis', 'promotionEvaluatedAt', 'status',
+          'total', 'net_amount', 'promotionTimeBasis', 'promotionEvaluatedAt', 'taxBreakdown', 'status',
           'createdAt', 'updatedAt', 'createdBy', 'updatedBy', 'actorUid', 'sourceModule',
           'schemaVersion', 'storeId', 'salesOrderId'
         ])
