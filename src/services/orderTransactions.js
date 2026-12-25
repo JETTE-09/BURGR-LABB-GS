@@ -7,6 +7,7 @@ import { assertStoreId } from "../config/store.js";
 export async function updateOrderStatusTransaction({
   db, store, orderId, status, actorUid = null
 }) {
+  assertStoreId(store);
   const salesRef = doc(db, "stores", store, "sales", orderId);
   const kitchenRef = doc(db, "stores", store, "kitchen", orderId);
 
