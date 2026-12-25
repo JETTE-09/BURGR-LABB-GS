@@ -70,26 +70,57 @@ export function calculatePromotionDiscount(promotion, subtotal, context={}) {
 }
 export function calculateOrderPromotions(subtotal,promotions,manualIds=[],date=new Date(),context={}) {
   const base=roundMoney(Math.max(0,Number(subtotal)||0));
+  const items=Array.isArray(context.items)?context.items:[];
+  const remainingByLine=items.map(item=>roundMoney(Math.max(0,Number(item.price||0)*Number(item.quantity||0))));
+  const lineDiscounts=items.map(()=>0);
   let remaining=base,totalDiscount=0;
   const applied=[], selected=new Set(manualIds);
   const eligible=(promotions||[])
-    .filter(p=>isPromotionEligible(p,base,date,{...context,items:context.items}))
+    .filter(p=>isPromotionEligible(p,base,date,{...context,items}))
     .filter(p=>p.applicationMode==="automatic"||p.applicationMode==="both"||(p.applicationMode==="manual"&&selected.has(p.id)))
     .sort((a,b)=>Number(b.priority||0)-Number(a.priority||0));
   for(const p of eligible) {
     if(remaining<=0) break;
     if(applied.length&&(!p.stackable||applied.some(x=>!x.stackable))) continue;
-    const scoped=eligibleItems(p,context.items);
-    const eligibleSubtotal=(p.productIds?.length||p.categories?.length||p.excludedProductIds?.length||p.excludedCategories?.length)
-      ? scoped.reduce((n,item)=>n+Number(item.price||0)*Number(item.quantity||0),0) : remaining;
-    const discount=calculatePromotionDiscount(p,eligibleSubtotal,{...context,items:context.items});
-    const appliedDiscount=roundMoney(Math.min(remaining,discount));
+    const scopedIndexes=items.map((item,index)=>eligibleItems(p,[{
+      ...item,discountAmount:lineDiscounts[index]
+    }]).length?index:-1).filter(index=>index>=0);
+    const appliesToAll=!(p.productIds?.length||p.categories?.length||p.excludedProductIds?.length||p.excludedCategories?.length);
+    const indexes=appliesToAll?items.map((_,index)=>index):scopedIndexes;
+    const eligibleSubtotal=roundMoney(indexes.reduce((sum,index)=>sum+remainingByLine[index],0));
+    if(eligibleSubtotal<=0) continue;
+    const scopedItems=indexes.map(index=>({
+      ...items[index],
+      price:Number(items[index].quantity)>0
+        ? remainingByLine[index]/Number(items[index].quantity) : 0,
+      discountAmount:lineDiscounts[index]
+    }));
+    const discount=calculatePromotionDiscount(p,eligibleSubtotal,{...context,items:scopedItems});
+    const appliedDiscount=roundMoney(Math.min(remaining,eligibleSubtotal,discount));
     if(appliedDiscount<=0) continue;
-    applied.push({id:p.id,name:p.name||"Promotion",discountType:p.discountType||p.mechanic,discountValue:Number(p.discountValue||0),discountAmount:appliedDiscount,stackable:p.stackable===true,kind:p.kind||"discount"});
+    let allocated=0;
+    indexes.forEach((index,position)=>{
+      const share=position===indexes.length-1
+        ? roundMoney(appliedDiscount-allocated)
+        : roundMoney(appliedDiscount*(remainingByLine[index]/eligibleSubtotal));
+      const amount=Math.min(remainingByLine[index],Math.max(0,share));
+      lineDiscounts[index]=roundMoney(lineDiscounts[index]+amount);
+      remainingByLine[index]=roundMoney(Math.max(0,remainingByLine[index]-amount));
+      allocated=roundMoney(allocated+amount);
+    });
+    applied.push({
+      id:p.id,name:p.name||"Promotion",discountType:p.discountType||p.mechanic,
+      discountValue:Number(p.discountValue||0),discountAmount:appliedDiscount,
+      stackable:p.stackable===true,kind:p.kind||"discount",
+      lineAllocations:indexes.map(index=>({index,amount:lineDiscounts[index]}))
+    });
     totalDiscount=roundMoney(totalDiscount+appliedDiscount);
     remaining=roundMoney(Math.max(0,remaining-appliedDiscount));
   }
-  return {subtotal:base,appliedPromotions:applied,discountAmount:totalDiscount,total:remaining};
+  return {
+    subtotal:base,appliedPromotions:applied,discountAmount:totalDiscount,total:remaining,
+    lineDiscounts,lineNetAmounts:remainingByLine
+  };
 }
 export function validateVoucher(voucher,{subtotal,guestId,now=new Date()}={}) {
   if(!voucher||voucher.status!=="active") return {valid:false,reason:"Voucher is not active."};
