@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { collection, doc, getDoc, getDocs, serverTimestamp, setDoc } from "firebase/firestore";
 import { auth, db } from "../firebase";
-import { STORE_ID } from "../config/store";
+import { STORE_ID, STORE_ROOT } from "../config/store";
 import { Archive, Download, FileSpreadsheet, ShieldCheck, Database, LockKeyhole } from "lucide-react";
 
-const STORE = STORE_ID, ROOT = ["stores", STORE];
+const STORE = STORE_ID, ROOT = STORE_ROOT;
 const EXPORTS=[
  ["Sales & orders",["sales"]],["Kitchen tickets",["kitchen"]],["Inventory & ingredients",["inventory"]],
  ["Purchase orders",["purchasing","orders","records"]],["Supplier receipts",["purchasing","receipts","records"]],
