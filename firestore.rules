@@ -78,6 +78,11 @@ service cloud.firestore {
       allow delete: if permitted(storeId, 'sales', 'write')
         && !cashierMember(storeId);
     }
+    match /stores/{storeId}/sales/{orderId}/payments/{paymentId} {
+      allow read: if permitted(storeId, 'sales', 'read');
+      allow create: if cashierPaymentCreate(storeId, orderId, paymentId);
+      allow update, delete: if false;
+    }
     match /stores/{storeId}/sales/{orderId}/receiptEvents/{eventId} {
       allow read: if permitted(storeId, 'sales', 'read');
       allow create: if managerOrOwner(storeId)
@@ -120,13 +125,15 @@ service cloud.firestore {
         && request.resource.data.keys().hasAll(['orderNumber', 'items', 'serviceType', 'channel',
           'customerName', 'guestId', 'guestPhone', 'tableNumber', 'queueReference', 'notes',
           'subtotal', 'gross_amount', 'discountAmount', 'appliedPromotions', 'total', 'net_amount',
+          'paymentStatus', 'paidAmount', 'balanceDue', 'paymentMethod', 'lastPaymentId', 'paidAt',
           'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy', 'actorUid',
           'sourceModule', 'schemaVersion', 'storeId'])
         && request.resource.data.keys().hasOnly([
           'transactionId', 'orderNumber', 'items', 'serviceType', 'channel', 'customerName', 'guestId',
           'guestPhone', 'tableNumber', 'queueReference', 'notes', 'subtotal', 'gross_amount',
           'discountAmount', 'discount_type_id', 'voucherCode', 'voucherDiscount', 'appliedPromotions',
-          'total', 'net_amount', 'promotionTimeBasis', 'promotionEvaluatedAt', 'taxBreakdown', 'status',
+          'total', 'net_amount', 'promotionTimeBasis', 'promotionEvaluatedAt', 'taxBreakdown',
+          'paymentStatus', 'paidAmount', 'balanceDue', 'paymentMethod', 'lastPaymentId', 'paidAt', 'status',
           'createdAt', 'updatedAt', 'createdBy', 'updatedBy', 'actorUid', 'sourceModule',
           'schemaVersion', 'storeId'
         ])
@@ -152,6 +159,20 @@ service cloud.firestore {
         && request.resource.data.net_amount == request.resource.data.total
         && request.resource.data.total == request.resource.data.subtotal - request.resource.data.discountAmount
         && request.resource.data.appliedPromotions is list
+        && request.resource.data.paymentStatus in ['unpaid', 'paid']
+        && request.resource.data.paidAmount is number
+        && request.resource.data.balanceDue is number
+        && request.resource.data.balanceDue == request.resource.data.total - request.resource.data.paidAmount
+        && ((request.resource.data.paymentStatus == 'unpaid'
+          && request.resource.data.paidAmount == 0
+          && request.resource.data.lastPaymentId == null
+          && request.resource.data.paidAt == null)
+          || (request.resource.data.paymentStatus == 'paid'
+            && request.resource.data.paidAmount == request.resource.data.total
+            && request.resource.data.balanceDue == 0
+            && request.resource.data.lastPaymentId is string
+            && getAfter(/databases/$(database)/documents/stores/$(storeId)/sales/$(orderId)/payments/$(request.resource.data.lastPaymentId)).data.salesOrderId == orderId
+            && getAfter(/databases/$(database)/documents/stores/$(storeId)/sales/$(orderId)/payments/$(request.resource.data.lastPaymentId)).data.amountApplied == request.resource.data.total))
         && (!('transactionId' in request.resource.data) || request.resource.data.transactionId == orderId)
         && getAfter(kitchenPath).data.salesOrderId == orderId
         && getAfter(kitchenPath).data.diff(request.resource.data)
@@ -164,13 +185,15 @@ service cloud.firestore {
         && request.resource.data.keys().hasAll(['orderNumber', 'items', 'serviceType', 'channel',
           'customerName', 'guestId', 'guestPhone', 'tableNumber', 'queueReference', 'notes',
           'subtotal', 'gross_amount', 'discountAmount', 'appliedPromotions', 'total', 'net_amount',
+          'paymentStatus', 'paidAmount', 'balanceDue', 'paymentMethod', 'lastPaymentId', 'paidAt',
           'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy', 'actorUid',
           'sourceModule', 'schemaVersion', 'storeId', 'salesOrderId'])
         && request.resource.data.keys().hasOnly([
           'transactionId', 'orderNumber', 'items', 'serviceType', 'channel', 'customerName', 'guestId',
           'guestPhone', 'tableNumber', 'queueReference', 'notes', 'subtotal', 'gross_amount',
           'discountAmount', 'discount_type_id', 'voucherCode', 'voucherDiscount', 'appliedPromotions',
-          'total', 'net_amount', 'promotionTimeBasis', 'promotionEvaluatedAt', 'taxBreakdown', 'status',
+          'total', 'net_amount', 'promotionTimeBasis', 'promotionEvaluatedAt', 'taxBreakdown',
+          'paymentStatus', 'paidAmount', 'balanceDue', 'paymentMethod', 'lastPaymentId', 'paidAt', 'status',
           'createdAt', 'updatedAt', 'createdBy', 'updatedBy', 'actorUid', 'sourceModule',
           'schemaVersion', 'storeId', 'salesOrderId'
         ])
@@ -200,6 +223,20 @@ service cloud.firestore {
         && request.resource.data.salesOrderId == orderId
         && getAfter(salesPath).data.diff(request.resource.data)
           .affectedKeys().hasOnly(['salesOrderId']);
+    }
+
+    function cashierPaymentCreate(storeId, orderId, paymentId) {
+      let salesPath = /databases/$(database)/documents/stores/$(storeId)/sales/$(orderId);
+      return cashierMember(storeId)
+        && request.resource.data.paymentId == paymentId
+        && request.resource.data.salesOrderId == orderId
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.status == 'captured'
+        && request.resource.data.amountApplied is number
+        && request.resource.data.amountApplied > 0
+        && getAfter(salesPath).data.paymentStatus == 'paid'
+        && getAfter(salesPath).data.lastPaymentId == paymentId
+        && getAfter(salesPath).data.paidAmount == request.resource.data.amountApplied;
     }
 
     function cashierOrderStatusUpdate(storeId, orderId) {
