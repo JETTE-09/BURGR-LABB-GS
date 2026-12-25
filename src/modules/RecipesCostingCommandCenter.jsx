@@ -1,9 +1,10 @@
 import React,{useEffect,useMemo,useState} from "react";
 import {collection,doc,onSnapshot,runTransaction,serverTimestamp,addDoc} from "firebase/firestore";
 import {auth,db} from "../firebase";
+import { STORE_ID } from "../config/store";
 import {Plus,Search,ChefHat,Layers,Package,AlertTriangle,Save,History,RefreshCw,Download,PanelLeftClose,PanelLeftOpen,Trash2,CheckCircle2} from "lucide-react";
 import "./recipes-costing-command-center.css";
-const STORE="burgr-labb",root=["stores",STORE],channels=["Dine-in","Takeout","Pickup","In-house Delivery","GrabFood","Foodpanda"];
+const STORE=STORE_ID,root=["stores",STORE],channels=["Dine-in","Takeout","Pickup","In-house Delivery","GrabFood","Foodpanda"];
 const money=n=>"₱"+Number(n||0).toLocaleString("en-PH",{minimumFractionDigits:2,maximumFractionDigits:2});
 const unitCost=x=>{const n=Number(x?.costPrice??x?.unitCost??x?.costPerUnit);return Number.isFinite(n)&&n>=0?n:null;};
 const emptyIngredient={name:"",sku:"",unit:"pc",cost:"",opening:""};
