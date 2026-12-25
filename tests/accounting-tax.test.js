@@ -34,6 +34,15 @@ test("locked accounting periods block new journals and posting",async()=>{
  await assertSucceeds(updateDoc(doc(ownerDb,"stores",store,"finance","accounting","periodLocks","2026-11"),{status:"unlocked",updatedBy:"owner",updatedAt:new Date()}));
  await assertSucceeds(setDoc(doc(db,"stores",store,"finance","accounting","journals","journal-unlocked"),journal("manager","2026-11")));
 });
+test("manager can create immutable tax mappings and cashier cannot",async()=>{
+ const managerDb=env.authenticatedContext("manager").firestore();
+ const mapping=doc(managerDb,"stores",store,"finance","accounting","taxMappings","mapping-1");
+ await assertSucceeds(setDoc(mapping,{actorUid:"manager",sourceType:"sku",sourceRef:"BURGER-001",accountCode:"4000",taxCode:"VAT-SALES",taxClass:"VATable",status:"active"}));
+ await assertFails(updateDoc(mapping,{taxCode:"CHANGED"}));
+ const cashierDb=env.authenticatedContext("cashier").firestore();
+ await env.withSecurityRulesDisabled(async ctx=>setDoc(doc(ctx.firestore(),"stores",store,"members","cashier"),{active:true,role:"cashier",permissions:{}}));
+ await assertFails(setDoc(doc(cashierDb,"stores",store,"finance","accounting","taxMappings","blocked"),{actorUid:"cashier",sourceType:"sku",sourceRef:"X",accountCode:"4000",taxCode:"X",taxClass:"VATable"}));
+});
 test("cashier without finance permission cannot create or read journals",async()=>{
  const db=env.authenticatedContext("cashier").firestore();
  await env.withSecurityRulesDisabled(async ctx=>setDoc(doc(ctx.firestore(),"stores",store,"members","cashier"),{active:true,role:"cashier",permissions:{}}));
