@@ -105,7 +105,7 @@ export async function postSaleToLedger({
   const tenderTotal = round(tenderLines.reduce((s,t)=>s+t.amount,0));
   const transactionId = resolveEntityId("transaction", { saleId });
   if (!transactionId) throw new Error("A valid sale transaction ID is required.");
-  const saleRef = ref(db, `stores/${store}/sales/${transactionId}`);
+  const saleRef = doc(db, `stores/${store}/sales/${transactionId}`);
   const ledgerRef = ref(db, `stores/${store}/finance/salesLedger/records/${transactionId}`);
   const counterRef = ref(db, `stores/${store}/finance/documentCounters/records/salesInvoice`);
   const shiftRef = shiftId ? ref(db, `stores/${store}/finance/cashSessions/records/${shiftId}`) : null;
@@ -295,9 +295,9 @@ export async function postSaleRefundTransaction({
   if (method === "cash" && !text(shiftId)) throw new Error("Cash refunds require an active cashier shift.");
 
   const saleRef = ref(db, `stores/${store}/sales/${transactionId}`);
-  const originalRef = ref(db, `stores/${store}/finance/salesLedger/records/${transactionId}`);
+  const originalRef = doc(db, `stores/${store}/finance/salesLedger/records/${transactionId}`);
   const correctionRef = doc(collection(db, `stores/${store}/finance/salesLedger/adjustments`));
-  const shiftRef = method === "cash" ? ref(db, `stores/${store}/finance/cashSessions/records/${shiftId}`) : null;
+  const shiftRef = method === "cash" ? doc(db, `stores/${store}/finance/cashSessions/records/${shiftId}`) : null;
   const movementRef = method === "cash" ? doc(collection(db, `stores/${store}/finance/cashMovements/records`)) : null;
   const auditRef = doc(collection(db, `stores/${store}/auditLogs`));
   let result = null;
