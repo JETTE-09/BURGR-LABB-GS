@@ -113,3 +113,21 @@ test("Firestore-consuming modules share the configured Firebase database", () =>
   const firebaseSource = readFileSync(join(process.cwd(), "src", "firebase.js"), "utf8");
   assert.match(firebaseSource, /development["']\s*\?\s*"burgr-labb-gs"/);
 });
+
+import { ENTITY_ID_FIELDS, resolveEntityId, entityIdentity } from "../src/config/recordIdentity.js";
+
+test("customer, employee, product, supplier and transaction IDs use canonical fields", () => {
+  assert.deepEqual(ENTITY_ID_FIELDS, {
+    customer: "customerId",
+    employee: "employeeUid",
+    product: "productId",
+    supplier: "supplierId",
+    transaction: "transactionId"
+  });
+  assert.equal(resolveEntityId("customer", { guestId: "guest-1" }), "guest-1");
+  assert.equal(resolveEntityId("employee", { uid: "employee-1" }), "employee-1");
+  assert.equal(resolveEntityId("product", { id: "sku-1" }), "sku-1");
+  assert.equal(resolveEntityId("supplier", { id: "supplier-1" }), "supplier-1");
+  assert.equal(resolveEntityId("transaction", { orderId: "order-1" }), "order-1");
+  assert.deepEqual(entityIdentity("customer", { guestId: "guest-1" }), { customerId: "guest-1" });
+});
