@@ -1,11 +1,12 @@
 import React,{useEffect,useMemo,useState} from "react";
 import {auth,db} from "../firebase";
+import { STORE_ID } from "../config/store";
 import {addDoc,collection,doc,onSnapshot,runTransaction,serverTimestamp,updateDoc} from "firebase/firestore";
 import {Armchair,Users,Clock3,Wallet,CalendarClock,Brush,Search,Grid3X3,Map,Move,Plus,RefreshCw,ReceiptText,ChefHat,ArrowLeftRight,CheckCircle2,AlertTriangle,Maximize2,CalendarDays,PanelRight,Utensils,DoorOpen,Store,SlidersHorizontal,RotateCcw,ClipboardList} from "lucide-react";
 import "./tables-floor-command.css";
 
-const STORE="burgr-labb";
-const guestPath=["stores",STORE,"guests"];
+const STORE = STORE_ID;
+const guestPath = ["stores", STORE_ID, "guests"];
 const tablesRef=()=>collection(db,...guestPath,"tables","records");
 const money=n=>"₱"+Number(n||0).toLocaleString("en-PH",{minimumFractionDigits:2,maximumFractionDigits:2});
 const ms=v=>v?.toMillis?.()||0;
