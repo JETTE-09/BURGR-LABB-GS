@@ -99,7 +99,7 @@ export default function FinanceAnalytics({initialTab = "business"}) {
 
     let dataStops = [];
     const stopMember = onSnapshot(
-      doc(db,"stores",STORE,"members",user.uid),
+      doc(db,...STORE_ROOT,"members",user.uid),
       snap => {
         dataStops.forEach(stop => stop());
         dataStops = [];
@@ -132,24 +132,24 @@ export default function FinanceAnalytics({initialTab = "business"}) {
           }));
         };
         if (owner || permissions.sales?.read === true)
-          watch(["stores",STORE,"sales"],setSales,"Sales data");
+          watch([...STORE_ROOT,"sales"],setSales,"Sales data");
         else setSales([]);
-        watch(["stores",STORE,"finance","salesLedger","records"],setLedgerTransactions,"Sales ledger data");
-        watch(["stores",STORE,"finance","salesLedger","adjustments"],setLedgerAdjustments,"Sales ledger adjustments");
-        watch(["stores",STORE,"finance","expenses","records"],setExpenses,"Expense data");
-        watch(["stores",STORE,"finance","cashSessions","records"],setSessions,"Cash session data");
-        watch(["stores",STORE,"finance","cashMovements","records"],setMovements,"Cash movement data");
-        watch(["stores",STORE,"finance","cashReadings","records"],setReadings,"Cash reading data");
-        dataStops.push(onSnapshot(doc(db,"stores",STORE,"finance","safeBalance"),snap => setSafeBalance(Number(snap.data()?.balance)||0),err => setError("Safe balance: "+err.message)));
+        watch([...STORE_ROOT,"finance","salesLedger","records"],setLedgerTransactions,"Sales ledger data");
+        watch([...STORE_ROOT,"finance","salesLedger","adjustments"],setLedgerAdjustments,"Sales ledger adjustments");
+        watch([...STORE_ROOT,"finance","expenses","records"],setExpenses,"Expense data");
+        watch([...STORE_ROOT,"finance","cashSessions","records"],setSessions,"Cash session data");
+        watch([...STORE_ROOT,"finance","cashMovements","records"],setMovements,"Cash movement data");
+        watch([...STORE_ROOT,"finance","cashReadings","records"],setReadings,"Cash reading data");
+        dataStops.push(onSnapshot(doc(db,...STORE_ROOT,"finance","safeBalance"),snap => setSafeBalance(Number(snap.data()?.balance)||0),err => setError("Safe balance: "+err.message)));
         const canPurchasing = owner || permissions.purchasing?.read === true;
         const canInventory = owner || permissions.inventory?.read === true;
         setReportAccess({purchasing:canPurchasing,inventory:canInventory});
         if (canPurchasing) {
-          watch(["stores",STORE,"purchasing","orders","records"],setOrders,"Purchase order data");
-          watch(["stores",STORE,"purchasing","bills","records"],setBills,"Supplier bill data");
-          watch(["stores",STORE,"purchasing","payments","records"],setPayments,"Supplier payment data");
+          watch([...STORE_ROOT,"purchasing","orders","records"],setOrders,"Purchase order data");
+          watch([...STORE_ROOT,"purchasing","bills","records"],setBills,"Supplier bill data");
+          watch([...STORE_ROOT,"purchasing","payments","records"],setPayments,"Supplier payment data");
         } else { setOrders([]); setBills([]); setPayments([]); }
-        if (canInventory) watch(["stores",STORE,"inventory"],setInventory,"Inventory report data");
+        if (canInventory) watch([...STORE_ROOT,"inventory"],setInventory,"Inventory report data");
         else setInventory([]);
       },
       err => {
@@ -262,7 +262,7 @@ export default function FinanceAnalytics({initialTab = "business"}) {
     setBusy(true);
     try {
       const owner = financeAccess.write && (await (async()=> {
-        const member = await import("firebase/firestore").then(({getDoc})=>getDoc(doc(db,"stores",STORE,"members",auth.currentUser.uid)));
+        const member = await import("firebase/firestore").then(({getDoc})=>getDoc(doc(db,...STORE_ROOT,"members",auth.currentUser.uid)));
         return member.exists() && member.data().role === "owner";
       })());
       if (value >= 500 && !owner) return setError("Expenses of ₱500 or more require Owner approval. Save this expense after an Owner reviews it.");
