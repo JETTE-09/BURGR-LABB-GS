@@ -39,7 +39,8 @@ test("attendance events and state share actor metadata and create an audit event
   assert.equal(event.createdBy, "workforce-employee");
   assert.equal(state.updatedBy, "workforce-employee");
   assert.equal(state.status, "working");
-  const logs = await getDocs(collection(db, `${root}/auditLogs`));
+  const auditDb = env.authenticatedContext("workforce-owner").firestore();
+  const logs = await getDocs(collection(auditDb, `${root}/auditLogs`));
   assert.ok(logs.docs.some(item => item.data().action === "attendance_event_recorded" && item.data().entityId === result.eventId));
 });
 
