@@ -61,7 +61,7 @@ export default function RecentOrdersReceipts(){
  useEffect(()=>{
   if(!selected){setEvents([]);setControl({reprintCount:0});return;}
   const a=onSnapshot(collection(db,...ROOT,"sales",selected.id,"receiptEvents"),s=>setEvents(s.docs.map(d=>({id:d.id,...d.data()})).sort((x,y)=>(asDate(y.createdAt)?.getTime()||0)-(asDate(x.createdAt)?.getTime()||0))),e=>setError("Receipt history: "+e.message));
-  const b=onSnapshot(doc(db,...ROOT,"sales",selected.id,"receiptControls","summary"),s=>setControl(s.exists()?s.data():{reprintCount:0}),()=>setControl({reprintCount:0}));
+  const b=onSnapshot(doc(db,...ROOT,"sales",selected.id,"receiptControls","summary"),s=>setControl(s.exists()?s.data():{reprintCount:0}),e=>setError("Receipt controls: "+e.message));
   return()=>{a();b();};
  },[selected?.id]);
  const metrics=useMemo(()=>{
