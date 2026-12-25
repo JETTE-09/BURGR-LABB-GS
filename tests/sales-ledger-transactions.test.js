@@ -91,7 +91,7 @@ test("requires e-wallet references and exact tender reconciliation",async()=>{
 
 test("appends a linked correction without changing the original transaction",async()=>{
   const id=await appendLedgerCorrection({
-    db,store,transactionId:"sale-ledger-1",type:"refund",amount:25,
+    db,store,transactionId:"sale-ledger-1",type:"credit_memo",amount:25,
     reason:"Customer returned one item",actorUid:"manager"
   });
   const correction=(await getDoc(doc(db,`stores/${store}/finance/salesLedger/adjustments/${id}`))).data();
