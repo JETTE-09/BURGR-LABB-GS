@@ -28,6 +28,7 @@ import ExpensesPayablesCommandCenter from "./modules/ExpensesPayablesCommandCent
 import AccountingTaxCommandCenter from "./modules/AccountingTaxCommandCenter";
 import PeopleWorkforce from "./modules/PeopleWorkforce";
 import StaffEmployeesCommandCenter from "./modules/StaffEmployeesCommandCenter";
+import AttendanceTimekeepingCommandCenter from "./modules/AttendanceTimekeepingCommandCenter";
 import AdminSecurity from "./modules/AdminSecurity";
 import SettingsHardware from "./modules/SettingsHardware";
 import DataManagement from "./modules/DataManagement";
@@ -325,7 +326,7 @@ function App() {
                 "Stock Control":"stock",
                 "Purchasing":"purchasing",
                 "Raw Materials & Recipes":"recipes"
-              })[activeModule] || "catalog"} /> : activeSection === "finance" ? (activeModule === "Cash Management" ? <CashManagementCommandCenter /> : activeModule === "Transactions & Sales Ledger" ? <TransactionsSalesLedgerCommandCenter /> : activeModule === "Expenses & Payables" ? <ExpensesPayablesCommandCenter /> : activeModule === "Accounting & Tax" ? <AccountingTaxCommandCenter /> : <BusinessReportPerformance />) : activeSection === "people" ? (activeModule === "Staff / Employees" ? <StaffEmployeesCommandCenter /> : <PeopleWorkforce initialTab={({
+              })[activeModule] || "catalog"} /> : activeSection === "finance" ? (activeModule === "Cash Management" ? <CashManagementCommandCenter /> : activeModule === "Transactions & Sales Ledger" ? <TransactionsSalesLedgerCommandCenter /> : activeModule === "Expenses & Payables" ? <ExpensesPayablesCommandCenter /> : activeModule === "Accounting & Tax" ? <AccountingTaxCommandCenter /> : <BusinessReportPerformance />) : activeSection === "people" ? (activeModule === "Staff / Employees" ? <StaffEmployeesCommandCenter /> : activeModule === "Attendance & Timekeeping" ? <AttendanceTimekeepingCommandCenter /> : <PeopleWorkforce initialTab={({
                 "Staff / Employees":"staff",
                 "Attendance & Timekeeping":"attendance",
                 "HR & Payroll":"payroll"
