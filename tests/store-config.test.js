@@ -373,3 +373,19 @@ test("Kitchen Display consumes live POS tickets and renders modifiers and add-on
   assert.match(source, /t\.queueReference/);
   assert.match(source, /channelOf\(t\)/);
 });
+
+
+test("Order Queue and KDS route status changes through the shared lifecycle contract", () => {
+  const queue = readFileSync(join(process.cwd(), "src/modules/OrderQueueRequests.jsx"), "utf8");
+  const kds = readFileSync(join(process.cwd(), "src/modules/KitchenDisplay.jsx"), "utf8");
+  const service = readFileSync(join(process.cwd(), "src/services/orderTransactions.js"), "utf8");
+  assert.match(queue, /updateOrderStatusTransaction/);
+  const queueAction = queue.slice(queue.indexOf("async function setOrderStatus"), queue.indexOf("async function accept"));
+  assert.doesNotMatch(queueAction, /tx\.update/);
+  assert.match(kds, /updateOrderStatusTransaction/);
+  assert.match(kds, /updateKitchenItemStateTransaction/);
+  assert.match(kds, /recallKitchenItemsTransaction/);
+  assert.match(kds, /t\.kdsItemStates\?\./);
+  assert.match(service, /kdsItemStates: states/);
+  assert.match(service, /action: "order_status_changed"/);
+});
