@@ -66,3 +66,25 @@ test("branch identity is normalized consistently while preserving explicit IDs",
   });
   assert.equal(resolveBranchIdentity({ branchName: "" }), null);
 });
+
+import {
+  ORDER_STATUSES, ORDER_TRANSITIONS, ATTENDANCE_STATUS_BY_EVENT,
+  ATTENDANCE_TRANSITIONS, PAYROLL_TRANSITIONS,
+  RECEIVABLE_PURCHASE_ORDER_STATUSES, BLOCKED_SUPPLIER_BILL_PAYMENT_STATUSES,
+  CASH_SHIFT_TRANSITIONS
+} from "../src/config/transactionLifecycle.js";
+
+test("domain lifecycle contracts preserve valid transitions and terminal states", () => {
+  assert.deepEqual(ORDER_STATUSES, ["new", "preparing", "ready", "completed", "cancelled"]);
+  assert.deepEqual(ORDER_TRANSITIONS.new, ["preparing", "cancelled"]);
+  assert.deepEqual(ORDER_TRANSITIONS.ready, ["completed", "cancelled"]);
+  assert.deepEqual(ORDER_TRANSITIONS.completed, []);
+  assert.deepEqual(ORDER_TRANSITIONS.cancelled, []);
+  assert.equal(ATTENDANCE_STATUS_BY_EVENT.clock_in, "working");
+  assert.deepEqual(ATTENDANCE_TRANSITIONS.working, ["break_start", "clock_out"]);
+  assert.deepEqual(PAYROLL_TRANSITIONS.Approved, ["Review Exceptions", "Paid"]);
+  assert.deepEqual(RECEIVABLE_PURCHASE_ORDER_STATUSES, ["sent", "ordered", "partially_received"]);
+  assert.deepEqual(BLOCKED_SUPPLIER_BILL_PAYMENT_STATUSES, ["disputed", "pending_approval", "draft"]);
+  assert.deepEqual(CASH_SHIFT_TRANSITIONS.open, ["closed"]);
+  assert.deepEqual(CASH_SHIFT_TRANSITIONS.closed, []);
+});
