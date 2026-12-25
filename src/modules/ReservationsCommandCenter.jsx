@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { auth, db } from "../firebase";
+import { STORE_ID } from "../config/store";
 import {
   collection, doc, onSnapshot, runTransaction, serverTimestamp, setDoc, updateDoc
 } from "firebase/firestore";
@@ -9,8 +10,8 @@ import {
   ShieldAlert, Users, Utensils, X
 } from "lucide-react";
 
-const STORE = "burgr-labb";
-const ROOT = ["stores", STORE];
+const STORE = STORE_ID;
+const ROOT = ["stores", STORE_ID];
 const reservationsRef = () => collection(db, ...ROOT, "guests", "reservations", "records");
 const guestsRef = () => collection(db, ...ROOT, "guests");
 const tablesRef = () => collection(db, ...ROOT, "guests", "tables", "records");
