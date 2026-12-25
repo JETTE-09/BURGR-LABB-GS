@@ -185,21 +185,22 @@ test("reorder draft uses weighted-average cost fallback and rejects missing save
 test("purchase order creation, issue and close advance supplier commitments atomically", async () => {
  const f=await fixture();
  const orderId="coordinated-po-"+f.id;
+ const supplierId="bakery-"+f.id;
  await env.withSecurityRulesDisabled(async ctx=>{
-  await setDoc(doc(ctx.firestore(),`${f.base}/purchasing/suppliers/records/bakery`),{name:"Bakery",status:"active",active:true});
+  await setDoc(doc(ctx.firestore(),`${f.base}/purchasing/suppliers/records/${supplierId}`),{name:"Bakery",status:"active",active:true});
  });
  await createPurchaseOrderTransaction({
   db:f.db,store,orderId,actorUid:"receiver",
-  order:{poNumber:"PO-COORD",supplierId:"bakery",supplierName:"Bakery",status:"draft",total:120,
+  order:{poNumber:"PO-COORD",supplierId,supplierName:"Bakery",status:"draft",total:120,
    lines:[{productId:"bun",productName:"Buns",orderedQty:4,receivedQty:0,rejectedQty:0,cancelledQty:0,purchaseToBase:1,unitCost:30}]}
  });
- let lock=(await getDoc(doc(f.db,`${f.base}/purchasing/supplierCommitments/records/bakery`))).data();
+ let lock=(await getDoc(doc(f.db,`${f.base}/purchasing/supplierCommitments/records/${supplierId}`))).data();
  assert.equal(lock.version,1);
  await transitionPurchaseOrderTransaction({db:f.db,store,orderId,nextStatus:"sent",actorUid:"receiver"});
- lock=(await getDoc(doc(f.db,`${f.base}/purchasing/supplierCommitments/records/bakery`))).data();
+ lock=(await getDoc(doc(f.db,`${f.base}/purchasing/supplierCommitments/records/${supplierId}`))).data();
  assert.equal(lock.version,2);
  await closePurchaseOrderBalanceTransaction({db:f.db,store,orderId,actorUid:"receiver"});
- lock=(await getDoc(doc(f.db,`${f.base}/purchasing/supplierCommitments/records/bakery`))).data();
+ lock=(await getDoc(doc(f.db,`${f.base}/purchasing/supplierCommitments/records/${supplierId}`))).data();
  assert.equal(lock.version,3);
  const order=(await getDoc(doc(f.db,`${f.base}/purchasing/orders/records/${orderId}`))).data();
  assert.equal(order.status,"closed");
@@ -221,22 +222,23 @@ test("Firestore rules reject purchase-order writes that omit supplier commitment
 test("concurrent auto-reorder attempts serialize on the supplier commitment revision", async () => {
  const f=await fixture();
  const flourId="concurrent-flour-"+f.id;
+ const supplierId="bakery-"+f.id;
  await env.withSecurityRulesDisabled(async ctx=>{
   const db=ctx.firestore();
-  await setDoc(doc(db,`${f.base}/purchasing/suppliers/records/bakery`),{name:"Bakery",status:"active",active:true});
+  await setDoc(doc(db,`${f.base}/purchasing/suppliers/records/${supplierId}`),{name:"Bakery",status:"active",active:true});
   await setDoc(doc(db,`${f.base}/inventory/${flourId}`),{
-   name:"Flour",recordType:"raw_material",active:true,primarySupplierId:"bakery",
+   name:"Flour",recordType:"raw_material",active:true,primarySupplierId:supplierId,
    stockOnHand:2,unit:"kg",baseUnit:"kg",purchaseUnit:"bag",purchaseToBase:10,
    parWeekday:20,costPrice:3
   });
  });
- const attempt=()=>createReorderDraftTransaction({db:f.db,store,supplierId:"bakery",itemIds:[flourId],actorUid:"receiver"});
+ const attempt=()=>createReorderDraftTransaction({db:f.db,store,supplierId,itemIds:[flourId],actorUid:"receiver"});
  const results=await Promise.allSettled([attempt(),attempt()]);
  assert.equal(results.filter(result=>result.status==="fulfilled").length,1);
  assert.equal(results.filter(result=>result.status==="rejected").length,1);
  const orders=await getDocs(collection(f.db,`${f.base}/purchasing/orders/records`));
  const matching=orders.docs.filter(row=>row.data().source==="auto_reorder"&&(row.data().lines||[]).some(line=>line.productId===flourId));
  assert.equal(matching.length,1);
- const lock=(await getDoc(doc(f.db,`${f.base}/purchasing/supplierCommitments/records/bakery`))).data();
+ const lock=(await getDoc(doc(f.db,`${f.base}/purchasing/supplierCommitments/records/${supplierId}`))).data();
  assert.equal(lock.version,1);
 });
