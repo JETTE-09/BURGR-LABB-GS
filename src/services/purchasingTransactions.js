@@ -73,6 +73,7 @@ export async function recordSupplierPayment({db,store,billId,amount,paymentId,pa
     const [p,b]=await Promise.all([tx.get(paymentRef),tx.get(billRef)]);
     if(p.exists())return {duplicate:true};if(!b.exists())throw new Error("Supplier bill not found.");
     const bill=b.data(),total=Number(bill.amount),paid=Number(bill.paidAmount||0);
+    if(["disputed","pending_approval","draft"].includes(String(bill.status||"").toLowerCase()))throw new Error("A disputed, draft or unapproved bill cannot be paid.");
     if(!Number.isFinite(total)||total<=0||value>total-paid+0.000001)throw new Error("Payment exceeds the bill's outstanding balance.");
     const next=paid+value;tx.update(billRef,{paidAmount:next,balance:Math.max(0,total-next),status:next>=total-0.000001?"paid":"partially_paid",updatedAt:serverTimestamp(),updatedBy:actorUid||null});
     tx.set(paymentRef,{billId,supplierId:bill.supplierId||null,supplierName:bill.supplierName||"",amount:value,paymentDate:paymentDate||null,method:method||"",reference:reference||"",actorUid:actorUid||null,createdAt:serverTimestamp()});
