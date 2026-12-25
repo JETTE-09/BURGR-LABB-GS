@@ -131,3 +131,19 @@ test("customer, employee, product, supplier and transaction IDs use canonical fi
   assert.equal(resolveEntityId("transaction", { orderId: "order-1" }), "order-1");
   assert.deepEqual(entityIdentity("customer", { guestId: "guest-1" }), { customerId: "guest-1" });
 });
+
+import { buildAuditRecord } from "../src/services/auditRecords.js";
+
+test("audit records share required actor, entity, details and timestamp fields", () => {
+  const createdAt = { serverTimestamp: true };
+  assert.deepEqual(buildAuditRecord({
+    action: "record_created", entityType: "customer", entityId: "customer-1",
+    actorUid: "employee-1", createdAt, details: { source: "POS" }, sourceModule: "sales"
+  }), {
+    action: "record_created", entityType: "customer", entityId: "customer-1",
+    actorUid: "employee-1", createdAt, details: { source: "POS" }, sourceModule: "sales"
+  });
+  assert.throws(() => buildAuditRecord({
+    action: "record_created", entityType: "customer", entityId: "customer-1", createdAt
+  }), /actor UID/);
+});
