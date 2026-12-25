@@ -6,6 +6,7 @@ import { ArrowDownUp, Boxes, ClipboardCheck, Download, Filter, Package, RefreshC
 import { getInventoryAlerts } from "../services/inventoryAlerts";
 import { postInventoryAdjustmentTransaction, transferInventoryTransaction } from "../services/inventoryOperations.js";
 import { approveStocktakeTransaction } from "../services/inventoryStocktakeTransactions.js";
+import { calculateInventoryValuation, resolveInventoryUnitCost } from "../services/inventoryCosting.js";
 import "./inventory-stocktakes-command-center.css";
 
 const STORE = STORE_ID;
@@ -18,7 +19,7 @@ const money = value => "₱" + Number(value || 0).toLocaleString("en-PH", { mini
 const qty = (value, unit) => Number(value || 0).toLocaleString("en-PH", { maximumFractionDigits: 3 }) + " " + (unit || "unit");
 const dateLabel = value => value?.toDate ? value.toDate().toLocaleString() : "—";
 const rowZone = item => item.zone || "Unassigned";
-const costOf = item => { const raw = item.costPrice ?? item.weightedAverageCost ?? item.averageCost ?? item.unitCost ?? item.costPerUnit; return raw == null || raw === "" || !Number.isFinite(Number(raw)) || Number(raw) < 0 ? null : Number(raw); };
+const costOf = item => resolveInventoryUnitCost(item);
 
 export default function InventoryStocktakesCommandCenter() {
   const [items, setItems] = useState([]);
@@ -81,7 +82,7 @@ export default function InventoryStocktakesCommandCenter() {
   const known = items.filter(x => typeof x.stockOnHand === "number");
   const lowCount = items.filter(x => getInventoryAlerts([x]).length > 0).length;
   const outCount = items.filter(x => Number(x.stockOnHand || 0) <= 0 && x.active !== false).length;
-  const valuation = items.reduce((sum, x) => sum + Number(x.stockOnHand || 0) * Number(costOf(x) ?? 0), 0);
+  const valuation = calculateInventoryValuation(items);
   const pending = counts.filter(x => x.status === "pending");
   const varianceTotal = counts.filter(x => x.status === "approved").slice(0,1).flatMap(x => x.rows || []).reduce((sum, row) => sum + (Number(row.physicalCount || 0) * Number(row.countToBase || 1) - Number(row.systemQty || 0)) * Number(row.unitCost || 0), 0);
   const lotRows = items.flatMap(item => (Array.isArray(item.lots) ? item.lots : Array.isArray(item.batches) ? item.batches : []).map(lot => ({ ...lot, itemName: item.name, itemId: item.id, unit: item.baseUnit || item.unit })));
@@ -198,7 +199,7 @@ export default function InventoryStocktakesCommandCenter() {
     </header>
 
     <div className="isc-kpis">
-      <article><span>Known-cost stock valuation</span><strong>{money(valuation)}</strong><small>Saved unit costs only; missing costs excluded</small></article>
+      <article><span>Known-cost stock valuation</span><strong>{money(valuation.totalValue)}</strong><small>{valuation.valuedItemCount} valued SKUs · {valuation.unvaluedItemCount} missing cost · {valuation.invalidBalanceCount} invalid balance</small></article>
       <article><span>Low / reorder alerts</span><strong>{lowCount}</strong><small>Based on configured reorder rules</small></article>
       <article><span>Active stockouts</span><strong>{outCount}</strong><small>Zero on-hand active SKUs</small></article>
       <article><span>Expiring / FEFO watch</span><strong>{lotRows.length}</strong><small>Only recorded lot / batch entries</small></article>
