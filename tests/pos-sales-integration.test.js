@@ -279,6 +279,48 @@ test("new POS orders appear on the live Kitchen Display Firestore feed", async (
 }, { timeout: 15000 });
 
 
+
+test("POS captures a tender atomically with the Sales and Kitchen order", async () => {
+  const productId = await fixture({ price: 50 });
+  const db = env.authenticatedContext("cashier").firestore();
+  const result = await createPosOrderTransaction({
+    db, store, actorUid: "cashier", channel: "Takeout",
+    cart: [{ id: productId, quantity: 1 }],
+    payment: { type: "cash", amount: 60 }
+  });
+  const sales = (await getDoc(doc(db, `stores/${store}/sales/${result.orderId}`))).data();
+  const kitchen = (await getDoc(doc(db, `stores/${store}/kitchen/${result.orderId}`))).data();
+  const payment = (await getDoc(doc(db, `stores/${store}/sales/${result.orderId}/payments/${sales.lastPaymentId}`))).data();
+  assert.equal(result.paymentStatus, "paid");
+  assert.equal(result.changeDue, 10);
+  assert.equal(sales.paymentStatus, "paid");
+  assert.equal(sales.paidAmount, 50);
+  assert.equal(sales.balanceDue, 0);
+  assert.equal(sales.paymentMethod, "cash");
+  assert.equal(kitchen.paymentStatus, "paid");
+  assert.equal(kitchen.paidAmount, sales.paidAmount);
+  assert.equal(payment.salesOrderId, result.orderId);
+  assert.equal(payment.amountTendered, 60);
+  assert.equal(payment.amountApplied, 50);
+  assert.equal(payment.changeDue, 10);
+  assert.equal(payment.status, "captured");
+});
+
+test("POS rejects incomplete non-cash tender details before creating an order", async () => {
+  const productId = await fixture({ price: 50 });
+  const db = env.authenticatedContext("cashier").firestore();
+  await assert.rejects(() => createPosOrderTransaction({
+    db, store, actorUid: "cashier", channel: "Takeout",
+    cart: [{ id: productId, quantity: 1 }],
+    payment: { type: "gcash", amount: 50 }
+  }), /reference number is required/);
+  await assert.rejects(() => createPosOrderTransaction({
+    db, store, actorUid: "cashier", channel: "Takeout",
+    cart: [{ id: productId, quantity: 1 }],
+    payment: { type: "card", amount: 50, network: "Visa", last4: "12", approvalCode: "A123" }
+  }), /last four digits and approval code are required/);
+});
+
 test("every configured POS order channel creates matching Sales and Kitchen records", async () => {
   const channels = ["Dine-In", "Takeout", "Pickup", "In-House Delivery", "GrabFood", "Foodpanda"];
   const db = env.authenticatedContext("cashier").firestore();
