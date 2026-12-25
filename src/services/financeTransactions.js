@@ -52,7 +52,7 @@ function movementPath(db,store,id){return doc(db,`stores/${store}/finance/cashMo
 export async function openCashDrawerTransaction({
   db,store,drawerName,cashierName,openingCounts,openingFloat,actorUid,
   terminalId="default",managerApprovalId=null,previousLeftInDrawer=null,
-  businessDate=new Date().toISOString().slice(0,10)
+  businessDate=new Date().toISOString().slice(0,10),branchName="Main"
 }) {
   assertActor(actorUid);
   const name=clean(drawerName).replace(/\s+/g," ");
