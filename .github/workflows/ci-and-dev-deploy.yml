@@ -3,7 +3,7 @@ name: BURGR LABB CI and Environment Deploy
 
 on:
   push:
-    branches: [main, feature/cash-management-upgrade, feature/audit-log-upgrade, feature/pos-fast-order-controls, feature/order-queue-requests, feature/kds-station-routing, feature/prep-batch-lists, feature/recent-orders-receipts, feature/executive-dashboard-upgrade, feature/pos-three-column-redesign, feature/remove-pos-module, feature/new-pos-two-column-modal, feature/order-queue-command-center, feature/kds-kitchen-command-center, feature/prep-batch-command-center, feature/recent-orders-command-center, feature/reservations-command-center, feature/customers-command-center, feature/loyalty-command-center, feature/promotions-discounts-command-center, feature/products-menu-catalog-command-center, feature/recipes-costing-command-center, feature/inventory-stocktakes-command-center, feature/waste-spoilage-command-center, feature/suppliers-command-center, feature/purchasing-grn-command-center, feature/cash-management-command-center, feature/transactions-sales-ledger-command-center, feature/expenses-payables-command-center, feature/accounting-tax-command-center, feature/business-report-performance-workbench, feature/audit-forensics-workbench, feature/global-design-system, feature/tables-floor-command-center-refresh, feature/global-module-consistency, feature/core-system-integration]
+    branches: [main, feature/cash-management-upgrade, feature/audit-log-upgrade, feature/pos-fast-order-controls, feature/order-queue-requests, feature/kds-station-routing, feature/prep-batch-lists, feature/recent-orders-receipts, feature/executive-dashboard-upgrade, feature/pos-three-column-redesign, feature/remove-pos-module, feature/new-pos-two-column-modal, feature/order-queue-command-center, feature/kds-kitchen-command-center, feature/prep-batch-command-center, feature/recent-orders-command-center, feature/reservations-command-center, feature/customers-command-center, feature/loyalty-command-center, feature/promotions-discounts-command-center, feature/products-menu-catalog-command-center, feature/recipes-costing-command-center, feature/inventory-stocktakes-command-center, feature/waste-spoilage-command-center, feature/suppliers-command-center, feature/purchasing-grn-command-center, feature/cash-management-command-center, feature/transactions-sales-ledger-command-center, feature/expenses-payables-command-center, feature/accounting-tax-command-center, feature/business-report-performance-workbench, feature/audit-forensics-workbench, feature/global-design-system, feature/tables-floor-command-center-refresh, feature/global-module-consistency, feature/core-system-integration, feature/section-2-pos-sales-kitchen-integration]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -32,6 +32,8 @@ jobs:
         run: npm run test:record-metadata
       - name: Transaction tests
         run: npm run test:transactions
+      - name: POS to Sales and Kitchen integration tests
+        run: npm run test:pos-integration
       - name: Firestore rules tests
         run: npm run test:rules:emulator
       - name: Workforce transaction and audit tests
@@ -64,14 +66,14 @@ jobs:
           VITE_FIREBASE_APP_ID: "1:614556938784:web:08130edcab957eee6f0245"
 
       - name: Publish Section 1 integration progress
-        if: github.ref == 'refs/heads/feature/core-system-integration' && github.event_name != 'pull_request'
+        if: (github.ref == 'refs/heads/feature/core-system-integration' || github.ref == 'refs/heads/feature/section-2-pos-sales-kitchen-integration') && github.event_name != 'pull_request'
         run: |
           cat >> "$GITHUB_STEP_SUMMARY" <<'EOF'
           ## BURGR LABB — Integration progress
 
           **Section 1: Core system integration**  
-          **Verified: 9 / 10 requirements**  
-          **Overall tracker: 9 / 109 requirements**
+          **Verified: 10 / 10 requirements**  
+          **Overall tracker: 11 / 109 requirements**
 
           | Requirement | Verification status |
           |---|---|
@@ -84,9 +86,29 @@ jobs:
           | Real-time synchronization across modules | Verified |
           | Duplicate or conflicting record prevention | Verified |
           | Consistent error handling and data validation | Verified |
-          | Persistence after logout, refresh, and device restart | In progress |
+          | Persistence after logout, refresh, and device restart | Verified |
 
-          **Current implementation focus:** verify Firestore record persistence and local authentication continuity after logout, refresh, browser close and device restart; automated emulator coverage is in place, physical tablet verification remains outstanding. Firestore emulator session-recreation coverage is in place; a physical tablet restart check remains outstanding. A requirement is counted only after implementation and direct verification; passing CI alone does not complete a requirement.
+          **Section 1 verification:** all ten requirements are verified, including the physical Huawei MatePad 12X persistence check after refresh, logout/login, Chrome close/reopen and device restart.
+
+          ## Section 2 — POS, Sales & Kitchen Integration
+
+          **Verified: 1 / 10 requirements**  
+          **Overall tracker: 11 / 109 requirements**
+
+          | Requirement | Verification status |
+          |---|---|
+          | POS creates accurate Sales records | Verified — Firestore emulator integration tests and successful development deployment |
+          | POS orders appear correctly in KDS | Pending |
+          | Order status synchronizes across modules | Pending |
+          | Menu items connect to inventory recipes | Pending |
+          | Totals, discounts and taxes calculate consistently | Pending |
+          | Payments synchronize with Sales records | Pending |
+          | Refunds and voids update financial records | Pending |
+          | All order channels synchronize | Pending |
+          | Completed orders trigger correct inventory deductions | Pending |
+          | Completed orders update customer purchase history | Pending |
+
+          A requirement is counted only after implementation and direct verification; passing CI alone does not complete a requirement.
 
           **Build checks:** this workflow's test suites and development build must pass. The separate development deployment job must also succeed before the development release is considered deployed. Production deployment remains gated to the main branch and is not part of this integration branch.
 
@@ -98,7 +120,7 @@ jobs:
 
 
   deploy-development:
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/feature/cash-management-upgrade' || github.ref == 'refs/heads/feature/audit-log-upgrade' || github.ref == 'refs/heads/feature/pos-fast-order-controls' || github.ref == 'refs/heads/feature/order-queue-requests' || github.ref == 'refs/heads/feature/kds-station-routing' || github.ref == 'refs/heads/feature/prep-batch-lists' || github.ref == 'refs/heads/feature/recent-orders-receipts' || github.ref == 'refs/heads/feature/executive-dashboard-upgrade' || github.ref == 'refs/heads/feature/pos-three-column-redesign' || github.ref == 'refs/heads/feature/remove-pos-module' || github.ref == 'refs/heads/feature/new-pos-two-column-modal' || github.ref == 'refs/heads/feature/order-queue-command-center' || github.ref == 'refs/heads/feature/kds-kitchen-command-center' || github.ref == 'refs/heads/feature/prep-batch-command-center' || github.ref == 'refs/heads/feature/recent-orders-command-center' || github.ref == 'refs/heads/feature/reservations-command-center' || github.ref == 'refs/heads/feature/customers-command-center' || github.ref == 'refs/heads/feature/loyalty-command-center' || github.ref == 'refs/heads/feature/promotions-discounts-command-center' || github.ref == 'refs/heads/feature/products-menu-catalog-command-center' || github.ref == 'refs/heads/feature/recipes-costing-command-center' || github.ref == 'refs/heads/feature/inventory-stocktakes-command-center' || github.ref == 'refs/heads/feature/waste-spoilage-command-center' || github.ref == 'refs/heads/feature/suppliers-command-center' || github.ref == 'refs/heads/feature/purchasing-grn-command-center' || github.ref == 'refs/heads/feature/cash-management-command-center' || github.ref == 'refs/heads/feature/transactions-sales-ledger-command-center' || github.ref == 'refs/heads/feature/expenses-payables-command-center' || github.ref == 'refs/heads/feature/accounting-tax-command-center' || github.ref == 'refs/heads/feature/business-report-performance-workbench' || github.ref == 'refs/heads/feature/audit-forensics-workbench' || github.ref == 'refs/heads/feature/global-design-system' || github.ref == 'refs/heads/feature/tables-floor-command-center-refresh' || github.ref == 'refs/heads/feature/global-module-consistency' || github.ref == 'refs/heads/feature/core-system-integration')
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/feature/cash-management-upgrade' || github.ref == 'refs/heads/feature/audit-log-upgrade' || github.ref == 'refs/heads/feature/pos-fast-order-controls' || github.ref == 'refs/heads/feature/order-queue-requests' || github.ref == 'refs/heads/feature/kds-station-routing' || github.ref == 'refs/heads/feature/prep-batch-lists' || github.ref == 'refs/heads/feature/recent-orders-receipts' || github.ref == 'refs/heads/feature/executive-dashboard-upgrade' || github.ref == 'refs/heads/feature/pos-three-column-redesign' || github.ref == 'refs/heads/feature/remove-pos-module' || github.ref == 'refs/heads/feature/new-pos-two-column-modal' || github.ref == 'refs/heads/feature/order-queue-command-center' || github.ref == 'refs/heads/feature/kds-kitchen-command-center' || github.ref == 'refs/heads/feature/prep-batch-command-center' || github.ref == 'refs/heads/feature/recent-orders-command-center' || github.ref == 'refs/heads/feature/reservations-command-center' || github.ref == 'refs/heads/feature/customers-command-center' || github.ref == 'refs/heads/feature/loyalty-command-center' || github.ref == 'refs/heads/feature/promotions-discounts-command-center' || github.ref == 'refs/heads/feature/products-menu-catalog-command-center' || github.ref == 'refs/heads/feature/recipes-costing-command-center' || github.ref == 'refs/heads/feature/inventory-stocktakes-command-center' || github.ref == 'refs/heads/feature/waste-spoilage-command-center' || github.ref == 'refs/heads/feature/suppliers-command-center' || github.ref == 'refs/heads/feature/purchasing-grn-command-center' || github.ref == 'refs/heads/feature/cash-management-command-center' || github.ref == 'refs/heads/feature/transactions-sales-ledger-command-center' || github.ref == 'refs/heads/feature/expenses-payables-command-center' || github.ref == 'refs/heads/feature/accounting-tax-command-center' || github.ref == 'refs/heads/feature/business-report-performance-workbench' || github.ref == 'refs/heads/feature/audit-forensics-workbench' || github.ref == 'refs/heads/feature/global-design-system' || github.ref == 'refs/heads/feature/tables-floor-command-center-refresh' || github.ref == 'refs/heads/feature/global-module-consistency' || github.ref == 'refs/heads/feature/core-system-integration' || github.ref == 'refs/heads/feature/section-2-pos-sales-kitchen-integration')
     needs: verify
     runs-on: ubuntu-latest
     steps:

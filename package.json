@@ -10,6 +10,7 @@
     "test:rules": "node --test tests/firestore-rules.test.js",
     "test:rules:emulator": "firebase emulators:exec --only firestore \"npm run test:rules\" --project burgr-labb-gs",
     "test:transactions": "firebase emulators:exec --only firestore \"node --test tests/order-transactions.test.js\" --project burgr-labb-gs",
+    "test:pos-integration": "firebase emulators:exec --only firestore \"node --test tests/pos-sales-integration.test.js\" --project burgr-labb-gs",
     "test:phase3": "firebase emulators:exec --only firestore \"node --test tests/phase3-transactions.test.js\" --project burgr-labb-gs",
     "test:phase4": "firebase emulators:exec --only firestore \"node --test tests/phase4-transactions.test.js\" --project burgr-labb-gs",
     "test:phase5": "node --test tests/phase5-dashboard.test.js",

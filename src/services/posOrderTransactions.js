@@ -1,0 +1,251 @@
+import { collection, doc, runTransaction, serverTimestamp } from "firebase/firestore";
+import { assertStoreId } from "../config/store.js";
+import { buildAuditRecord } from "./auditRecords.js";
+import { buildRecordMetadata } from "./recordMetadata.js";
+import { requireActorUid } from "./recordValidation.js";
+
+const CHANNELS = Object.freeze([
+  "Dine-In", "Takeout", "Pickup", "In-House Delivery", "GrabFood", "Foodpanda"
+]);
+
+function channelPriceKey(channel) {
+  if (channel === "Takeout" || channel === "Pickup") return "Takeout";
+  if (channel === "In-House Delivery") return "In-house Delivery";
+  return channel;
+}
+
+function currentMenuPrice(product, channel, now = new Date()) {
+  const key = channelPriceKey(channel);
+  const today = now.toISOString().slice(0, 10);
+  const schedules = Array.isArray(product.priceSchedules) ? product.priceSchedules : [];
+  const scheduled = schedules
+    .filter(row => row?.channel === key && typeof row.effectiveDate === "string" && row.effectiveDate <= today)
+    .sort((a, b) => String(b.effectiveDate).localeCompare(String(a.effectiveDate)))[0];
+  const amount = Number(scheduled?.price ?? product.prices?.[key] ?? product.sellingPrice ?? product.price);
+  if (!Number.isFinite(amount) || amount < 0) {
+    throw new Error(`${product.name || product.productName || "Menu item"} has no valid price for ${channel}.`);
+  }
+  return amount;
+}
+
+function configuredOptions(groups) {
+  return (Array.isArray(groups) ? groups : []).flatMap(group =>
+    (Array.isArray(group?.options) ? group.options : Array.isArray(group?.choices) ? group.choices : [])
+      .map(option => ({ group, option }))
+  );
+}
+
+function normalizeSelections(product, line) {
+  const modifierGroups = Array.isArray(product.modifierGroups)
+    ? product.modifierGroups
+    : Array.isArray(product.modifiers) ? product.modifiers : [];
+  const addOnGroups = Array.isArray(product.addOnGroups)
+    ? product.addOnGroups
+    : Array.isArray(product.addOns) ? product.addOns : [];
+  const choices = line.choices && typeof line.choices === "object" ? line.choices : {};
+  const extras = line.extras && typeof line.extras === "object" ? line.extras : {};
+  const modifierRows = [];
+  const addOnRows = [];
+  let modifierDelta = 0;
+  let addOnTotal = 0;
+
+  for (const group of modifierGroups) {
+    const key = String(group.id || group.name || "");
+    const selected = choices[key];
+    if (group.required && !selected) {
+      throw new Error(`Choose a required option for ${group.name || "this item"}.`);
+    }
+    if (!selected) continue;
+    const match = configuredOptions([group]).find(({ option }) =>
+      (option.name || option.label) === (selected.name || selected.label)
+    );
+    if (!match) throw new Error(`An unrecognized modifier was selected for ${product.name || product.id}.`);
+    const priceDelta = Number(match.option.priceDelta ?? match.option.price ?? 0);
+    if (!Number.isFinite(priceDelta)) throw new Error("A configured modifier has an invalid price.");
+    modifierDelta += priceDelta;
+    modifierRows.push({
+      group: group.name || key,
+      name: match.option.name || match.option.label || "Option",
+      priceDelta
+    });
+  }
+
+  for (const [name, selection] of Object.entries(choices)) {
+    if (!modifierGroups.some(group => String(group.id || group.name || "") === name)) {
+      throw new Error("The order contains an unknown modifier group.");
+    }
+  }
+
+  const availableAddOns = configuredOptions(addOnGroups);
+  for (const [name, selection] of Object.entries(extras)) {
+    const quantity = Number(selection?.quantity || 0);
+    if (!Number.isInteger(quantity) || quantity < 0) {
+      throw new Error(`Invalid add-on quantity for ${name}.`);
+    }
+    if (quantity === 0) continue;
+    const match = availableAddOns.find(({ option }) => (option.name || option.label) === name);
+    if (!match) throw new Error(`The add-on ${name} is no longer configured for ${product.name || product.id}.`);
+    const price = Number(match.option.price ?? match.option.priceDelta ?? 0);
+    if (!Number.isFinite(price) || price < 0) throw new Error(`The configured price for ${name} is invalid.`);
+    addOnTotal += price * quantity;
+    addOnRows.push({ name, quantity, price });
+  }
+
+  return {
+    modifierRows,
+    addOnRows,
+    modifierDelta,
+    addOnTotal,
+    removals: Array.isArray(line.removals)
+      ? line.removals.filter(value => typeof value === "string").map(value => value.trim()).filter(Boolean)
+      : [],
+    notes: typeof line.kitchenNote === "string" ? line.kitchenNote.trim() : "",
+    allergy: line.allergy === true
+  };
+}
+
+function roundMoney(value) {
+  return Number(value.toFixed(2));
+}
+
+export async function createPosOrderTransaction({
+  db, store, actorUid, cart, channel, customerName = "", guestId = "",
+  tableNumber = "", queueReference = ""
+}) {
+  assertStoreId(store);
+  const actor = requireActorUid(actorUid, "A signed-in cashier");
+  if (!CHANNELS.includes(channel)) throw new Error("Select a valid order channel.");
+  if (!Array.isArray(cart) || cart.length === 0) throw new Error("Add at least one item before sending the order.");
+  if (channel === "Dine-In" && !String(tableNumber).trim()) {
+    throw new Error("Select a table for dine-in orders.");
+  }
+
+  const salesRef = doc(collection(db, "stores", store, "sales"));
+  const kitchenRef = doc(db, "stores", store, "kitchen", salesRef.id);
+  const productIds = [...new Set(cart.map(line => String(line?.id || "").trim()))];
+  if (productIds.some(id => !id)) throw new Error("The cart contains an item without a product ID.");
+  const productRefs = productIds.map(id => doc(db, "stores", store, "inventory", id));
+  const guestRef = guestId ? doc(db, "stores", store, "guests", guestId) : null;
+
+  return runTransaction(db, async transaction => {
+    const snapshots = await Promise.all([
+      ...productRefs.map(ref => transaction.get(ref)),
+      ...(guestRef ? [transaction.get(guestRef)] : [])
+    ]);
+    const products = new Map();
+    productIds.forEach((id, index) => products.set(id, snapshots[index]));
+    let guest = null;
+    if (guestRef) {
+      const guestSnapshot = snapshots[productRefs.length];
+      if (!guestSnapshot.exists()) throw new Error("The selected customer profile no longer exists.");
+      guest = guestSnapshot.data();
+    }
+
+    const now = serverTimestamp();
+    const itemSnapshots = cart.map(line => {
+      const productId = String(line.id).trim();
+      const quantity = Number(line.quantity);
+      if (!Number.isInteger(quantity) || quantity <= 0) {
+        throw new Error("Every order quantity must be a positive whole number.");
+      }
+      const productSnapshot = products.get(productId);
+      if (!productSnapshot?.exists()) throw new Error(`Menu item no longer exists (${productId}).`);
+      const product = productSnapshot.data();
+      const name = product.name || product.productName || product.title || productId;
+      if (product.isMenuItem !== true || product.active === false || product.outOfStock === true) {
+        throw new Error(`${name} is not currently available for sale.`);
+      }
+
+      const basePrice = currentMenuPrice(product, channel);
+      const selections = normalizeSelections({ ...product, id: productId, name }, line);
+      const unitPrice = roundMoney(basePrice + selections.modifierDelta + selections.addOnTotal);
+      if (unitPrice < 0) throw new Error(`${name} has an invalid final price.`);
+      const stockMode = product.stockMode === "stocked" ? "stocked" : "made_to_order";
+      const recipe = Array.isArray(product.recipe) ? product.recipe.map(row => ({
+        ingredientId: row.ingredientId,
+        ingredientName: row.ingredientName || "",
+        quantity: Number(row.quantity),
+        unit: row.unit || "",
+        unitCost: row.unitCost ?? null
+      })) : [];
+      if (stockMode === "made_to_order" && (
+        recipe.length === 0 || recipe.some(row =>
+          !row.ingredientId || !Number.isFinite(row.quantity) || row.quantity <= 0
+        )
+      )) throw new Error(`${name} needs a valid recipe before it can be ordered.`);
+
+      return {
+        productId,
+        id: productId,
+        name,
+        category: product.category || product.categoryName || "Other",
+        quantity,
+        price: unitPrice,
+        basePrice,
+        lineTotal: roundMoney(unitPrice * quantity),
+        stockMode,
+        recipe,
+        modifiers: selections.modifierRows,
+        addOns: selections.addOnRows,
+        removals: selections.removals,
+        notes: selections.notes,
+        allergy: selections.allergy,
+        station: product.kitchenStation || product.station || "Assembly / Expo",
+        status: "new"
+      };
+    });
+
+    const subtotal = roundMoney(itemSnapshots.reduce((sum, item) => sum + item.lineTotal, 0));
+    const orderNumber = "BL-" + salesRef.id.slice(-8).toUpperCase();
+    const metadata = buildRecordMetadata({ actorUid: actor, timestamp: now });
+    const salesPayload = {
+      transactionId: salesRef.id,
+      orderNumber,
+      items: itemSnapshots,
+      serviceType: channel,
+      channel,
+      customerName: guest?.name || guest?.fullName || String(customerName || "").trim(),
+      guestId: guestId || "",
+      guestPhone: guest?.phone || "",
+      tableNumber: String(tableNumber || "").trim(),
+      queueReference: String(queueReference || "").trim(),
+      notes: "",
+      subtotal,
+      gross_amount: subtotal,
+      discountAmount: 0,
+      discount_type_id: null,
+      voucherCode: null,
+      voucherDiscount: 0,
+      appliedPromotions: [],
+      total: subtotal,
+      net_amount: subtotal,
+      promotionTimeBasis: "opened",
+      promotionEvaluatedAt: now,
+      status: "new",
+      actorUid: actor,
+      sourceModule: "pos",
+      ...metadata
+    };
+
+    transaction.set(salesRef, salesPayload);
+    transaction.set(kitchenRef, { ...salesPayload, salesOrderId: salesRef.id });
+    const auditRef = doc(collection(db, "stores", store, "auditLogs"));
+    transaction.set(auditRef, buildAuditRecord({
+      action: "pos_order_created",
+      entityType: "sales_order",
+      entityId: salesRef.id,
+      actorUid: actor,
+      sourceModule: "pos",
+      createdAt: now,
+      details: {
+        orderNumber,
+        channel,
+        lineCount: itemSnapshots.length,
+        quantity: itemSnapshots.reduce((sum, item) => sum + item.quantity, 0),
+        total: subtotal
+      }
+    }));
+
+    return { orderId: salesRef.id, orderNumber, subtotal, total: subtotal };
+  });
+}

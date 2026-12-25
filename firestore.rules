@@ -117,18 +117,42 @@ service cloud.firestore {
     function cashierSaleCreate(storeId, orderId) {
       let kitchenPath = /databases/$(database)/documents/stores/$(storeId)/kitchen/$(orderId);
       return cashierMember(storeId)
-        && request.resource.data.keys().hasAll(['orderNumber', 'items', 'serviceType', 'customerName', 'guestId',
-          'guestPhone', 'tableNumber', 'notes', 'subtotal', 'discountAmount',
-          'appliedPromotions', 'total', 'status', 'createdAt', 'updatedAt', 'createdBy'])
+        && request.resource.data.keys().hasAll(['orderNumber', 'items', 'serviceType', 'channel',
+          'customerName', 'guestId', 'guestPhone', 'tableNumber', 'queueReference', 'notes',
+          'subtotal', 'gross_amount', 'discountAmount', 'appliedPromotions', 'total', 'net_amount',
+          'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy', 'actorUid',
+          'sourceModule', 'schemaVersion', 'storeId'])
         && request.resource.data.keys().hasOnly([
-          'orderNumber', 'items', 'serviceType', 'customerName', 'guestId',
-          'guestPhone', 'tableNumber', 'notes', 'subtotal', 'gross_amount', 'discountAmount',
-          'discount_type_id', 'voucherCode', 'voucherDiscount', 'appliedPromotions', 'total', 'net_amount',
-          'promotionTimeBasis', 'promotionEvaluatedAt', 'status', 'createdAt', 'updatedAt', 'createdBy'
+          'transactionId', 'orderNumber', 'items', 'serviceType', 'channel', 'customerName', 'guestId',
+          'guestPhone', 'tableNumber', 'queueReference', 'notes', 'subtotal', 'gross_amount',
+          'discountAmount', 'discount_type_id', 'voucherCode', 'voucherDiscount', 'appliedPromotions',
+          'total', 'net_amount', 'promotionTimeBasis', 'promotionEvaluatedAt', 'status',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy', 'actorUid', 'sourceModule',
+          'schemaVersion', 'storeId'
         ])
         && request.resource.data.status == 'new'
         && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.sourceModule == 'pos'
+        && request.resource.data.schemaVersion == 1
+        && request.resource.data.storeId == storeId
         && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.serviceType is string
+        && request.resource.data.channel == request.resource.data.serviceType
+        && request.resource.data.items is list
+        && request.resource.data.items.size() > 0
+        && request.resource.data.subtotal is number
+        && request.resource.data.gross_amount == request.resource.data.subtotal
+        && request.resource.data.discountAmount is number
+        && request.resource.data.discountAmount >= 0
+        && request.resource.data.discountAmount <= request.resource.data.subtotal
+        && request.resource.data.total is number
+        && request.resource.data.net_amount == request.resource.data.total
+        && request.resource.data.total == request.resource.data.subtotal - request.resource.data.discountAmount
+        && request.resource.data.appliedPromotions is list
+        && (!('transactionId' in request.resource.data) || request.resource.data.transactionId == orderId)
         && getAfter(kitchenPath).data.salesOrderId == orderId
         && getAfter(kitchenPath).data.diff(request.resource.data)
           .affectedKeys().hasOnly(['salesOrderId']);
@@ -137,19 +161,42 @@ service cloud.firestore {
     function cashierKitchenCreate(storeId, orderId) {
       let salesPath = /databases/$(database)/documents/stores/$(storeId)/sales/$(orderId);
       return cashierMember(storeId)
-        && request.resource.data.keys().hasAll(['orderNumber', 'items', 'serviceType', 'customerName', 'guestId',
-          'guestPhone', 'tableNumber', 'notes', 'subtotal', 'discountAmount',
-          'appliedPromotions', 'total', 'status', 'createdAt', 'updatedAt', 'createdBy'])
+        && request.resource.data.keys().hasAll(['orderNumber', 'items', 'serviceType', 'channel',
+          'customerName', 'guestId', 'guestPhone', 'tableNumber', 'queueReference', 'notes',
+          'subtotal', 'gross_amount', 'discountAmount', 'appliedPromotions', 'total', 'net_amount',
+          'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy', 'actorUid',
+          'sourceModule', 'schemaVersion', 'storeId', 'salesOrderId'])
         && request.resource.data.keys().hasOnly([
-          'orderNumber', 'items', 'serviceType', 'customerName', 'guestId',
-          'guestPhone', 'tableNumber', 'notes', 'subtotal', 'gross_amount', 'discountAmount',
-          'discount_type_id', 'voucherCode', 'voucherDiscount', 'appliedPromotions', 'total', 'net_amount',
-          'promotionTimeBasis', 'promotionEvaluatedAt', 'status', 'createdAt', 'updatedAt',
-          'createdBy', 'salesOrderId'
+          'transactionId', 'orderNumber', 'items', 'serviceType', 'channel', 'customerName', 'guestId',
+          'guestPhone', 'tableNumber', 'queueReference', 'notes', 'subtotal', 'gross_amount',
+          'discountAmount', 'discount_type_id', 'voucherCode', 'voucherDiscount', 'appliedPromotions',
+          'total', 'net_amount', 'promotionTimeBasis', 'promotionEvaluatedAt', 'status',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy', 'actorUid', 'sourceModule',
+          'schemaVersion', 'storeId', 'salesOrderId'
         ])
         && request.resource.data.status == 'new'
         && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.sourceModule == 'pos'
+        && request.resource.data.schemaVersion == 1
+        && request.resource.data.storeId == storeId
         && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.serviceType is string
+        && request.resource.data.channel == request.resource.data.serviceType
+        && request.resource.data.items is list
+        && request.resource.data.items.size() > 0
+        && request.resource.data.subtotal is number
+        && request.resource.data.gross_amount == request.resource.data.subtotal
+        && request.resource.data.discountAmount is number
+        && request.resource.data.discountAmount >= 0
+        && request.resource.data.discountAmount <= request.resource.data.subtotal
+        && request.resource.data.total is number
+        && request.resource.data.net_amount == request.resource.data.total
+        && request.resource.data.total == request.resource.data.subtotal - request.resource.data.discountAmount
+        && request.resource.data.appliedPromotions is list
+        && (!('transactionId' in request.resource.data) || request.resource.data.transactionId == orderId)
         && request.resource.data.salesOrderId == orderId
         && getAfter(salesPath).data.diff(request.resource.data)
           .affectedKeys().hasOnly(['salesOrderId']);
