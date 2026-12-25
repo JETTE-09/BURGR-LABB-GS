@@ -128,6 +128,7 @@ export default function ExpensesPayablesCommandCenter(){
      recurringTemplate:form.recurring,approvalStatus:"approved",approvedBy:auth.currentUser.uid,approvedAt:serverTimestamp(),createdAt:serverTimestamp(),createdBy:auth.currentUser.uid,
      audit:{created_by:auth.currentUser.uid,approved_by:auth.currentUser.uid,created_at:serverTimestamp()}
     });
+    await addDoc(collection(db,"stores",STORE,"auditLogs"),{entityType:"operating_expense",entityId:expenseRef.id,action:"operating_expense_recorded",actorUid:auth.currentUser.uid,createdAt:serverTimestamp()});
     setMessage("Operating expense recorded with audit metadata.");
    }
    setCreateOpen(false);setForm(v=>({...v,supplierId:"",description:"",payee:"",reference:"",amount:"",dueDate:"",poId:"",grnId:"",receiptUrl:"",ewtAmount:"",inputVat:""}));
