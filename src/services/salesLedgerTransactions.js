@@ -2,6 +2,7 @@ import { assertStoreId } from "../config/store.js";
 import { resolveEntityId } from "../config/recordIdentity.js";
 import { buildAuditRecord } from "./auditRecords.js";
 import { buildRecordMetadata } from "./recordMetadata.js";
+import { calculateOrderTax } from "./orderPricing.js";
 import {
   collection, doc, runTransaction, serverTimestamp
 } from "firebase/firestore";
@@ -57,11 +58,22 @@ function lineSnapshot(item) {
     name: text(m.name), price: money(m.price || 0, "Modifier price")
   }));
   const modifierPrice = round(modifiers.reduce((sum,m)=>sum+m.price,0));
+  const lineGross = money(item.gross_amount ?? quantity*(unitPrice+modifierPrice), "Line gross");
+  const discountAmount = money(item.discount_amount || 0, "Line discount");
+  if (discountAmount > lineGross + 0.001) throw new Error("Line discount cannot exceed line gross.");
+  const netAmount = money(item.net_amount ?? lineGross-discountAmount, "Line net");
   return {
     productId: item.id || item.productId || null,
     name: text(item.name || item.productName || "Item"),
     quantity, unitPrice, modifierPrice, unitCogs,
-    lineGross: round(quantity*(unitPrice+modifierPrice)),
+    lineGross,
+    discountAmount,
+    netAmount,
+    netRevenueAmount: money(item.netRevenueAmount ?? netAmount, "Line net revenue"),
+    promoDiscount: money(item.promo_discount || 0, "Line promotion discount"),
+    voucherDiscount: money(item.voucher_discount || 0, "Line voucher discount"),
+    taxClass: item.taxClass || item.taxStatus || item.vatStatus || null,
+    taxAmount: money(item.tax_amount || 0, "Line VAT amount"),
     modifiers,
     recipeCostBasis: Array.isArray(item.recipe) ? item.recipe.map(p => ({
       ingredientId: p.ingredientId || null, ingredientName: text(p.ingredientName),
@@ -104,14 +116,49 @@ export async function postSaleToLedger({
     const lines = (sale.items || []).map(lineSnapshot);
     if (!lines.length) throw new Error("The sale has no line items.");
     const grossSales = round(lines.reduce((sum,line)=>sum+line.lineGross,0));
-    const promoDiscount = money(discountBreakdown.promo || sale.discountAmount || 0, "Promo discount");
-    const statutoryDiscount = money(discountBreakdown.statutory || 0, "Statutory discount");
+    const storedDiscounts = sale.discountBreakdown || discountBreakdown || {};
+    const promoDiscount = money(
+      sale.promoDiscount ?? storedDiscounts.promotionDiscount ?? storedDiscounts.promoDiscount ??
+      discountBreakdown.promo ?? sale.discountAmount ?? 0, "Promotion discount"
+    );
+    const voucherDiscount = money(
+      sale.voucherDiscount ?? storedDiscounts.voucherDiscount ?? discountBreakdown.voucher ?? 0,
+      "Voucher discount"
+    );
+    const statutoryDiscount = money(
+      sale.statutoryDiscount ?? storedDiscounts.statutoryDiscount ?? discountBreakdown.statutory ?? 0,
+      "Statutory discount"
+    );
+    const totalDiscount = money(
+      sale.discountAmount ?? (promoDiscount + voucherDiscount + statutoryDiscount),
+      "Total discount"
+    );
+    if (totalDiscount > grossSales + 0.001) throw new Error("Discounts cannot exceed gross food sales.");
+    const netCustomerSubtotal = round(lines.reduce((sum,line)=>sum+line.netAmount,0));
+    if (Math.abs(netCustomerSubtotal - (grossSales - totalDiscount)) > 0.01)
+      throw new Error("Line discounts do not reconcile with the POS order discount total.");
+    const storedTax = sale.taxBreakdown || taxBreakdown || {};
+    const normalizedTax = Object.keys(storedTax).length
+      ? storedTax
+      : calculateOrderTax(lines.map(line => ({ ...line, net_amount: line.netAmount })), sale.taxConfigSnapshot || {});
+    const outputVat = money(normalizedTax.outputVat || 0, "Output VAT");
+    const customerTaxAmount = money(
+      normalizedTax.customerTaxAmount ?? sale.customerTaxAmount ?? 0,
+      "Customer tax amount"
+    );
+    const priceTaxInclusive = normalizedTax.priceTaxInclusive !== false;
     const delivery = money(deliveryFee, "Delivery fee");
     const charge = money(serviceCharge, "Service charge");
     const tip = money(tips, "Tips");
-    const netSales = round(grossSales-promoDiscount-statutoryDiscount);
-    const amountDue = round(netSales+delivery+charge+tip);
-    if (promoDiscount+statutoryDiscount > grossSales+0.001) throw new Error("Discounts cannot exceed gross food sales.");
+    const netSales = money(
+      sale.netRevenue ?? (netCustomerSubtotal - (priceTaxInclusive ? outputVat : 0)),
+      "Net sales"
+    );
+    const amountDue = round(netCustomerSubtotal + customerTaxAmount + delivery + charge + tip);
+    const storedOrderTotal = Number(sale.amountDue ?? sale.total);
+    if (Number.isFinite(storedOrderTotal) &&
+      Math.abs(storedOrderTotal - (netCustomerSubtotal + customerTaxAmount)) > 0.01)
+      throw new Error("POS order total does not match its stored discount and tax breakdown.");
     if (Math.abs(tenderTotal-amountDue)>0.01) throw new Error("Tender total must exactly match the amount due.");
     if (cashAmount > 0) {
       if (!shiftRef || !shiftSnap?.exists() || shiftSnap.data().status !== "open")
@@ -135,9 +182,12 @@ export async function postSaleToLedger({
       customerName: sale.customerName || null,
       status: "completed", channel: channel || sale.serviceType || "POS",
       guestCount: Number.isInteger(guestCount) && guestCount>0 ? guestCount : null,
-      lines, grossSales, promoDiscount, statutoryDiscount,
-      netSales, deliveryFee: delivery, serviceCharge: charge, tips: tip, amountDue,
-      taxBreakdown: taxBreakdown || {}, discounts: discountBreakdown || {},
+      lines, grossSales, promoDiscount, voucherDiscount, statutoryDiscount,
+      discountAmount: totalDiscount, discountBreakdown: storedDiscounts,
+      netCustomerSubtotal, netSales, netRevenue: netSales,
+      deliveryFee: delivery, serviceCharge: charge, tips: tip, amountDue, total: amountDue,
+      taxBreakdown: normalizedTax, taxConfigSnapshot: sale.taxConfigSnapshot || {},
+      outputVat, customerTaxAmount, discounts: storedDiscounts,
       totalCogs: cogs, cogsComplete, grossProfit: cogsComplete ? round(netSales-cogs) : null,
       tenders: tenderLines, tenderTotal,
       grossTender: tenderTotal,
