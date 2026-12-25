@@ -15,6 +15,13 @@ test("schedule, weekday, channel and blackout restrictions are enforced",()=>{
   assert.equal(isPromotionEligible(p,200,new Date("2026-12-22T14:30:00"),{channel:"Dine-in"}),false);
   assert.equal(isPromotionEligible(p,200,new Date("2026-12-21T18:00:00"),{channel:"Dine-in"}),false);
 });
+test("channel matching normalizes the configured dine_in and delivery labels",()=>{
+  const dine={status:"active",discountType:"fixed",discountValue:10,channels:["dine_in"]};
+  const delivery={status:"active",discountType:"fixed",discountValue:10,channels:["delivery"]};
+  assert.equal(isPromotionEligible(dine,100,monday,{channel:"Dine-In"}),true);
+  assert.equal(isPromotionEligible(delivery,100,monday,{channel:"In-House Delivery"}),true);
+  assert.equal(isPromotionEligible(delivery,100,monday,{channel:"GrabFood"}),false);
+});
 test("fixed price and BOGO mechanics compute correctly",()=>{
   assert.equal(calculatePromotionDiscount({discountType:"fixed_price",discountValue:99},150),51);
   const bogo={discountType:"bogo",buyQuantity:2,getQuantity:1,productIds:["burger"]};
