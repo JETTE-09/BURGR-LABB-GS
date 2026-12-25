@@ -82,9 +82,9 @@ jobs:
           | Real-time synchronization across modules | Verified |
           | Duplicate or conflicting record prevention | In progress |
           | Consistent error handling and data validation | In progress |
-          | Persistence after logout, refresh, and device restart | Not yet verified |
+          | Persistence after logout, refresh, and device restart | In progress |
 
-          **Current implementation focus:** canonical store identity, branch identity, shared record metadata, and cross-module Firestore path consistency. A requirement is counted only after implementation and direct verification; passing CI alone does not complete a requirement.
+          **Current implementation focus:** canonical store and branch identity, common audit and order-record metadata, shared transaction IDs between POS and KDS, duplicate-write protection, live Firestore listeners, and recoverable session persistence. Firestore emulator session-recreation coverage is in place; a physical tablet restart check remains outstanding. A requirement is counted only after implementation and direct verification; passing CI alone does not complete a requirement.
 
           **Build checks:** this workflow's test suites and development build must pass. The separate development deployment job must also succeed before the development release is considered deployed. Production deployment remains gated to the main branch and is not part of this integration branch.
 
