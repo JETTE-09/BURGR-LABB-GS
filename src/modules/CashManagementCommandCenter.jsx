@@ -2,7 +2,7 @@ import React,{useEffect,useMemo,useState} from "react";
 import {collection,doc,onSnapshot} from "firebase/firestore";
 import {auth,db} from "../firebase";
 import { STORE_ID, STORE_ROOT } from "../config/store";
-import { branchIdFor } from "../config/branch";
+import { branchIdFor } from "../config/branch.js";
 import {openCashDrawerTransaction,closeCashShiftTransaction,recordCashMovement,createXReading,createZReading,recordSafeDeposit,approveCashVariance} from "../services/financeTransactions";
 import {Activity,ArrowDownToLine,ArrowUpFromLine,CalendarDays,Download,LockKeyhole,Plus,Printer,Receipt,Search,ShieldCheck,Wallet,X} from "lucide-react";
 import "./cash-management-command-center.css";
