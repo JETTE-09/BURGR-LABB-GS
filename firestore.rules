@@ -524,7 +524,7 @@ service cloud.firestore {
     match /stores/{storeId}/finance/salesLedger/payoutBatches/records/{batchId} {
       allow read: if permitted(storeId, 'finance', 'read');
       allow create: if permitted(storeId, 'finance', 'write')
-        && managerOrOwner(storeId)
+        && accountingApprover(storeId)
         && request.resource.data.actorUid == request.auth.uid
         && request.resource.data.provider in ['GrabFood', 'Foodpanda', 'Card']
         && request.resource.data.batchReference is string
@@ -538,7 +538,7 @@ service cloud.firestore {
     match /stores/{storeId}/finance/salesLedger/discrepancies/records/{discrepancyId} {
       allow read: if permitted(storeId, 'finance', 'read');
       allow create: if permitted(storeId, 'finance', 'write')
-        && managerOrOwner(storeId)
+        && accountingApprover(storeId)
         && request.resource.data.actorUid == request.auth.uid
         && request.resource.data.transactionId is string
         && request.resource.data.note is string
@@ -572,6 +572,11 @@ service cloud.firestore {
         && request.resource.data.taxRegime in ['vat_registered', 'non_vat', 'bmbe'];
       allow delete: if false;
     }
+    function accountingApprover(storeId) {
+      return activeMember(storeId)
+        && get(memberPath(storeId)).data.role in ['owner', 'manager', 'admin'];
+    }
+
     function accountingPeriodPath(storeId, periodId) {
       return /databases/$(database)/documents/stores/$(storeId)/finance/accounting/periodLocks/records/$(periodId);
     }
@@ -584,7 +589,7 @@ service cloud.firestore {
     match /stores/{storeId}/finance/accounting/journals/records/{journalId} {
       allow read: if permitted(storeId, 'finance', 'read');
       allow create: if permitted(storeId, 'finance', 'write')
-        && managerOrOwner(storeId)
+        && accountingApprover(storeId)
         && request.resource.data.actorUid == request.auth.uid
         && request.resource.data.status == 'draft'
         && request.resource.data.periodId is string
@@ -600,7 +605,7 @@ service cloud.firestore {
         && request.resource.data.debitTotal == request.resource.data.creditTotal
         && accountingPeriodOpen(storeId, request.resource.data.periodId);
       allow update: if permitted(storeId, 'finance', 'write')
-        && managerOrOwner(storeId)
+        && accountingApprover(storeId)
         && resource.data.status == 'draft'
         && request.resource.data.status == 'posted'
         && request.resource.data.postedBy == request.auth.uid
@@ -614,13 +619,13 @@ service cloud.firestore {
     match /stores/{storeId}/finance/accounting/periodLocks/records/{periodId} {
       allow read: if permitted(storeId, 'finance', 'read');
       allow create: if permitted(storeId, 'finance', 'write')
-        && managerOrOwner(storeId)
+        && accountingApprover(storeId)
         && request.resource.data.periodId == periodId
         && request.resource.data.status == 'locked'
         && request.resource.data.createdBy == request.auth.uid
         && request.resource.data.updatedBy == request.auth.uid;
       allow update: if permitted(storeId, 'finance', 'write')
-        && managerOrOwner(storeId)
+        && accountingApprover(storeId)
         && request.resource.data.periodId == periodId
         && request.resource.data.status in ['locked', 'unlocked']
         && request.resource.data.updatedBy == request.auth.uid
