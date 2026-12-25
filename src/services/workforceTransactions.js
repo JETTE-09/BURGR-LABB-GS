@@ -1,7 +1,7 @@
 import {
   collection, doc, runTransaction, serverTimestamp
 } from "firebase/firestore";
-import { resolveBranchIdentity } from "../config/branch";
+import { resolveBranchIdentity } from "../config/branch.js";
 
 const attendanceStatus = {
   clock_in: "working",
