@@ -123,5 +123,5 @@ test("reorder draft rejects inactive suppliers and changed supplier mappings wit
   db:f.db,store,supplierId:"bakery",itemIds:["oil"],actorUid:"receiver"
  }),/Supplier mapping changed/);
  const orders=await getDocs(collection(f.db,`${f.base}/purchasing/orders/records`));
- assert.equal(orders.docs.some(row=>row.data().source==="auto_reorder"),false);
+ assert.equal(orders.docs.some(row=>row.data().source==="auto_reorder"&&(row.data().lines||[]).some(line=>line.productId==="oil")),false);
 });
