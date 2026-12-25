@@ -150,6 +150,11 @@ test("POS applies eligible active promotions to the persisted Sales and Kitchen 
   assert.deepEqual(kitchen.appliedPromotions, sales.appliedPromotions);
   assert.equal(sales.taxBreakdown.status, "not_configured");
   assert.equal(sales.taxBreakdown.amount, null);
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), `stores/${store}/promotions/takeout-ten-percent`), {
+      status: "paused"
+    }, { merge: true });
+  });
 });
 
 test("POS does not apply a promotion outside its configured order channel", async () => {
