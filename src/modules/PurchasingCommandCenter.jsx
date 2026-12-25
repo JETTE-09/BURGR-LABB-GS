@@ -27,8 +27,8 @@ export default function PurchasingCommandCenter(){
  useEffect(()=>onSnapshot(collection(db,...path("purchasing","orders","records")),s=>setOrders(s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0))),e=>setError(e.message)),[]);
  useEffect(()=>onSnapshot(collection(db,...path("purchasing","receipts","records")),s=>setReceipts(s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0))),e=>setError(e.message)),[]);
  useEffect(()=>onSnapshot(collection(db,...path("purchasing","bills","records")),s=>setBills(s.docs.map(d=>({id:d.id,...d.data()}))),e=>setError(e.message)),[]);
- useEffect(()=>onSnapshot(collection(db,...path("auditLogs")),s=>setAudits(s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0))),()=>setAudits([])),[]);
- useEffect(()=>onSnapshot(doc(db,...path("members",auth.currentUser?.uid||"_")),s=>setRole(s.exists()?s.data().role||"":""),()=>setRole("")),[]);
+ useEffect(()=>onSnapshot(collection(db,...path("auditLogs")),s=>setAudits(s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0))),e=>setError("Audit trail: "+e.message)),[]);
+ useEffect(()=>onSnapshot(doc(db,...path("members",auth.currentUser?.uid||"_")),s=>setRole(s.exists()?s.data().role||"":""),e=>setError("Staff profile: "+e.message)),[]);
  const owner=["owner","admin"].includes(role),manager=["owner","admin","manager","kitchen_manager"].includes(role);
  const activeSuppliers=suppliers.filter(s=>(s.status||"active")==="active"&&s.active!==false);
  const outstanding=useMemo(()=>{const m={};orders.filter(o=>!["fully_received","closed","cancelled"].includes(o.status)).forEach(o=>(o.lines||[]).forEach(l=>{m[l.productId]=(m[l.productId]||0)+Math.max(0,Number(l.orderedQty||0)-Number(l.receivedQty||0)-Number(l.cancelledQty||0))*Number(l.purchaseToBase||1);}));return m;},[orders]);
