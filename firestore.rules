@@ -704,6 +704,22 @@ service cloud.firestore {
         && request.resource.data.reason is string;
       allow update, delete: if false;
     }
+    match /stores/{storeId}/finance/salesLedger/correctionState/{transactionId} {
+      allow read: if permitted(storeId, 'finance', 'read');
+      allow create, update: if permitted(storeId, 'finance', 'write')
+        && accountingApprover(storeId)
+        && request.resource.data.keys().hasOnly([
+          'transactionId', 'refundedAmount', 'voided', 'lastCorrectionId',
+          'createdAt', 'createdBy', 'updatedAt', 'updatedBy'
+        ])
+        && request.resource.data.transactionId == transactionId
+        && request.resource.data.refundedAmount is number
+        && request.resource.data.refundedAmount >= 0
+        && request.resource.data.voided is bool
+        && request.resource.data.lastCorrectionId is string
+        && request.resource.data.updatedBy == request.auth.uid;
+      allow delete: if false;
+    }
     match /stores/{storeId}/finance/documentCounters/records/{counterId} {
       allow read: if permitted(storeId, 'finance', 'read');
       allow create, update: if permitted(storeId, 'finance', 'write')
