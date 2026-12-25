@@ -81,6 +81,7 @@ export async function recordSupplierPayment({db,store,billId,amount,paymentId,pa
 }
 
 
+
 /**
  * Atomically post a manager-authorized batch of supplier payments from the
  * recorded back-office safe. Bill balances, payment allocations, the safe
@@ -97,13 +98,13 @@ export async function recordSupplierPaymentBatch({
     throw new Error("Batch posting is currently limited to the back-office safe because bank and e-wallet balances are not connected.");
   }
   if(payments.length>20) throw new Error("A payment run can contain up to 20 bills.");
-  const base=\`stores/\${store}\`;
-  const safeRef=doc(db,\`\${base}/finance/safeBalance\`);
-  const runRef=doc(db,\`\${base}/purchasing/paymentRuns/records/\${runId}\`);
+  const base="stores/"+store;
+  const safeRef=doc(db,base+"/finance/safeBalance");
+  const runRef=doc(db,base+"/purchasing/paymentRuns/records/"+runId);
   const entries=payments.map(p=>{
     const value=Number(p.amount);
     if(!clean(p.billId)||!clean(p.paymentId)||!Number.isFinite(value)||value<=0) throw new Error("Every bill needs a valid positive payment allocation.");
-    return {...p,amount:round(value),billRef:doc(db,\`\${base}/purchasing/bills/records/\${p.billId}\`),paymentRef:doc(db,\`\${base}/purchasing/payments/records/\${p.paymentId}\`)};
+    return {...p,amount:round(value),billRef:doc(db,base+"/purchasing/bills/records/"+p.billId),paymentRef:doc(db,base+"/purchasing/payments/records/"+p.paymentId)};
   });
   if(new Set(entries.map(x=>x.billId)).size!==entries.length||new Set(entries.map(x=>x.paymentId)).size!==entries.length) {
     throw new Error("Duplicate bills or payment IDs are not allowed in one payment run.");
@@ -132,7 +133,7 @@ export async function recordSupplierPaymentBatch({
     });
     tx.set(safeRef,{balance:round(safeAmount-total),updatedAt:serverTimestamp(),updatedBy:actorUid},{merge:true});
     tx.set(runRef,{runId,method,paymentDate:paymentDate||null,reference:clean(reference),billIds:entries.map(p=>p.billId),paymentIds:entries.map(p=>p.paymentId),total,status:"posted",actorUid,createdAt:serverTimestamp()});
-    const auditRef=doc(collection(db,\`\${base}/auditLogs\`));
+    const auditRef=doc(collection(db,base+"/auditLogs"));
     tx.set(auditRef,{entityType:"supplier_payment_run",entityId:runId,action:"supplier_payment_batch_posted",actorUid,details:{billCount:entries.length,total,method},createdAt:serverTimestamp()});
   });
   return {runId,total,count:entries.length};
