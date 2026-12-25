@@ -299,3 +299,63 @@ test("POS snapshots stocked sub-recipes as prep inventory components", async () 
   assert.equal(sales.items[0].recipe[0].stockMode, "stocked");
   assert.equal(sales.items[0].recipe[0].quantity, 2);
 });
+
+
+test("POS persists promotion, voucher and VAT-inclusive amounts from one pricing snapshot", async () => {
+  const productId = await fixture({ price: 112 });
+  await env.withSecurityRulesDisabled(async context => {
+    const admin = context.firestore();
+    await setDoc(doc(admin, `stores/${store}/promotions/burger-ten`), {
+      name: "Burger 10% off", status: "active", applicationMode: "automatic",
+      discountType: "percentage", discountValue: 10,
+      productIds: [productId], stackable: true, priority: 10
+    });
+    await setDoc(doc(admin, `stores/${store}/promotions/vouchers/records/TAKE5`), {
+      status: "active", discountType: "fixed", discountValue: 5,
+      minimumSpend: 0, maxRedemptions: 10, usedCount: 0, usedBy: [], stackable: true
+    });
+    await setDoc(doc(admin, `stores/${store}/posSettings/tax`), {
+      taxRegime: "vat_registered", vatRate: 0.12,
+      priceTaxInclusive: true, percentageTaxRate: null
+    });
+  });
+  const db = env.authenticatedContext("cashier").firestore();
+  const result = await createPosOrderTransaction({
+    db, store, actorUid: "cashier", channel: "Takeout",
+    cart: [{ id: productId, quantity: 1 }],
+    promotionIds: ["burger-ten"], voucherCode: "TAKE5"
+  });
+  const sale = (await getDoc(doc(db, `stores/${store}/sales/${result.orderId}`))).data();
+  const voucher = (await getDoc(doc(db, `stores/${store}/promotions/vouchers/records/TAKE5`))).data();
+  assert.equal(sale.subtotal, 112);
+  assert.equal(sale.promoDiscount, 11.2);
+  assert.equal(sale.voucherDiscount, 5);
+  assert.equal(sale.discountAmount, 16.2);
+  assert.equal(sale.net_amount, 95.8);
+  assert.equal(sale.taxBreakdown.outputVat, 10.26);
+  assert.equal(sale.customerTaxAmount, 0);
+  assert.equal(sale.netRevenue, 85.54);
+  assert.equal(sale.total, 95.8);
+  assert.equal(sale.items[0].discount_amount, 16.2);
+  assert.equal(voucher.usedCount, 1);
+});
+
+test("POS adds VAT to customer due when configured prices are VAT-exclusive", async () => {
+  const productId = await fixture({ price: 100 });
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), `stores/${store}/posSettings/tax`), {
+      taxRegime: "vat_registered", vatRate: 0.12,
+      priceTaxInclusive: false, percentageTaxRate: null
+    });
+  });
+  const db = env.authenticatedContext("cashier").firestore();
+  const result = await createPosOrderTransaction({
+    db, store, actorUid: "cashier", channel: "Takeout",
+    cart: [{ id: productId, quantity: 1 }]
+  });
+  const sale = (await getDoc(doc(db, `stores/${store}/sales/${result.orderId}`))).data();
+  assert.equal(sale.net_amount, 100);
+  assert.equal(sale.taxBreakdown.outputVat, 12);
+  assert.equal(sale.customerTaxAmount, 12);
+  assert.equal(sale.total, 112);
+});

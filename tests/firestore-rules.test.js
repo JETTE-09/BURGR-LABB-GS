@@ -271,3 +271,22 @@ test('Firestore operational records persist across a recreated authenticated ses
   assert.equal(restored.data().orderNumber, 'BL-PERSIST-TEST');
   assert.equal(restored.data().total, 50);
 });
+
+
+test("POS tax configuration is readable by cashiers and writable only by the owner", async () => {
+  const ownerDb = env.authenticatedContext("owner").firestore();
+  const taxRef = doc(ownerDb, `stores/${store}/posSettings/tax`);
+  await assertSucceeds(setDoc(taxRef, {
+    taxRegime: "vat_registered", vatRate: 0.12,
+    priceTaxInclusive: true, percentageTaxRate: null,
+    updatedBy: "owner", updatedAt: serverTimestamp()
+  }));
+  const cashierDb = env.authenticatedContext("cashier").firestore();
+  const taxSnapshot = await assertSucceeds(getDoc(doc(cashierDb, `stores/${store}/posSettings/tax`)));
+  assert.equal(taxSnapshot.data().taxRegime, "vat_registered");
+  await assertFails(setDoc(doc(cashierDb, `stores/${store}/posSettings/tax`), {
+    taxRegime: "non_vat", vatRate: 0.12,
+    priceTaxInclusive: true, percentageTaxRate: null,
+    updatedBy: "cashier", updatedAt: serverTimestamp()
+  }, { merge: true }));
+});

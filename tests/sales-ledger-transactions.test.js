@@ -111,3 +111,71 @@ test("payout batches and discrepancy notes use valid append-only collections",as
   await assertFails(updateDoc(payout,{status:"settled"}));
   await assertFails(updateDoc(note,{status:"closed"}));
 });
+
+
+test("ledger reconciles VAT-inclusive POS discounts without charging VAT twice", async () => {
+  await env.withSecurityRulesDisabled(async ctx => {
+    await setDoc(doc(ctx.firestore(), `stores/${store}/sales/sale-vat-inclusive`), {
+      orderNumber: "BL-VAT-IN", status: "completed", createdBy: "manager", createdAt: new Date(),
+      items: [{
+        id: "burger", name: "Burger", price: 112, quantity: 1,
+        gross_amount: 112, discount_amount: 16.2, promo_discount: 11.2,
+        voucher_discount: 5, net_amount: 95.8, netRevenueAmount: 85.54,
+        taxClass: "vatable", tax_amount: 10.26, unitCogs: 20, recipe: []
+      }],
+      subtotal: 112, gross_amount: 112, discountAmount: 16.2,
+      promoDiscount: 11.2, voucherDiscount: 5,
+      discountBreakdown: { promotionDiscount: 11.2, voucherDiscount: 5, statutoryDiscount: 0 },
+      net_amount: 95.8, netRevenue: 85.54, customerTaxAmount: 0,
+      taxBreakdown: {
+        taxRegime: "vat_registered", priceTaxInclusive: true, vatRate: 0.12,
+        vatableSales: 85.54, outputVat: 10.26, customerTaxAmount: 0
+      },
+      taxConfigSnapshot: { taxRegime: "vat_registered", vatRate: 0.12, priceTaxInclusive: true },
+      total: 95.8, amountDue: 95.8
+    });
+  });
+  await postSaleToLedger({
+    db, store, saleId: "sale-vat-inclusive", actorUid: "manager", terminalId: "terminal-1",
+    tenders: [{ type: "gcash", amount: 95.8, referenceNumber: "VAT-IN-001" }]
+  });
+  const ledger = (await getDoc(doc(db, `stores/${store}/finance/salesLedger/records/sale-vat-inclusive`))).data();
+  assert.equal(ledger.grossSales, 112);
+  assert.equal(ledger.discountAmount, 16.2);
+  assert.equal(ledger.voucherDiscount, 5);
+  assert.equal(ledger.netCustomerSubtotal, 95.8);
+  assert.equal(ledger.netSales, 85.54);
+  assert.equal(ledger.outputVat, 10.26);
+  assert.equal(ledger.customerTaxAmount, 0);
+  assert.equal(ledger.amountDue, 95.8);
+});
+
+test("ledger adds VAT-exclusive customer tax to the tender reconciliation", async () => {
+  await env.withSecurityRulesDisabled(async ctx => {
+    await setDoc(doc(ctx.firestore(), `stores/${store}/sales/sale-vat-exclusive`), {
+      orderNumber: "BL-VAT-EX", status: "completed", createdBy: "manager", createdAt: new Date(),
+      items: [{
+        id: "burger", name: "Burger", price: 100, quantity: 1,
+        gross_amount: 100, discount_amount: 0, net_amount: 100,
+        netRevenueAmount: 100, taxClass: "vatable", tax_amount: 12, unitCogs: 20, recipe: []
+      }],
+      subtotal: 100, gross_amount: 100, discountAmount: 0,
+      net_amount: 100, netRevenue: 100, customerTaxAmount: 12,
+      taxBreakdown: {
+        taxRegime: "vat_registered", priceTaxInclusive: false, vatRate: 0.12,
+        vatableSales: 100, outputVat: 12, customerTaxAmount: 12
+      },
+      taxConfigSnapshot: { taxRegime: "vat_registered", vatRate: 0.12, priceTaxInclusive: false },
+      total: 112, amountDue: 112
+    });
+  });
+  await postSaleToLedger({
+    db, store, saleId: "sale-vat-exclusive", actorUid: "manager", terminalId: "terminal-1",
+    tenders: [{ type: "gcash", amount: 112, referenceNumber: "VAT-EX-001" }]
+  });
+  const ledger = (await getDoc(doc(db, `stores/${store}/finance/salesLedger/records/sale-vat-exclusive`))).data();
+  assert.equal(ledger.netSales, 100);
+  assert.equal(ledger.outputVat, 12);
+  assert.equal(ledger.customerTaxAmount, 12);
+  assert.equal(ledger.amountDue, 112);
+});
