@@ -29,7 +29,7 @@ export default function SalesKitchen({ initialView = 'pos' }) {
   const [reservationId, setReservationId] = useState(() => new URLSearchParams(window.location.search).get("reservationId") || "");
   const [reservationTableId, setReservationTableId] = useState(() => new URLSearchParams(window.location.search).get("tableId") || "");
   const [service, setService] = useState("Dine-in");
-  const [customer, setCustomer] = useState("");
+  const [customer, setCustomer] = useState(() => new URLSearchParams(window.location.search).get("customerName") || "");
   const [selectedGuestId, setSelectedGuestId] = useState(() => new URLSearchParams(window.location.search).get("guestId") || "");
   const [guests, setGuests] = useState([]);
   const [promotions, setPromotions] = useState([]);
@@ -407,7 +407,7 @@ export default function SalesKitchen({ initialView = 'pos' }) {
       setReservationId("");
       setReservationTableId("");
       const params = new URLSearchParams(window.location.search);
-      ["reservationId","guestId","table","tableId"].forEach(key => params.delete(key));
+      ["reservationId","guestId","customerName","table","tableId"].forEach(key => params.delete(key));
       window.history.replaceState({}, "", window.location.pathname + (params.toString() ? "?" + params.toString() : ""));
       setSelectedPromotionIds([]);
       setVoucherCode("");

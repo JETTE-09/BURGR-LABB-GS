@@ -12,6 +12,7 @@ const input = () => ({
   tableId: "table-1",
   tableName: "T1",
   guestId: "guest-1",
+  customerName: "Existing Guest",
   orderId: "sale-1",
   orderNumber: "BL-0000001",
   actorUid: "cashier",
@@ -26,6 +27,13 @@ test("links a seated reservation to its matching occupied table and POS order", 
   assert.equal(result.updatedBy, "cashier");
 });
 
+test("supports an unlinked reservation when the POS customer name matches", () => {
+  const data = input();
+  data.reservation = { ...data.reservation, guestId: "" };
+  const result = buildReservationOrderLink(data);
+  assert.equal(result.guestId, "guest-1");
+});
+
 test("does not create a link when no reservation context is supplied", () => {
   assert.equal(buildReservationOrderLink({ ...input(), reservationId: "" }), null);
 });
@@ -35,6 +43,9 @@ test("rejects unseated, mismatched, unavailable or already-linked reservations",
     ...input(), reservation: { ...input().reservation, status: "booked" }
   }), /Seat the reservation/);
   assert.throws(() => buildReservationOrderLink({ ...input(), guestId: "other-guest" }), /customer profiles do not match/);
+  assert.throws(() => buildReservationOrderLink({
+    ...input(), reservation: { ...input().reservation, guestId: "" }, customerName: "Different Guest"
+  }), /customer profiles do not match/);
   assert.throws(() => buildReservationOrderLink({ ...input(), tableName: "T2" }), /assigned table/);
   assert.throws(() => buildReservationOrderLink({
     ...input(), tableRecord: { status: "available", currentGuestName: "Existing Guest" }

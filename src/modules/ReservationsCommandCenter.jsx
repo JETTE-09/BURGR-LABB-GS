@@ -172,7 +172,7 @@ export default function ReservationsCommandCenter(){
     const p=new URLSearchParams(window.location.search);
     p.set("section","sales");p.set("module","Sales & Kitchen");
     p.set("reservationId",item.id);p.set("guestId",item.guestId||"");
-    p.set("table",item.table||"");p.set("tableId",item.tableId||"");
+    p.set("customerName",item.guestName||"");p.set("table",item.table||"");p.set("tableId",item.tableId||"");
     window.history.pushState({},"",window.location.pathname+"?"+p.toString());
     window.dispatchEvent(new PopStateEvent("popstate"));
   }
