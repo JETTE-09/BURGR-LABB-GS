@@ -170,7 +170,7 @@ service cloud.firestore {
           'sourceModule', 'schemaVersion', 'storeId',
           'paymentStatus', 'amountPaid', 'amountTendered', 'changeGiven', 'balanceDue',
           'paymentMethod', 'paymentMethods', 'tenders', 'ledgerRecordId',
-          'ledgerDocumentNumber', 'receiptNumber', 'paidAt', 'paymentUpdatedAt', 'paymentUpdatedBy',])
+          'ledgerDocumentNumber', 'receiptNumber', 'paidAt', 'paymentUpdatedAt', 'paymentUpdatedBy'])
         && request.resource.data.keys().hasOnly([
           'transactionId', 'orderNumber', 'items', 'serviceType', 'channel', 'customerName', 'guestId',
           'guestPhone', 'tableNumber', 'queueReference', 'notes', 'subtotal', 'gross_amount',
