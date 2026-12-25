@@ -612,7 +612,13 @@ export default function SalesKitchen({ initialView = 'pos' }) {
               </div>
               <label>Voucher / promo code</label><input value={voucherCode} onChange={e=>setVoucherCode(e.target.value.toUpperCase())} placeholder="Enter code"/>
               {eligibleManualPromotions.map(p=><label key={p.id} className="sk-promotion-option"><input type="checkbox" checked={selectedPromotionIds.includes(p.id)} onChange={e=>setSelectedPromotionIds(current=>e.target.checked?[...current,p.id]:current.filter(id=>id!==p.id))}/>{p.name} ({p.discountType === "percentage" ? p.discountValue + "%" : money(p.discountValue)})</label>)}
-              <div className="sk-pos-ticket-totals"><div><span>Subtotal</span><b>{money(promotionPreview.subtotal)}</b></div><div><span>Discount</span><b>-{money(promotionPreview.discountAmount)}</b></div><div className="grand"><span>Net total</span><b>{money(promotionPreview.total)}</b></div></div>
+              <div className="sk-pos-ticket-totals">
+                <div><span>Subtotal</span><b>{money(promotionPreview.subtotal)}</b></div>
+                <div><span>Discount</span><b>-{money(promotionPreview.discountAmount)}</b></div>
+                {promotionPreview.taxBreakdown.outputVat > 0 && <div><span>{promotionPreview.taxBreakdown.priceTaxInclusive ? "VAT included" : "VAT added"}</span><b>{money(promotionPreview.taxBreakdown.outputVat)}</b></div>}
+                <div className="grand"><span>Amount due</span><b>{money(promotionPreview.amountDue)}</b></div>
+              </div>
+              {voucherCode.trim() && <small className="sk-checkout-foot">Voucher validity and its discount are confirmed when the order is saved.</small>}
               <label>Order / kitchen notes</label><textarea value={notes} onChange={e=>setNotes(e.target.value)} placeholder="Allergy or preparation notes (manual note only)" rows="2"/>
               <button className="sk-place-order" disabled={busy || !cart.length} onClick={placeOrder}>{busy ? "Saving order..." : "Send / Save order"}</button>
               <p className="sk-checkout-foot">This saves a new order and kitchen ticket. It does not collect payment or claim a tender.</p>
