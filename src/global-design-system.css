@@ -1,40 +1,41 @@
 /* BURGR LABB — Global Design System
    One shared source of truth for typography, palette, sizing and controls.
    Components may define layout, but should consume these semantic tokens. */
-// Palette and semantic tokens — Neutral Sophisticated (original BURGR LABB palette).
+/* Palette and semantic tokens — BURGR LABB white and green. */
 :root {
   color-scheme: light;
   --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --color-ivory: #F2F1EF;
   --color-white: #FFFFFF;
-  --color-taupe: #D9D2CC;
-  --color-sand: #D9B18E;
-  --color-clay: #A67564;
-  --color-brown: #723E31;
+  --color-workspace: #F4F6F5;
+  --color-green: #008F3D;
+  --color-green-dark: #006F30;
+  --color-green-soft: #D9EDE0;
+  --color-text: #202923;
+  --color-border: #E4E9E6;
 
-  --bg: var(--color-ivory);
+  --bg: var(--color-workspace);
   --panel: var(--color-white);
-  --panel2: #EAE5E0;
-  --text: #352923;
-  --muted: #806F65;
-  --line: #D9D2CC;
-  --gold: #A67564;
-  --gold2: #723E31;
-  --goldwash: #E8DCD4;
+  --panel2: #EEF2EF;
+  --text: var(--color-text);
+  --muted: #68766E;
+  --line: var(--color-border);
+  --gold: var(--color-green);
+  --gold2: var(--color-green-dark);
+  --goldwash: var(--color-green-soft);
   --sidebar: var(--color-white);
-  --side-text: #352923;
-  --hero: #723E31;
-  --hero-text: #F2F1EF;
+  --side-text: var(--color-text);
+  --hero: var(--color-green-dark);
+  --hero-text: #FFFFFF;
   --control-bg: #FFFFFF;
-  --control-hover: #EAE5E0;
-  --control-text: #352923;
-  --control-border: #D9D2CC;
-  --primary-bg: #723E31;
+  --control-hover: #EEF5F0;
+  --control-text: var(--color-text);
+  --control-border: var(--color-border);
+  --primary-bg: var(--color-green);
   --primary-text: #FFFFFF;
-  --focus-ring: rgba(166,117,100,.22);
-  --shadow: 0 2px 10px rgba(73,48,38,.06);
+  --focus-ring: rgba(0,143,61,.22);
+  --shadow: 0 2px 10px rgba(32,41,35,.06);
 
   /* Global measurements */
   --sidebar-width: 232px;
@@ -71,52 +72,52 @@
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #F2F1EF;
+  --bg: #F4F6F5;
   --panel: #FFFFFF;
-  --panel2: #EAE5E0;
-  --text: #352923;
-  --muted: #806F65;
-  --line: #D9D2CC;
-  --gold: #A67564;
-  --gold2: #723E31;
-  --goldwash: #E8DCD4;
+  --panel2: #EEF2EF;
+  --text: #202923;
+  --muted: #68766E;
+  --line: #E4E9E6;
+  --gold: #008F3D;
+  --gold2: #006F30;
+  --goldwash: #D9EDE0;
   --sidebar: #FFFFFF;
-  --side-text: #352923;
-  --hero: #723E31;
-  --hero-text: #F2F1EF;
+  --side-text: #202923;
+  --hero: #006F30;
+  --hero-text: #FFFFFF;
   --control-bg: #FFFFFF;
-  --control-hover: #EAE5E0;
-  --control-text: #352923;
-  --control-border: #D9D2CC;
-  --primary-bg: #723E31;
+  --control-hover: #EEF5F0;
+  --control-text: #202923;
+  --control-border: #E4E9E6;
+  --primary-bg: #008F3D;
   --primary-text: #FFFFFF;
-  --focus-ring: rgba(166,117,100,.22);
-  --shadow: 0 2px 10px rgba(73,48,38,.06);
+  --focus-ring: rgba(0,143,61,.22);
+  --shadow: 0 2px 10px rgba(32,41,35,.06);
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #2B211D;
-  --panel: #382A24;
-  --panel2: #49372F;
-  --text: #F2F1EF;
-  --muted: #C0AAA0;
-  --line: #60483D;
-  --gold: #D9B18E;
-  --gold2: #E7C8AE;
-  --goldwash: #574136;
-  --sidebar: #30231E;
-  --side-text: #F2F1EF;
-  --hero: #49352D;
-  --hero-text: #F2F1EF;
-  --control-bg: #382A24;
-  --control-hover: #574136;
-  --control-text: #F2F1EF;
-  --control-border: #60483D;
-  --primary-bg: #A67564;
+  --bg: #17211B;
+  --panel: #202C24;
+  --panel2: #263E30;
+  --text: #F1F6F2;
+  --muted: #B5C5BA;
+  --line: #344B3B;
+  --gold: #43B875;
+  --gold2: #68CE91;
+  --goldwash: #263E30;
+  --sidebar: #FFFFFF;
+  --side-text: #202923;
+  --hero: #263E30;
+  --hero-text: #F1F6F2;
+  --control-bg: #202C24;
+  --control-hover: #263E30;
+  --control-text: #F1F6F2;
+  --control-border: #344B3B;
+  --primary-bg: #168A4A;
   --primary-text: #FFFFFF;
-  --focus-ring: rgba(217,177,142,.24);
-  --shadow: 0 2px 12px rgba(0,0,0,.18);
+  --focus-ring: rgba(67,184,117,.28);
+  --shadow: 0 2px 12px rgba(0,0,0,.2);
 }
 
 /* Foundation */
