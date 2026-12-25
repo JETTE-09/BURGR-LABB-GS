@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { auth, db } from "../firebase";
+import { STORE_ID } from "../config/store";
 import {
   addDoc, collection, doc, onSnapshot, serverTimestamp,
   updateDoc, runTransaction
@@ -11,7 +12,7 @@ import { buildGuestPurchaseHistory } from "../services/guestPurchaseHistory.js";
 import CustomersHouseAccounts from "./CustomersHouseAccounts";
 import LoyaltyRewards from "./LoyaltyRewards";
 
-const STORE = "burgr-labb";
+const STORE = STORE_ID;
 const base = ["stores", STORE, "guests"];
 const path = (section) => collection(db, ...base, section, "records");
 const profiles = () => collection(db, ...base);
