@@ -144,7 +144,7 @@ export async function recordSupplierPaymentBatch({
       tx.update(p.billRef,{paidAmount:round(paid),balance,status:balance<=0.009?"paid":"partially_paid",...buildRecordMetadata({actorUid,timestamp:serverTimestamp(),existing:bill})});
       tx.set(p.paymentRef,{billId:p.billId,supplierId:bill.supplierId||null,supplierName:bill.supplierName||"",amount:p.amount,paymentDate:paymentDate||null,method,reference:clean(reference),actorUid,paymentRunId:runId,...buildRecordMetadata({actorUid,timestamp:serverTimestamp()})});
     });
-    tx.set(safeRef,{balance:round(safeAmount-total),...buildRecordMetadata({actorUid,timestamp:serverTimestamp(),existing:safe.exists()?safe.data():null)},{merge:true});
+    tx.set(safeRef,{balance:round(safeAmount-total),...buildRecordMetadata({actorUid,timestamp:serverTimestamp(),existing:safe.exists()?safe.data():null})},{merge:true});
     tx.set(runRef,{runId,method,paymentDate:paymentDate||null,reference:clean(reference),billIds:entries.map(p=>p.billId),paymentIds:entries.map(p=>p.paymentId),total,status:"posted",actorUid,...buildRecordMetadata({actorUid,timestamp:serverTimestamp()})});
     const auditRef=doc(collection(db,base+"/auditLogs"));
     tx.set(auditRef,buildAuditRecord({entityType:"supplier_payment_run",entityId:runId,action:"supplier_payment_batch_posted",actorUid,details:{billCount:entries.length,total,method},sourceModule:"purchasing",createdAt:serverTimestamp()}));
