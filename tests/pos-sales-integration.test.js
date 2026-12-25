@@ -271,3 +271,28 @@ test("new POS orders appear on the live Kitchen Display Firestore feed", async (
   assert.equal(ticket.data.items[0].addOns[0].quantity, 2);
   assert.deepEqual(ticket.data.items[0].removals, ["Onions"]);
 }, { timeout: 15000 });
+
+
+test("every configured POS order channel creates matching Sales and Kitchen records", async () => {
+  const channels = ["Dine-In", "Takeout", "Pickup", "In-House Delivery", "GrabFood", "Foodpanda"];
+  const db = env.authenticatedContext("cashier").firestore();
+  for (const channel of channels) {
+    const productId = await fixture({ price: 50 });
+    const result = await createPosOrderTransaction({
+      db, store, actorUid: "cashier", channel,
+      tableNumber: channel === "Dine-In" ? "T1" : "",
+      queueReference: `EXT-${channel.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 8)}`,
+      cart: [{ id: productId, quantity: 1 }]
+    });
+    const sales = (await getDoc(doc(db, `stores/${store}/sales/${result.orderId}`))).data();
+    const kitchen = (await getDoc(doc(db, `stores/${store}/kitchen/${result.orderId}`))).data();
+    assert.equal(sales.channel, channel);
+    assert.equal(sales.serviceType, channel);
+    assert.equal(kitchen.channel, channel);
+    assert.equal(kitchen.serviceType, channel);
+    assert.equal(kitchen.salesOrderId, result.orderId);
+    assert.deepEqual(kitchen.items, sales.items);
+    assert.equal(kitchen.queueReference, sales.queueReference);
+  }
+});
+
