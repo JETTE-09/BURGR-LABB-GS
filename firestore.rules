@@ -79,13 +79,25 @@ service cloud.firestore {
           'paymentStatus', 'amountPaid', 'amountTendered', 'changeGiven', 'balanceDue',
           'paymentMethod', 'paymentMethods', 'tenders', 'ledgerRecordId',
           'ledgerDocumentNumber', 'receiptNumber', 'paidAt', 'paymentUpdatedAt',
-          'paymentUpdatedBy', 'updatedAt', 'updatedBy'
+          'paymentUpdatedBy', 'refundStatus', 'amountRefunded', 'netPaid',
+          'lastRefundId', 'lastRefundAmount', 'lastRefundMethod', 'lastRefundReference',
+          'lastRefundReason', 'lastRefundAt', 'lastRefundBy', 'updatedAt', 'updatedBy'
         ])
         && request.resource.data.paymentStatus == 'paid'
         && request.resource.data.amountPaid is number
         && request.resource.data.amountTendered is number
         && request.resource.data.changeGiven is number
         && request.resource.data.balanceDue == 0
+        && request.resource.data.refundStatus == 'none'
+        && request.resource.data.amountRefunded == 0
+        && request.resource.data.netPaid == getAfter(ledgerPath).data.amountDue
+        && request.resource.data.lastRefundId == null
+        && request.resource.data.lastRefundAmount == 0
+        && request.resource.data.lastRefundMethod == null
+        && request.resource.data.lastRefundReference == null
+        && request.resource.data.lastRefundReason == null
+        && request.resource.data.lastRefundAt == null
+        && request.resource.data.lastRefundBy == null
         && request.resource.data.paymentMethod is string
         && request.resource.data.paymentMethods is list
         && request.resource.data.tenders is list
@@ -111,13 +123,61 @@ service cloud.firestore {
         && getAfter(ledgerPath).data.tenderTotal - getAfter(ledgerPath).data.changeGiven == getAfter(ledgerPath).data.amountDue;
     }
 
+    function cashierSaleRefundUpdate(storeId, orderId) {
+      let adjustmentId = request.resource.data.lastRefundId;
+      let adjustmentPath = /databases/$(database)/documents/stores/$(storeId)/finance/salesLedger/adjustments/$(adjustmentId);
+      let due = ('amountDue' in resource.data) ? resource.data.amountDue : resource.data.total;
+      let priorRefunded = ('amountRefunded' in resource.data) ? resource.data.amountRefunded : 0;
+      let newRefunded = priorRefunded + getAfter(adjustmentPath).data.amount;
+      let nextStatus = getAfter(adjustmentPath).data.type == 'void'
+        ? 'voided'
+        : (newRefunded >= due ? 'refunded' : 'partially_refunded');
+      return cashierMember(storeId)
+        && permitted(storeId, 'finance', 'write')
+        && resource.data.paymentStatus in ['paid', 'partially_refunded']
+        && (!('refundStatus' in resource.data) || (resource.data.refundStatus != 'refunded' && resource.data.refundStatus != 'voided'))
+        && existsAfter(adjustmentPath)
+        && getAfter(adjustmentPath).data.correctionId == adjustmentId
+        && getAfter(adjustmentPath).data.transactionId == orderId
+        && getAfter(adjustmentPath).data.sourceSaleId == orderId
+        && getAfter(adjustmentPath).data.type in ['refund', 'void']
+        && getAfter(adjustmentPath).data.status == 'posted'
+        && getAfter(adjustmentPath).data.createdBy == request.auth.uid
+        && getAfter(adjustmentPath).data.amount is number
+        && getAfter(adjustmentPath).data.amount > 0
+        && getAfter(adjustmentPath).data.amount <= due - priorRefunded
+        && getAfter(adjustmentPath).data.originalDocumentNumber == resource.data.ledgerDocumentNumber
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'paymentStatus', 'refundStatus', 'amountRefunded', 'netPaid',
+          'lastRefundId', 'lastRefundAmount', 'lastRefundMethod', 'lastRefundReference',
+          'lastRefundReason', 'lastRefundAt', 'lastRefundBy', 'updatedAt', 'updatedBy'
+        ])
+        && request.resource.data.amountRefunded == newRefunded
+        && request.resource.data.amountRefunded <= due
+        && request.resource.data.netPaid == due - newRefunded
+        && request.resource.data.refundStatus == nextStatus
+        && request.resource.data.paymentStatus == nextStatus
+        && request.resource.data.lastRefundId == adjustmentId
+        && request.resource.data.lastRefundAmount == getAfter(adjustmentPath).data.amount
+        && request.resource.data.lastRefundMethod == getAfter(adjustmentPath).data.refundMethod
+        && request.resource.data.lastRefundReference == getAfter(adjustmentPath).data.referenceNumber
+        && request.resource.data.lastRefundReason == getAfter(adjustmentPath).data.reason
+        && request.resource.data.lastRefundBy == request.auth.uid
+        && request.resource.data.lastRefundAt == request.time
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedAt == request.time
+        && (getAfter(adjustmentPath).data.type != 'void'
+          || getAfter(adjustmentPath).data.amount == due - priorRefunded);
+    }
+
     match /stores/{storeId}/sales/{orderId} {
       allow read: if permitted(storeId, 'sales', 'read');
       allow create: if permitted(storeId, 'sales', 'write')
         && (!cashierMember(storeId) || cashierSaleCreate(storeId, orderId));
       allow update: if permitted(storeId, 'sales', 'write')
         && (!cashierMember(storeId) || cashierOrderStatusUpdate(storeId, orderId)
-          || cashierSalePaymentUpdate(storeId, orderId));
+          || cashierSalePaymentUpdate(storeId, orderId)
+          || cashierSaleRefundUpdate(storeId, orderId));
       allow delete: if permitted(storeId, 'sales', 'write')
         && !cashierMember(storeId);
     }
@@ -787,7 +847,11 @@ service cloud.firestore {
         && request.resource.data.transactionId is string
         && request.resource.data.amount is number
         && request.resource.data.amount > 0
-        && request.resource.data.reason is string;
+        && request.resource.data.reason is string
+        && request.resource.data.type in ['refund', 'void', 'credit_memo', 'chargeback', 'dispute']
+        && request.resource.data.status in ['posted', 'disputed']
+        && (request.resource.data.type != 'refund' && request.resource.data.type != 'void'
+          || request.resource.data.refundMethod in ['cash', 'card', 'gcash', 'maya', 'qrph']);
       allow update, delete: if false;
     }
     match /stores/{storeId}/finance/documentCounters/records/{counterId} {
