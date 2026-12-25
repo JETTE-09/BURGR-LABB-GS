@@ -1,10 +1,11 @@
 import React,{useEffect,useMemo,useState} from "react";
 import {auth,db} from "../firebase";
+import { STORE_ID } from "../config/store";
 import {addDoc,collection,doc,onSnapshot,runTransaction,serverTimestamp,Timestamp} from "firebase/firestore";
 import {ChefHat,ClipboardList,Clock3,PackageCheck,Printer,Plus,RefreshCw,AlertTriangle,CheckCircle2,CalendarDays,Trash2} from "lucide-react";
 import "./prep-batch.css";
 
-const STORE="burgr-labb",ROOT=["stores",STORE];
+const STORE = STORE_ID, ROOT = ["stores", STORE];
 const DAYS=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
 const STATIONS=["Butcher / Meat","Cold Prep / Produce","Sauces & Condiments","Fry & Side Prep","Other"];
 const money=n=>"₱"+Number(n||0).toLocaleString("en-PH",{minimumFractionDigits:2,maximumFractionDigits:2});
