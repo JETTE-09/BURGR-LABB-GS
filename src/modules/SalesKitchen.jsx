@@ -6,8 +6,11 @@ import {
   collection, doc, onSnapshot, writeBatch, serverTimestamp, runTransaction, updateDoc
 } from "firebase/firestore";
 import { prepareLoyaltyReward, applyLoyaltyReward } from "../services/loyaltyTransaction.js";
+import { createPosOrderTransaction } from "../services/posOrderTransactions.js";
+import { updateOrderStatusTransaction } from "../services/orderTransactions.js";
+import { calculateOrderPricing, DEFAULT_TAX_CONFIG } from "../services/orderPricing.js";
 import { DEFAULT_LOYALTY_CONFIG } from "../services/loyaltyRewards.js";
-import { calculateOrderPromotions, isPromotionEligible, validateVoucher, calculateVoucherDiscount } from "../services/promotionEngine.js";
+import { isPromotionEligible } from "../services/promotionEngine.js";
 import {
   Plus, Minus, ShoppingBag, ChefHat, Clock3, CheckCircle2,
   RefreshCw, ClipboardList, Search
@@ -30,6 +33,7 @@ export default function SalesKitchen({ initialView = 'pos' }) {
   const [selectedGuestId, setSelectedGuestId] = useState("");
   const [guests, setGuests] = useState([]);
   const [promotions, setPromotions] = useState([]);
+  const [taxConfig, setTaxConfig] = useState(DEFAULT_TAX_CONFIG);
   const [loyaltyConfig, setLoyaltyConfig] = useState(DEFAULT_LOYALTY_CONFIG);
   const [selectedPromotionIds, setSelectedPromotionIds] = useState([]);
   const [voucherCode, setVoucherCode] = useState("");
@@ -58,6 +62,13 @@ export default function SalesKitchen({ initialView = 'pos' }) {
   const [batchOutputId, setBatchOutputId] = useState("");
   const [historySearch, setHistorySearch] = useState("");
   const [historyStatus, setHistoryStatus] = useState("all");
+
+  useEffect(() => {
+    const taxRef = doc(db, "stores", STORE, "posSettings", "tax");
+    return onSnapshot(taxRef, snap => {
+      setTaxConfig(snap.exists() ? { ...DEFAULT_TAX_CONFIG, ...snap.data() } : DEFAULT_TAX_CONFIG);
+    }, err => setError("Could not load tax settings: " + err.message));
+  }, []);
 
   useEffect(() => {
     const salesRef = collection(db, "stores", STORE, "sales");
@@ -182,8 +193,10 @@ export default function SalesKitchen({ initialView = 'pos' }) {
     [promotions, total]
   );
   const promotionPreview = useMemo(
-    () => calculateOrderPromotions(total, promotions, selectedPromotionIds, new Date(), { channel: service, orderType: service, items: cart }),
-    [total, promotions, selectedPromotionIds, service, cart]
+    () => calculateOrderPricing({
+      items: cart, promotions, selectedPromotionIds, channel: service, taxConfig
+    }),
+    [promotions, selectedPromotionIds, service, cart, taxConfig]
   );
 
   function changeItem(product, amount) {
@@ -208,162 +221,24 @@ export default function SalesKitchen({ initialView = 'pos' }) {
     const user = auth.currentUser;
     if (!user) return setError("Your session has expired. Please sign in again.");
 
-    const requested = new Map();
-    for (const item of cart) {
-      const qty = Number(item.quantity);
-      if (!item.id || !Number.isInteger(qty) || qty <= 0)
-        return setError("The cart contains an invalid product or quantity.");
-      requested.set(item.id, (requested.get(item.id) || 0) + qty);
-    }
-
     setBusy(true);
     setError("");
     setMessage("");
     try {
-      const salesRef = doc(collection(db, "stores", STORE, "sales"));
-      const kitchenRef = doc(db, "stores", STORE, "kitchen", salesRef.id);
-      const entries = [...requested.entries()];
-      const menuRefs = entries.map(([id]) =>
-        doc(db, "stores", STORE, "inventory", id)
-      );
-      const guestRef = selectedGuestId
-        ? doc(db, "stores", STORE, "guests", selectedGuestId)
-        : null;
-      const promotionRefs = promotions.map(p =>
-        doc(db, "stores", STORE, "promotions", p.id)
-      );
-      const normalizedVoucherCode = voucherCode.trim().toUpperCase();
-      const voucherRef = normalizedVoucherCode
-        ? doc(db, "stores", STORE, "promotions", "vouchers", "records", normalizedVoucherCode)
-        : null;
-
-      await runTransaction(db, async transaction => {
-        const reads = await Promise.all([
-          ...menuRefs.map(ref => transaction.get(ref)),
-          ...(guestRef ? [transaction.get(guestRef)] : []),
-          ...promotionRefs.map(ref => transaction.get(ref)),
-          ...(voucherRef ? [transaction.get(voucherRef)] : [])
-        ]);
-
-        const items = menuRefs.map((ref, index) => {
-          const snap = reads[index];
-          const [id, quantity] = entries[index];
-          if (!snap.exists()) throw new Error(`Menu product no longer exists (${id}).`);
-          const data = snap.data();
-          const name = data.name || data.productName || data.title;
-          const basePrice = Number(data.sellingPrice ?? data.price);
-          const price = channelPrice(data, service);
-          if (data.isMenuItem !== true || data.active === false || data.outOfStock === true)
-            throw new Error(`${name || id} is not currently available in the menu.`);
-          if (!name || !Number.isFinite(price) || price < 0 || !Number.isFinite(basePrice))
-            throw new Error(`${name || id} has an invalid selling price.`);
-          const stockMode = data.stockMode === "stocked" ? "stocked" : "made_to_order";
-          const recipe = Array.isArray(data.recipe) ? data.recipe.map(line => ({
-            ingredientId: line.ingredientId,
-            ingredientName: line.ingredientName || "",
-            quantity: Number(line.quantity),
-            unit: line.unit || "",
-            unitCost: line.unitCost ?? null
-          })) : [];
-
-          if (stockMode === "made_to_order" &&
-              (!recipe.length || recipe.some(line =>
-                !line.ingredientId || !Number.isFinite(line.quantity) || line.quantity <= 0
-              )))
-            throw new Error(`${name} needs a valid recipe before it can be ordered.`);
-
-          return { id, name, price, quantity, stockMode, recipe };
-        });
-
-        let guest = null;
-        if (guestRef) {
-          const guestSnap = reads[menuRefs.length];
-          if (!guestSnap.exists()) throw new Error("The selected guest profile no longer exists.");
-          guest = { id: guestSnap.id, ...guestSnap.data() };
-        }
-
-        const orderNumber = "BL-" + salesRef.id.slice(-7).toUpperCase();
-        const verifiedTotal = items.reduce(
-          (sum, item) => sum + item.price * item.quantity, 0
-        );
-        const promotionIndex = menuRefs.length + (guestRef ? 1 : 0);
-        const verifiedPromotionDocs = reads.slice(promotionIndex, promotionIndex + promotionRefs.length);
-        const verifiedPromotions = calculateOrderPromotions(
-          verifiedTotal,
-          verifiedPromotionDocs
-            .filter(snap => snap.exists())
-            .map(snap => ({ id: snap.id, ...snap.data() })),
-          selectedPromotionIds,
-          new Date(),
-          { channel: service, orderType: service, items }
-        );
-        let voucher = null;
-        let voucherDiscount = 0;
-        if (voucherRef) {
-          const voucherSnap = reads[reads.length - 1];
-          if (!voucherSnap.exists()) throw new Error("Promo code was not found.");
-          voucher = { id: voucherSnap.id, ...voucherSnap.data() };
-          const validation = validateVoucher(voucher, {
-            subtotal: verifiedPromotions.total, guestId: guest?.id || null, now: new Date()
-          });
-          if (!validation.valid) throw new Error(validation.reason);
-          if (verifiedPromotions.appliedPromotions.length &&
-              (!voucher.stackable || verifiedPromotions.appliedPromotions.some(p => !p.stackable)))
-            throw new Error("This promo code cannot be combined with the applied promotion. Remove the other promotion or use the better offer.");
-          voucherDiscount = calculateVoucherDiscount(voucher, verifiedPromotions.total);
-          if (voucherDiscount <= 0) throw new Error("Promo code does not provide a valid discount.");
-          transaction.update(voucherRef, {
-            usedCount: Number(voucher.usedCount || 0) + 1,
-            usedBy: [...(voucher.usedBy || []), ...(guest?.id ? [guest.id] : [])],
-            lastRedeemedOrderId: salesRef.id,
-            lastRedeemedAt: serverTimestamp(),
-            updatedAt: serverTimestamp()
-          });
-        }
-        const grossAmount = verifiedTotal;
-        const discountAmount = Number((verifiedPromotions.discountAmount + voucherDiscount).toFixed(2));
-        const netAmount = Math.max(0, Number((grossAmount - discountAmount).toFixed(2)));
-        const now = serverTimestamp();
-        const payload = {
-          transactionId: salesRef.id,
-          orderNumber,
-          items: items.map(item => ({
-            ...item,
-            gross_amount: Number((item.price * item.quantity).toFixed(2)),
-            discount_amount: Number((discountAmount * (item.price * item.quantity / (grossAmount || 1))).toFixed(2)),
-            discount_type_id: voucher ? "promo_code" : verifiedPromotions.appliedPromotions[0]?.id || null,
-            net_amount: Number((item.price * item.quantity - discountAmount * (item.price * item.quantity / (grossAmount || 1))).toFixed(2))
-          })),
-          serviceType: service,
-          customerName: guest?.name || customer.trim(),
-          guestId: guest?.id || null,
-          guestPhone: guest?.phone || "",
-          tableNumber: table.trim(),
-          notes: notes.trim(),
-          subtotal: verifiedPromotions.subtotal,
-          gross_amount: grossAmount,
-          discountAmount,
-          discount_type_id: voucher ? "promo_code" : verifiedPromotions.appliedPromotions.map(p => p.id),
-          voucherCode: voucher?.id || null,
-          voucherDiscount,
-          appliedPromotions: verifiedPromotions.appliedPromotions,
-          total: netAmount,
-          net_amount: netAmount,
-          promotionTimeBasis: "opened", promotionEvaluatedAt: new Date(),
-          status: "new",
-          createdAt: now,
-          updatedAt: now,
-          createdBy: user.uid,
-          updatedBy: user.uid,
-          actorUid: user.uid,
-          sourceModule: "sales-kitchen",
-          schemaVersion: 1
-        };
-
-        transaction.set(salesRef, payload);
-        transaction.set(kitchenRef, { ...payload, salesOrderId: salesRef.id });
+      const result = await createPosOrderTransaction({
+        db,
+        store: STORE,
+        actorUid: user.uid,
+        cart,
+        channel: service,
+        customerName: customer,
+        guestId: selectedGuestId,
+        tableNumber: table,
+        notes,
+        promotionIds: promotions.map(p => p.id),
+        selectedPromotionIds,
+        voucherCode
       });
-
       setCart([]);
       setCustomer("");
       setSelectedGuestId("");
@@ -371,7 +246,7 @@ export default function SalesKitchen({ initialView = 'pos' }) {
       setVoucherCode("");
       setTable("");
       setNotes("");
-      setMessage("Order placed successfully. Prices verified against the current menu.");
+      setMessage(`Order ${result.orderNumber} saved. Total due: ${money(result.total)}.`);
     } catch (err) {
       setError("Could not place order: " + err.message);
     } finally {
@@ -383,260 +258,48 @@ export default function SalesKitchen({ initialView = 'pos' }) {
     setError("");
     setMessage("");
     setBusy(true);
-
+    const actorUid = auth.currentUser?.uid || "";
     try {
-      const salesRef = doc(db, "stores", STORE, "sales", order.id);
-      const kitchenRef = doc(db, "stores", STORE, "kitchen", order.id);
-
-      await runTransaction(db, async transaction => {
-        const [salesSnap, kitchenSnap] = await Promise.all([
-          transaction.get(salesRef),
-          transaction.get(kitchenRef)
-        ]);
-
-        if (!salesSnap.exists()) throw new Error("Sales order no longer exists.");
-        if (!kitchenSnap.exists()) throw new Error("Kitchen ticket is missing.");
-
-        const current = salesSnap.data();
-        const currentStatus = current.status || "new";
-        const kitchenStatus = kitchenSnap.data().status || "new";
-
-        if (!["new", "preparing", "ready", "completed", "cancelled"].includes(status))
-          throw new Error("Invalid order status.");
-
-        if (currentStatus === "completed") {
-          if (kitchenStatus !== "completed") {
-            throw new Error("This completed order has an out-of-sync kitchen ticket. Ask a manager to review it.");
-          }
-          return "already-completed";
-        }
-
-        if (currentStatus === "cancelled") {
-          throw new Error("Cancelled orders cannot be changed.");
-        }
-
-        if (currentStatus !== kitchenStatus)
-          throw new Error("Sales and kitchen statuses are out of sync. Refresh before retrying.");
-
-        const allowedNext = {
-          new: ["preparing", "cancelled"],
-          preparing: ["ready", "cancelled"],
-          ready: ["completed", "cancelled"]
-        };
-        if (!allowedNext[currentStatus]?.includes(status))
-          throw new Error(`Cannot change an order from ${currentStatus} to ${status}.`);
-
-        // Read reward documents before any transaction writes.
-        const loyaltyReward = status === "completed"
-          ? await prepareLoyaltyReward(transaction, {
-              db, store: STORE, orderId: order.id,
-              guestId: current.guestId,
-              total: Math.max(0, Number(current.subtotal || current.total || 0) - Number(current.discountAmount || 0)),
-              config: loyaltyConfig,
-              context: {
-                channel: String(current.serviceType || "dine-in").toLowerCase().replace(/[^a-z]+/g, "_").replace(/^_|_$/g, ""),
-                items: (current.items || []).map(item => ({
-                  id: item.id, category: item.category, quantity: item.quantity,
-                  price: Number(item.price || 0),
-                  netLineTotal: Number(item.price || 0) * Number(item.quantity || 0) * (
-                    Number(current.subtotal || 0) > 0
-                      ? Math.max(0, Number(current.subtotal || 0) - Number(current.discountAmount || 0)) / Number(current.subtotal || 0)
-                      : 1
-                  )
-                }))
-              }
-            })
-          : null;
-
-        const actorUid = auth.currentUser?.uid || "";
-        const now = serverTimestamp();
-        const updates = { status, updatedAt: now, updatedBy: actorUid, actorUid };
-        if (status === "completed") {
-          updates.completedBy = actorUid;
-        }
-
-        if (status === "completed") {
-          const menuQuantities = new Map();
-          for (const item of current.items || []) {
-            const productId = item.id;
-            const quantity = Number(item.quantity);
-            if (!productId || !Number.isInteger(quantity) || quantity <= 0)
-              throw new Error("Order contains an invalid product or quantity.");
-
-            const savedMode = item.stockMode === "stocked" ? "stocked" :
-              item.stockMode === "made_to_order" ? "made_to_order" : null;
-            const savedRecipe = Array.isArray(item.recipe) ? item.recipe : null;
-            const existing = menuQuantities.get(productId);
-
-            if (existing) {
-              if (existing.stockMode !== savedMode ||
-                  JSON.stringify(existing.recipe) !== JSON.stringify(savedRecipe))
-                throw new Error("Order contains inconsistent product snapshots.");
-              existing.quantity += quantity;
-            } else {
-              menuQuantities.set(productId, {
-                quantity,
-                stockMode: savedMode,
-                recipe: savedRecipe,
-                name: item.name || productId
-              });
-            }
-          }
-          if (!menuQuantities.size) throw new Error("This order has no valid items.");
-
-          const menuEntries = [...menuQuantities.entries()];
-          const menuRefs = menuEntries.map(([id]) => doc(db, "stores", STORE, "inventory", id));
-          const menuSnaps = await Promise.all(menuRefs.map(ref => transaction.get(ref)));
-          const ingredientRequirements = new Map();
-          const legacyDeductions = [];
-
-          for (let index = 0; index < menuSnaps.length; index += 1) {
-            const snap = menuSnaps[index];
-            const [menuId, snapshot] = menuEntries[index];
-            if (!snap.exists()) throw new Error(`Menu product no longer exists (${menuId}).`);
-
-            // New orders use their saved snapshot. Older orders fall back to current menu data.
-            const menu = snap.data();
-            const stockMode = snapshot.stockMode || (
-              menu.stockMode === "stocked" ? "stocked" : "made_to_order"
-            );
-            const recipe = snapshot.recipe || menu.recipe || [];
-            const soldQty = snapshot.quantity;
-
-            if (stockMode === "stocked") {
-              legacyDeductions.push({
-                id: menuId, quantity: soldQty, name: snapshot.name || menu.name || menuId
-              });
-            } else if (Array.isArray(recipe) && recipe.length) {
-              const expandBOM = async (lines, multiplier, stack = []) => {
-                for (const line of lines) {
-                  const componentId = line.ingredientId;
-                  const perItem = Number(line.quantity);
-                  if (!componentId || !Number.isFinite(perItem) || perItem <= 0)
-                    throw new Error(`The recipe for ${menu.name || menuId} contains an invalid component quantity.`);
-                  if (stack.includes(componentId))
-                    throw new Error(`Circular sub-recipe detected in ${menu.name || menuId}.`);
-                  const componentRef = doc(db, "stores", STORE, "inventory", componentId);
-                  const componentSnap = await transaction.get(componentRef);
-                  if (!componentSnap.exists())
-                    throw new Error(`Recipe component no longer exists (${componentId}).`);
-                  const component = componentSnap.data();
-                  const required = perItem * multiplier;
-                  if (component.recordType === "sub_recipe") {
-                    if (!Array.isArray(component.recipe) || !component.recipe.length ||
-                        !(Number(component.batchYield) > 0))
-                      throw new Error(`${component.name || componentId} has an incomplete prep-batch BOM or yield.`);
-                    // A sub-recipe is consumed from its own prepared stock; its raw inputs
-                    // were deducted when that batch was produced. Do not double-deduct them.
-                    const before = Number(component.stockOnHand);
-                    if (!Number.isFinite(before) || before < required)
-                      throw new Error(`Insufficient prep-batch stock for ${component.name || componentId}.`);
-                    ingredientRequirements.set(componentId,
-                      (ingredientRequirements.get(componentId) || 0) + required);
-                  } else if (component.recordType === "raw_material") {
-                    ingredientRequirements.set(componentId,
-                      (ingredientRequirements.get(componentId) || 0) + required);
-                  } else {
-                    throw new Error(`${component.name || componentId} is not a valid raw ingredient or prep batch.`);
-                  }
-                }
-              };
-              await expandBOM(recipe, soldQty);
-            } else {
-              throw new Error(
-                `${menu.name || menuId} has no recipe. Add a valid recipe before completing this order.`
-              );
-            }
-          }
-
-          const ingredientEntries = [...ingredientRequirements.entries()];
-          const ingredientRefs = ingredientEntries.map(([id]) => doc(db, "stores", STORE, "inventory", id));
-          const ingredientSnaps = ingredientRefs.length
-            ? await Promise.all(ingredientRefs.map(ref => transaction.get(ref)))
-            : [];
-
-          const deductions = [];
-          ingredientSnaps.forEach((snap, index) => {
-            const [ingredientId, quantity] = ingredientEntries[index];
-            if (!snap.exists()) throw new Error(`Recipe ingredient no longer exists (${ingredientId}).`);
-            const material = snap.data();
-            if (!["raw_material", "sub_recipe"].includes(material.recordType))
-              throw new Error(`${material.name || ingredientId} is not a valid inventory BOM component.`);
-            const stock = material.stockOnHand;
-            if (typeof stock !== "number" || !Number.isFinite(stock))
-              throw new Error(`Stock has not been counted for ${material.name || ingredientId}.`);
-            if (stock < quantity)
-              throw new Error(`Insufficient ${material.name || ingredientId}. Available: ${stock} ${material.unit || ""}; required: ${quantity} ${material.unit || ""}.`);
-            deductions.push({
-              ref: ingredientRefs[index], productId: ingredientId,
-              name: material.name || ingredientId, before: stock, quantity,
-              after: stock - quantity, unit: material.unit || ""
-            });
-          });
-
-          for (const legacy of legacyDeductions) {
-            const ref = doc(db, "stores", STORE, "inventory", legacy.id);
-            const snap = menuSnaps[menuEntries.findIndex(([id]) => id === legacy.id)];
-            const stock = snap.data().stockOnHand;
-            if (typeof stock !== "number" || !Number.isFinite(stock))
-              throw new Error(`Stock has not been counted for ${legacy.name}. Add a recipe or complete its stocktake.`);
-            if (stock < legacy.quantity)
-              throw new Error(`Insufficient stock for ${legacy.name}. Available: ${stock}; required: ${legacy.quantity}.`);
-            deductions.push({
-              ref, productId: legacy.id, name: legacy.name,
-              before: stock, quantity: legacy.quantity, after: stock - legacy.quantity, unit: ""
-            });
-          }
-
-          for (const item of deductions) {
-            const movementId = `sale_${order.id}`;
-            const movementRef = doc(
-              db, "stores", STORE, "inventory", item.productId, "movements", movementId
-            );
-            transaction.update(item.ref, {
-              stockOnHand: item.after,
-              updatedAt: now,
-              updatedBy: auth.currentUser?.uid || null,
-              lastSaleOrderId: order.id,
-              lastSaleMovementId: movementId
-            });
-            transaction.set(movementRef, {
-              type: ingredientRequirements.has(item.productId) ? "recipe_sale" : "sale",
-              quantityBefore: item.before,
-              quantityChange: -item.quantity,
-              quantityAfter: item.after,
-              unit: item.unit,
-              reason: `Completed order ${current.orderNumber || order.id}`,
-              salesOrderId: order.id,
-              productId: item.productId,
-              actorUid: auth.currentUser?.uid || null,
-              createdAt: now
-            });
-          }
-          updates.completedAt = now;
-
-          applyLoyaltyReward(transaction, loyaltyReward, {
-            orderNumber: current.orderNumber || order.id,
-            actorUid: auth.currentUser?.uid || "",
-            now
-          });
-        }
-        transaction.update(salesRef, updates);
-        transaction.update(kitchenRef, updates);
+      await updateOrderStatusTransaction({
+        db, store: STORE, orderId: order.id, status, actorUid
       });
-
-      setMessage(
-        status === "completed"
-          ? `${order.orderNumber} completed. Stock deductions recorded.`
-          : `${order.orderNumber} updated to ${status}.`
-      );
+      if (status === "completed") {
+        await runTransaction(db, async transaction => {
+          const salesRef = doc(db, "stores", STORE, "sales", order.id);
+          const salesSnap = await transaction.get(salesRef);
+          if (!salesSnap.exists()) return;
+          const current = salesSnap.data();
+          const reward = await prepareLoyaltyReward(transaction, {
+            db, store: STORE, orderId: order.id,
+            guestId: current.guestId,
+            total: Number(current.netRevenue ?? current.net_amount ?? current.total ?? 0),
+            config: loyaltyConfig,
+            context: {
+              channel: String(current.serviceType || "dine-in").toLowerCase().replace(/[^a-z]+/g, "_").replace(/^_|_$/g, ""),
+              items: (current.items || []).map(item => ({
+                id: item.id, category: item.category, quantity: item.quantity,
+                price: Number(item.price || 0),
+                netLineTotal: Number(item.netRevenueAmount ?? item.net_amount ??
+                  Number(item.price || 0) * Number(item.quantity || 0))
+              }))
+            }
+          });
+          applyLoyaltyReward(transaction, reward, {
+            orderNumber: current.orderNumber || order.id,
+            actorUid,
+            now: serverTimestamp()
+          });
+        });
+      }
+      setMessage(status === "completed"
+        ? `${order.orderNumber} completed. Stock deductions recorded.`
+        : `${order.orderNumber} updated to ${status}.`);
     } catch (err) {
       setError("Could not update order: " + err.message);
     } finally {
       setBusy(false);
     }
   }
-
 
   async function createPrepTask() {
     const name = prepTaskName.trim();
