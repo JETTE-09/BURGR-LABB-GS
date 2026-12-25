@@ -1,10 +1,11 @@
 import React,{useEffect,useMemo,useState} from "react";
 import {auth,db} from "../firebase";
+import { STORE_ID } from "../config/store";
 import {collection,doc,onSnapshot,runTransaction,serverTimestamp} from "firebase/firestore";
 import {Search,Printer,ReceiptText,FileDown,RefreshCw,CalendarDays,ShieldCheck,ChevronDown,ExternalLink,Clock3,Wallet,RotateCcw,FileText} from "lucide-react";
 import "./recent-orders-receipts.css";
 
-const STORE="burgr-labb",ROOT=["stores",STORE],PAGE_SIZE=40;
+const STORE = STORE_ID, ROOT = ["stores", STORE],PAGE_SIZE=40;
 const money=n=>"₱"+Number(n||0).toLocaleString("en-PH",{minimumFractionDigits:2,maximumFractionDigits:2});
 const asDate=v=>v?.toDate?.()||(v instanceof Date?v:(typeof v==="string"||typeof v==="number"?new Date(v):null));
 const stamp=v=>asDate(v)?.toLocaleString("en-PH",{dateStyle:"medium",timeStyle:"short"})||"—";
