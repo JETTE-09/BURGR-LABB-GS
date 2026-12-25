@@ -8,18 +8,18 @@
   --module-body: 13px;
   --module-secondary: 11px;
   --module-label: 10px;
-  --module-card-padding: 12px;
-  --module-panel-padding: 12px;
-  --module-section-gap: 16px;
-  --module-card-gap: 9px;
-  --module-button-height: 36px;
-  --module-control-height: 36px;
-  --module-filter-height: 30px;
-  --module-icon-control: 34px;
-  --module-control-radius: 8px;
-  --module-card-radius: 12px;
-  --module-table-cell-y: 9px;
-  --module-table-cell-x: 10px;
+  --module-card-padding: var(--card-padding);
+  --module-panel-padding: var(--panel-padding);
+  --module-section-gap: var(--section-gap);
+  --module-card-gap: var(--card-gap);
+  --module-button-height: var(--button-height);
+  --module-control-height: var(--control-height);
+  --module-filter-height: var(--filter-height);
+  --module-icon-control: var(--icon-control-size);
+  --module-control-radius: var(--button-radius);
+  --module-card-radius: var(--radius-xl);
+  --module-table-cell-y: var(--table-cell-padding-y);
+  --module-table-cell-x: var(--table-cell-padding-x);
 }
 
 /* Every module uses the same font metrics and type scale. */
