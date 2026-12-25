@@ -9,6 +9,109 @@ import { requireActorUid, requireNonNegativeAmount, requirePositiveAmount, requi
 const round = n => Number(Number(n || 0).toFixed(4));
 const clean = value => String(value || "").trim();
 
+function supplierCommitmentRef(db, store, supplierId) {
+  return doc(db, "stores", store, "purchasing", "supplierCommitments", "records", supplierId);
+}
+
+function nextCommitmentVersion(snapshot) {
+  const current = snapshot.exists() ? Number(snapshot.data().version || 0) : 0;
+  if (!Number.isSafeInteger(current) || current < 0) throw new Error("Supplier commitment version is invalid.");
+  return current + 1;
+}
+
+export async function createPurchaseOrderTransaction({ db, store, orderId, order, actorUid }) {
+  assertStoreId(store);
+  actorUid = requireActorUid(actorUid);
+  orderId = requireText(orderId, "Purchase order ID");
+  const supplierId = requireText(order?.supplierId, "Supplier");
+  if (!Array.isArray(order?.lines) || !order.lines.length) throw new Error("A purchase order requires at least one SKU line.");
+  if (order.status !== "draft") throw new Error("New purchase orders must start as drafts.");
+  const orderRef = doc(db, "stores", store, "purchasing", "orders", "records", orderId);
+  const lockRef = supplierCommitmentRef(db, store, supplierId);
+  const auditRef = doc(collection(db, "stores", store, "auditLogs"));
+  return runTransaction(db, async tx => {
+    const [lockSnap, orderSnap] = await Promise.all([tx.get(lockRef), tx.get(orderRef)]);
+    if (orderSnap.exists()) throw new Error("This purchase order ID already exists.");
+    const timestamp = serverTimestamp();
+    const version = nextCommitmentVersion(lockSnap);
+    tx.set(lockRef, { supplierId, version, updatedBy: actorUid, updatedAt: timestamp });
+    tx.set(orderRef, { ...order, createdBy: actorUid, ...buildRecordMetadata({ actorUid, timestamp }) });
+    tx.set(auditRef, buildAuditRecord({
+      entityType: "purchase_order", entityId: orderId, action: "po_draft_created",
+      actorUid, oldValue: null,
+      newValue: { supplierId, supplierName: order.supplierName || "", total: Number(order.total || 0) },
+      sourceModule: "purchasing", createdAt: timestamp
+    }));
+    return { orderId, version };
+  });
+}
+
+export async function transitionPurchaseOrderTransaction({ db, store, orderId, nextStatus, actorUid }) {
+  assertStoreId(store);
+  actorUid = requireActorUid(actorUid);
+  orderId = requireText(orderId, "Purchase order ID");
+  if (!["pending_approval", "sent"].includes(nextStatus)) throw new Error("Unsupported purchase order transition.");
+  const orderRef = doc(db, "stores", store, "purchasing", "orders", "records", orderId);
+  const auditRef = doc(collection(db, "stores", store, "auditLogs"));
+  return runTransaction(db, async tx => {
+    const orderSnap = await tx.get(orderRef);
+    if (!orderSnap.exists()) throw new Error("Purchase order not found.");
+    const order = orderSnap.data();
+    const supplierId = requireText(order.supplierId, "Purchase order supplier");
+    const lockRef = supplierCommitmentRef(db, store, supplierId);
+    const lockSnap = await tx.get(lockRef);
+    if (!["draft", "pending_approval"].includes(order.status)) throw new Error("This purchase order can no longer be submitted or issued.");
+    if (nextStatus === "pending_approval" && order.status === "pending_approval") throw new Error("This purchase order is already awaiting approval.");
+    const timestamp = serverTimestamp(), version = nextCommitmentVersion(lockSnap);
+    tx.set(lockRef, { supplierId, version, updatedBy: actorUid, updatedAt: timestamp });
+    tx.update(orderRef, {
+      status: nextStatus,
+      approvedBy: nextStatus === "sent" ? actorUid : null,
+      approvedAt: nextStatus === "sent" ? timestamp : null,
+      updatedAt: timestamp, updatedBy: actorUid
+    });
+    tx.set(auditRef, buildAuditRecord({
+      entityType: "purchase_order", entityId: orderId, action: "po_" + nextStatus,
+      actorUid, oldValue: { status: order.status },
+      newValue: { status: nextStatus, total: Number(order.total || 0) },
+      sourceModule: "purchasing", createdAt: timestamp
+    }));
+    return { orderId, status: nextStatus, version };
+  });
+}
+
+export async function closePurchaseOrderBalanceTransaction({ db, store, orderId, actorUid }) {
+  assertStoreId(store);
+  actorUid = requireActorUid(actorUid);
+  orderId = requireText(orderId, "Purchase order ID");
+  const orderRef = doc(db, "stores", store, "purchasing", "orders", "records", orderId);
+  const auditRef = doc(collection(db, "stores", store, "auditLogs"));
+  return runTransaction(db, async tx => {
+    const orderSnap = await tx.get(orderRef);
+    if (!orderSnap.exists()) throw new Error("Purchase order not found.");
+    const order = orderSnap.data();
+    const supplierId = requireText(order.supplierId, "Purchase order supplier");
+    const lockRef = supplierCommitmentRef(db, store, supplierId);
+    const lockSnap = await tx.get(lockRef);
+    if (!["sent", "ordered", "partially_received"].includes(order.status)) throw new Error("Only an open issued purchase order can be closed.");
+    const lines = (order.lines || []).map(line => ({
+      ...line,
+      cancelledQty: round(Number(line.cancelledQty || 0) + Math.max(0,
+        Number(line.orderedQty || 0) - Number(line.receivedQty || 0) -
+        Number(line.rejectedQty || 0) - Number(line.cancelledQty || 0)))
+    }));
+    const timestamp = serverTimestamp(), version = nextCommitmentVersion(lockSnap);
+    tx.set(lockRef, { supplierId, version, updatedBy: actorUid, updatedAt: timestamp });
+    tx.update(orderRef, { lines, status: "closed", ...buildRecordMetadata({ actorUid, timestamp, existing: order }) });
+    tx.set(auditRef, buildAuditRecord({
+      entityType: "purchase_order", entityId: orderId, action: "po_balance_cancelled",
+      actorUid, oldValue: { status: order.status },
+      newValue: { status: "closed", lines }, sourceModule: "purchasing", createdAt: timestamp
+    }));
+    return { orderId, status: "closed", version };
+  });
+}
+
 export async function postGoodsReceipt({db,store,orderId=null,receiptId,lines,actorUid,supplier,direct=false,invoice={},paymentMode="terms",receivedAt=new Date().toISOString(),notes="",attachments=[]}) {
   assertStoreId(store);
   receiptId=requireText(receiptId,"Receipt ID");
@@ -28,6 +131,8 @@ export async function postGoodsReceipt({db,store,orderId=null,receiptId,lines,ac
     if((await tx.get(receiptRef)).exists()) return {duplicate:true};
     const orderSnap=orderRef?await tx.get(orderRef):null, order=orderSnap?.data()||{};
     const supplierId = resolveEntityId("supplier", { supplierId: order.supplierId || supplier?.id });
+    const lockRef = orderRef && supplierId ? supplierCommitmentRef(db, store, supplierId) : null;
+    const lockSnap = lockRef ? await tx.get(lockRef) : null;
     if(orderRef&&!orderSnap.exists()) throw new Error("Purchase order not found.");
     if(orderRef&&!RECEIVABLE_PURCHASE_ORDER_STATUSES.includes(order.status)) throw new Error("Only sent or open purchase orders can be received.");
     const refs=normalized.map(l=>doc(db,"stores",store,"inventory",l.productId)), snaps=await Promise.all(refs.map(r=>tx.get(r)));
@@ -61,6 +166,8 @@ export async function postGoodsReceipt({db,store,orderId=null,receiptId,lines,ac
     });
     let status=null;
     if(orderRef){
+      const version = nextCommitmentVersion(lockSnap);
+      tx.set(lockRef, { supplierId, version, updatedBy: actorUid, updatedAt: serverTimestamp() });
       const closed=poLines.every(l=>Number(l.receivedQty||0)+Number(l.rejectedQty||0)+Number(l.cancelledQty||0)>=Number(l.orderedQty));
       const partial=poLines.some(l=>Number(l.receivedQty||0)>0||Number(l.rejectedQty||0)>0);
       status=closed?(poLines.some(l=>Number(l.cancelledQty||0)>0)?"closed":"fully_received"):partial?"partially_received":order.status;
