@@ -82,7 +82,13 @@ export function buildFinancialStatements({
   const profitAndLoss = pnlFor(periodJournals, accounts);
   const cumulativeProfitAndLoss = pnlFor(validJournals, accounts);
 
-  const trialBalance = accounts.map(account => {
+  const knownCodes = new Set(accounts.map(account => String(account[0])));
+  const trialAccounts = [
+    ...accounts,
+    ...Object.keys(accountTotals).filter(code => !knownCodes.has(String(code)))
+      .map(code => [code, "Unmapped", "Unmapped account " + code])
+  ];
+  const trialBalance = trialAccounts.map(account => {
     const value = accountTotals[account[0]] || { debit: 0, credit: 0, balance: 0 };
     return {
       code: account[0], type: account[1], name: account[2],
@@ -91,6 +97,7 @@ export function buildFinancialStatements({
       balance: value.balance
     };
   }).filter(row => row.debit || row.credit);
+  const unmappedAccounts = trialBalance.filter(row => row.type === "Unmapped");
   const trialDebit = round(trialBalance.reduce((sum, row) => sum + row.debit, 0));
   const trialCredit = round(trialBalance.reduce((sum, row) => sum + row.credit, 0));
 
@@ -145,7 +152,8 @@ export function buildFinancialStatements({
       totalEquity,
       liabilitiesAndEquity,
       difference: balanceDifference,
-      balanced: Math.abs(balanceDifference) < 0.01
+      unmappedAccounts,
+      balanced: Math.abs(balanceDifference) < 0.01 && unmappedAccounts.length === 0
     },
     cashFlow,
     sourceCounts: { cumulativePostedJournals: validJournals.length, periodPostedJournals: periodJournals.length }
