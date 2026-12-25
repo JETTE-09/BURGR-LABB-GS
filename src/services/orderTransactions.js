@@ -283,7 +283,7 @@ export async function updateKitchenItemStateTransaction({
       (states[String(itemIndex)]?.status || item.kdsStatus || item.status || "queued") === "done"
     );
 
-    const orderUpdates = {};
+    const orderUpdates = { actorUid };
     if (currentStatus === "new" && status === "cooking") {
       orderUpdates.status = "preparing";
       orderUpdates.acceptedAt = now;
@@ -302,6 +302,7 @@ export async function updateKitchenItemStateTransaction({
     tx.update(kitchenRef, {
       kdsItemStates: states,
       ...orderUpdates,
+      actorUid,
       ...buildRecordMetadata({ actorUid, timestamp: now, existing: kitchen })
     });
     if (orderUpdates.status) {
