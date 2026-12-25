@@ -46,7 +46,8 @@ async function fixture({ mode = "made_to_order", recipe = [{ ingredientId: "bun"
   const ingredientId = `bun-${id}`;
   recipe = recipe.map(line => ({
     ...line,
-    ingredientId: line.ingredientId === "bun" ? ingredientId : line.ingredientId
+    ingredientId: line.ingredientId === "bun" ? ingredientId : line.ingredientId,
+    unit: line.unit || "piece"
   }));
   const db = env.authenticatedContext("manager").firestore();
   const base = `stores/${store}`;
@@ -150,6 +151,19 @@ test("deducts recipe ingredients and records a movement", async () => {
   const movements = await getDocs(collection(f.db, `${f.base}/inventory/${f.ingredientId}/movements`));
   assert.equal(movements.size, 1);
   assert.equal(movements.docs[0].data().quantityChange, -2);
+});
+
+
+test("completion rejects a recipe when the inventory unit changed after order creation", async () => {
+  const f = await fixture({ stock: 10, quantity: 1 });
+  await env.withSecurityRulesDisabled(async ctx => {
+    await setDoc(doc(ctx.firestore(), `${f.base}/inventory/${f.ingredientId}`), {
+      unit: "kg"
+    }, { merge: true });
+  });
+  await assert.rejects(() => complete(f), /Inventory unit .* changed after this order was created/);
+  assert.equal((await read(f, `inventory/${f.ingredientId}`)).stockOnHand, 10);
+  assert.equal((await read(f, `sales/${f.id}`)).status, "ready");
 });
 
 test("insufficient stock rejects completion without partial writes", async () => {
