@@ -105,7 +105,7 @@ export default function TablesFloorPlan(){
  async function markClean(table){
   if(!canManage)return setError("Supervisor permission is required.");
   if(checksFor(table).length||ticketsFor(table).some(k=>!cleanStates.includes(String(k.status||"").toLowerCase())))return setError("Open checks or unfinished kitchen tickets prevent table reset.");
-  await run(()=>updateDoc(doc(tablesRef(),table.id),{status:"available",currentGuestName:null,currentGuestCount:0,seatedAt:null,allergyNote:null,updatedAt:serverTimestamp(),updatedBy:auth.currentUser?.uid||""}),table.name+" is ready for seating.");
+  await run(()=>updateDoc(doc(tablesRef(),table.id),{status:"available",currentGuestName:null,currentGuestCount:0,seatedAt:null,allergyNote:null,updatedAt:serverTimestamp(),updatedBy:auth.currentUser?.uid||"",actorUid:auth.currentUser?.uid||""}),table.name+" is ready for seating.");
  }
  async function transferTable(){
   if(!selected||!destination||!canManage)return setError("Choose a destination and confirm manager permission.");
@@ -117,7 +117,7 @@ export default function TablesFloorPlan(){
    const actorUid=auth.currentUser?.uid||"",now=serverTimestamp();
    if(!fromSnap.exists()||!toSnap.exists()||!["available","reserved"].includes(String(toSnap.data().status||"available")))throw Error("Destination table is no longer available.");
    for(const order of selectedChecks)tx.update(doc(collection(db,"stores",STORE,"sales"),order.id),{tableId:to.id,tableNumber:to.name,table:to.name,updatedAt:now,updatedBy:actorUid,actorUid});
-   for(const ticket of selectedTickets)tx.update(doc(collection(db,"stores",STORE,"kitchen"),ticket.id),{tableId:to.id,tableNumber:to.name,table:to.name,updatedAt:serverTimestamp()});
+   for(const ticket of selectedTickets)tx.update(doc(collection(db,"stores",STORE,"kitchen"),ticket.id),{tableId:to.id,tableNumber:to.name,table:to.name,updatedAt:now,updatedBy:actorUid,actorUid});
    const data=fromSnap.data();
    tx.update(toRef,{status:"occupied",currentGuestName:data.currentGuestName||null,currentGuestCount:data.currentGuestCount||0,seatedAt:data.seatedAt||serverTimestamp(),serverId:data.serverId||null,serverName:data.serverName||null,allergyNote:data.allergyNote||null,updatedAt:now,updatedBy:actorUid,actorUid});
    tx.update(fromRef,{status:"available",currentGuestName:null,currentGuestCount:0,seatedAt:null,serverId:null,serverName:null,allergyNote:null,updatedAt:now,updatedBy:actorUid,actorUid});
