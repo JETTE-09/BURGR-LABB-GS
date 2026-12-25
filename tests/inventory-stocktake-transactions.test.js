@@ -4,6 +4,7 @@ import fs from "node:fs";
 import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
 import { collection, doc, getDoc, getDocs, setDoc } from "firebase/firestore";
 import { approveStocktakeTransaction } from "../src/services/inventoryStocktakeTransactions.js";
+import { postInventoryAdjustmentTransaction, transferInventoryTransaction } from "../src/services/inventoryOperations.js";
 
 const projectId = "burgr-labb-gs";
 const store = "burgr-labb";
@@ -103,4 +104,81 @@ test("stocktake approval rejects unit or conversion changes after count submissi
   }), /unit or conversion changed after this count was submitted/);
   assert.equal((await getDoc(doc(f.db, `${base}/inventory/${f.itemId}`))).data().stockOnHand, 10);
   assert.equal((await getDoc(doc(f.db, `${base}/stocktakes/${f.id}`))).data().status, "pending");
+});
+
+
+async function inventoryFixture({ stockOnHand = 10, countToBase = 1, zoneBalances, zone = "Freezer" } = {}) {
+  const id = `inventory-operation-${++sequence}`;
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), `${base}/inventory/${id}`), {
+      name: "Test inventory item", stockOnHand, countToBase, countUnit: "case",
+      baseUnit: "piece", unit: "piece", zone, ...(zoneBalances ? { zoneBalances } : {})
+    });
+  });
+  return { id, db: env.authenticatedContext("stocktake-manager").firestore() };
+}
+
+test("manager stock adjustment atomically updates balance, movement and audit", async () => {
+  const f = await inventoryFixture({ stockOnHand: 10 });
+  const result = await postInventoryAdjustmentTransaction({
+    db: f.db, store, itemId: f.id, quantity: -3, reason: "Damaged during handling",
+    actorUid: "stocktake-manager"
+  });
+  assert.equal(result.after, 7);
+  assert.equal((await getDoc(doc(f.db, `${base}/inventory/${f.id}`))).data().stockOnHand, 7);
+  const movements = await getDocs(collection(f.db, `${base}/inventory/${f.id}/movements`));
+  const audit = await getDocs(collection(f.db, `${base}/auditLogs`));
+  assert.equal(movements.size, 1);
+  assert.equal(movements.docs[0].data().quantityChange, -3);
+  assert.ok(audit.docs.some(row => row.data().action === "stock_adjustment_posted" && row.data().entityId === f.id));
+});
+
+test("stock adjustment rejects a negative resulting balance without partial writes", async () => {
+  const f = await inventoryFixture({ stockOnHand: 2 });
+  await assert.rejects(() => postInventoryAdjustmentTransaction({
+    db: f.db, store, itemId: f.id, quantity: -3, reason: "Correction",
+    actorUid: "stocktake-manager"
+  }), /negative stock balance/);
+  assert.equal((await getDoc(doc(f.db, `${base}/inventory/${f.id}`))).data().stockOnHand, 2);
+  assert.equal((await getDocs(collection(f.db, `${base}/inventory/${f.id}/movements`))).size, 0);
+  assert.equal((await getDocs(collection(f.db, `${base}/auditLogs`))).size, 0);
+});
+
+test("inter-zone transfer atomically posts paired movements, transfer and audit", async () => {
+  const f = await inventoryFixture({
+    countToBase: 12,
+    zoneBalances: { Freezer: 36, Chiller: 12 }
+  });
+  const result = await transferInventoryTransaction({
+    db: f.db, store, itemId: f.id, quantity: 2, from: "Freezer", to: "Chiller",
+    reason: "Move stock for service", actorUid: "stocktake-manager"
+  });
+  assert.equal(result.quantity, 24);
+  assert.equal(result.sourceAfter, 12);
+  assert.equal(result.destinationAfter, 36);
+  const item = (await getDoc(doc(f.db, `${base}/inventory/${f.id}`))).data();
+  assert.deepEqual(item.zoneBalances, { Freezer: 12, Chiller: 36 });
+  const movements = await getDocs(collection(f.db, `${base}/inventory/${f.id}/movements`));
+  const transfers = await getDocs(collection(f.db, `${base}/stockTransfers`));
+  const audit = await getDocs(collection(f.db, `${base}/auditLogs`));
+  assert.equal(movements.size, 2);
+  assert.deepEqual(movements.docs.map(row => row.data().type).sort(), ["transfer_in", "transfer_out"]);
+  assert.equal(transfers.size, 1);
+  assert.ok(audit.docs.some(row => row.data().action === "stock_transfer_posted" && row.data().entityId === result.transferId));
+});
+
+test("inter-zone transfer rejects insufficient source stock without partial writes", async () => {
+  const f = await inventoryFixture({
+    countToBase: 12,
+    zoneBalances: { Freezer: 12, Chiller: 0 }
+  });
+  await assert.rejects(() => transferInventoryTransaction({
+    db: f.db, store, itemId: f.id, quantity: 2, from: "Freezer", to: "Chiller",
+    reason: "Move stock", actorUid: "stocktake-manager"
+  }), /Insufficient stock in the source zone/);
+  const item = (await getDoc(doc(f.db, `${base}/inventory/${f.id}`))).data();
+  assert.deepEqual(item.zoneBalances, { Freezer: 12, Chiller: 0 });
+  assert.equal((await getDocs(collection(f.db, `${base}/inventory/${f.id}/movements`))).size, 0);
+  assert.equal((await getDocs(collection(f.db, `${base}/stockTransfers`))).size, 0);
+  assert.equal((await getDocs(collection(f.db, `${base}/auditLogs`))).size, 0);
 });
