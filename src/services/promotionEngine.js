@@ -86,8 +86,11 @@ export function calculateOrderPromotions(subtotal,promotions,manualIds=[],date=n
       ...item,discountAmount:lineDiscounts[index]
     }]).length?index:-1).filter(index=>index>=0);
     const appliesToAll=!(p.productIds?.length||p.categories?.length||p.excludedProductIds?.length||p.excludedCategories?.length);
-    const indexes=appliesToAll?items.map((_,index)=>index):scopedIndexes;
-    const eligibleSubtotal=roundMoney(indexes.reduce((sum,index)=>sum+remainingByLine[index],0));
+    const indexes=items.length
+      ? (appliesToAll?items.map((_,index)=>index):scopedIndexes) : [];
+    const eligibleSubtotal=items.length
+      ? roundMoney(indexes.reduce((sum,index)=>sum+remainingByLine[index],0))
+      : (appliesToAll?remaining:0);
     if(eligibleSubtotal<=0) continue;
     const scopedItems=indexes.map(index=>({
       ...items[index],
@@ -99,6 +102,7 @@ export function calculateOrderPromotions(subtotal,promotions,manualIds=[],date=n
     const appliedDiscount=roundMoney(Math.min(remaining,eligibleSubtotal,discount));
     if(appliedDiscount<=0) continue;
     let allocated=0;
+    const promotionAllocations=[];
     indexes.forEach((index,position)=>{
       const share=position===indexes.length-1
         ? roundMoney(appliedDiscount-allocated)
@@ -106,13 +110,14 @@ export function calculateOrderPromotions(subtotal,promotions,manualIds=[],date=n
       const amount=Math.min(remainingByLine[index],Math.max(0,share));
       lineDiscounts[index]=roundMoney(lineDiscounts[index]+amount);
       remainingByLine[index]=roundMoney(Math.max(0,remainingByLine[index]-amount));
+      promotionAllocations.push({index,amount});
       allocated=roundMoney(allocated+amount);
     });
     applied.push({
       id:p.id,name:p.name||"Promotion",discountType:p.discountType||p.mechanic,
       discountValue:Number(p.discountValue||0),discountAmount:appliedDiscount,
       stackable:p.stackable===true,kind:p.kind||"discount",
-      lineAllocations:indexes.map(index=>({index,amount:lineDiscounts[index]}))
+      lineAllocations:promotionAllocations
     });
     totalDiscount=roundMoney(totalDiscount+appliedDiscount);
     remaining=roundMoney(Math.max(0,remaining-appliedDiscount));
