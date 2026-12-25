@@ -180,5 +180,5 @@ test("inter-zone transfer rejects insufficient source stock without partial writ
   assert.deepEqual(item.zoneBalances, { Freezer: 12, Chiller: 0 });
   assert.equal((await getDocs(collection(f.db, `${base}/inventory/${f.id}/movements`))).size, 0);
   assert.equal((await getDocs(collection(f.db, `${base}/stockTransfers`))).size, 0);
-  assert.equal((await getDocs(collection(f.db, `${base}/auditLogs`))).docs.some(row => row.data().action === "stock_adjustment_posted" && row.data().entityId === f.id), false);
+  assert.equal((await getDocs(collection(f.db, `${base}/auditLogs`))).docs.some(row => row.data().action === "stock_transfer_posted" && row.data().newValue?.itemId === f.id), false);
 });
