@@ -4,6 +4,11 @@ import {
 import { resolveBranchIdentity } from "../config/branch.js";
 import { ATTENDANCE_STATUS_BY_EVENT, ATTENDANCE_TRANSITIONS, PAYROLL_TRANSITIONS } from "../config/transactionLifecycle.js";
 
+function writeWorkforceAudit(tx, db, store, { action, entityType, entityId, actorUid, details = {} }) {
+  const ref = doc(collection(db, `stores/${store}/auditLogs`));
+  tx.set(ref, { action, entityType, entityId, actorUid, details, createdAt: serverTimestamp() });
+}
+
 export async function recordAttendanceTransaction({
   db, store, employeeUid, employeeName, type, note = "", actorUid
 }) {
@@ -31,7 +36,7 @@ export async function recordAttendanceTransaction({
     const next = ATTENDANCE_STATUS_BY_EVENT[type];
     tx.set(eventRef, {
       employeeUid, employeeName: employeeName || employeeUid,
-      type, note: String(note).trim(),
+      type, note: String(note).trim(), actorUid, createdBy: actorUid,
       createdAt: serverTimestamp()
     });
 
@@ -40,8 +45,9 @@ export async function recordAttendanceTransaction({
       status: next,
       lastEventId: eventRef.id,
       lastEventType: type,
-      updatedAt: serverTimestamp()
+      updatedAt: serverTimestamp(), updatedBy: actorUid
     });
+    writeWorkforceAudit(tx, db, store, { action: "attendance_event_recorded", entityType: "attendance_event", entityId: eventRef.id, actorUid, details: { employeeUid, type, status: next } });
 
     return { eventId: eventRef.id, status: next };
   });
@@ -82,6 +88,7 @@ export async function updatePayrollStatusTransaction({
     }
 
     tx.update(ref, update);
+    writeWorkforceAudit(tx, db, store, { action: "payroll_status_changed", entityType: "payroll_run", entityId: runId, actorUid, details: { from: current, to: status } });
     return status;
   });
 }
@@ -120,6 +127,7 @@ export async function saveEmployeeProfileTransaction({
     };
 
     tx.set(ref, data, { merge: true });
+    writeWorkforceAudit(tx, db, store, { action: existing ? "employee_profile_updated" : "employee_profile_created", entityType: "employee", entityId: employeeUid, actorUid, details: { changedFields: Object.keys(profile), branchId: branch?.branchId || null } });
     return "saved";
   });
 }
@@ -149,6 +157,7 @@ export async function setEmployeeActiveTransaction({
       updatedAt: serverTimestamp(),
       updatedBy: actorUid
     });
+    writeWorkforceAudit(tx, db, store, { action: active ? "employee_activated" : "employee_deactivated", entityType: "employee", entityId: employeeUid, actorUid, details: { active } });
     return active ? "active" : "inactive";
   });
 }
