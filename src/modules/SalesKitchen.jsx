@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import "./sales-kitchen-layout.css";
 import { auth, db } from "../firebase";
-import { STORE_ID } from "../config/store";
+import { STORE_ID, STORE_ROOT } from "../config/store";
 import {
   collection, doc, onSnapshot, writeBatch, serverTimestamp, runTransaction, updateDoc
 } from "firebase/firestore";
