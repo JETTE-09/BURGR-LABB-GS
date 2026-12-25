@@ -1,5 +1,6 @@
 import { collection, doc, runTransaction, serverTimestamp } from "firebase/firestore";
 const round = n => Number(Number(n || 0).toFixed(4));
+const clean = value => String(value || "").trim();
 
 export async function postGoodsReceipt({db,store,orderId=null,receiptId,lines,actorUid,supplier,direct=false,invoice={},paymentMode="terms",receivedAt=new Date().toISOString(),notes="",attachments=[]}) {
   if(!receiptId||!actorUid||!Array.isArray(lines)||!lines.length) throw new Error("Receipt details are incomplete.");
