@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { auth, db } from "../firebase";
+import { STORE_ID } from "../config/store";
 import { collection, doc, onSnapshot, runTransaction, serverTimestamp, updateDoc } from "firebase/firestore";
 import { ArrowDownUp, Boxes, ClipboardCheck, Download, Filter, Package, RefreshCw, Search, ShieldCheck, SlidersHorizontal, Truck, Warehouse } from "lucide-react";
 import { getInventoryAlerts } from "../services/inventoryAlerts";
 import "./inventory-stocktakes-command-center.css";
 
-const STORE = "burgr-labb";
+const STORE = STORE_ID;
 const ZONES = ["Walk-in Freezer", "Chiller", "Dry Shelf", "Prep Table", "Main Kitchen / Prep", "Front Counter / Bar", "Packaging Rack"];
 const TABS = [
   ["stock", "Stock on Hand"], ["counts", "Stocktakes / Counts"], ["movements", "Stock Movements Ledger"],
