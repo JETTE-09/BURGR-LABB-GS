@@ -98,3 +98,16 @@ test("period P&L and cash flow exclude other periods while balance sheet is cumu
   assert.equal(result.balanceSheet.assets,300);
   assert.equal(result.cashFlow.netChange,200);
 });
+
+test("unknown account codes remain visible and prevent a falsely complete balance sheet", () => {
+  const result = buildFinancialStatements({
+    period:"2026-12", accounts,
+    journals:[journal("unmapped","2026-12","manual",[
+      line("1000",100,0),line("9999",0,100)
+    ])]
+  });
+  assert.equal(result.trialBalanced,true);
+  assert.equal(result.trialBalance.some(row=>row.code==="9999"&&row.type==="Unmapped"),true);
+  assert.equal(result.balanceSheet.unmappedAccounts.length,1);
+  assert.equal(result.balanceSheet.balanced,false);
+});
