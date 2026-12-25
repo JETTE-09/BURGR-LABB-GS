@@ -4,7 +4,7 @@ import fs from "node:fs";
 import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
 import { collection, doc, getDoc, getDocs, setDoc } from "firebase/firestore";
 import {
-  recordAttendanceTransaction, updatePayrollStatusTransaction
+  recordAttendanceTransaction, updatePayrollStatusTransaction, saveEmployeeProfileTransaction
 } from "../src/services/workforceTransactions.js";
 
 const projectId = "burgr-labb-gs";
@@ -54,4 +54,16 @@ test("payroll lifecycle updates create a consistent audit event", async () => {
   assert.equal(payroll.approvedBy, "workforce-owner");
   const logs = await getDocs(collection(db, `${root}/auditLogs`));
   assert.ok(logs.docs.some(item => item.data().action === "payroll_status_changed" && item.data().entityId === "payroll-a"));
+});
+
+test("employee profile branch identity is persisted with a stable ID", async () => {
+  const db = env.authenticatedContext("workforce-owner").firestore();
+  await saveEmployeeProfileTransaction({
+    db, store, employeeUid: "workforce-new-staff", actorUid: "workforce-owner",
+    profile: { displayName: "New Staff", role: "cashier", branch: "Main Branch", employmentStatus: "Probationary" }
+  });
+  const employee = (await getDoc(doc(db, `${root}/members/workforce-new-staff`))).data();
+  assert.equal(employee.branchId, "main-branch");
+  assert.equal(employee.branchName, "Main Branch");
+  assert.equal(employee.branch, "Main Branch");
 });
