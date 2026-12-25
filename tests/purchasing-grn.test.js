@@ -25,6 +25,7 @@ test("GRN posts accepted stock, WAC, immutable movement and rejected-goods credi
  const movements=await getDocs(collection(f.db,`${f.base}/inventory/bun/movements`));assert.equal(movements.size,1);assert.equal(movements.docs[0].data().quantityChange,4);
  const credit=await getDoc(doc(f.db,`${f.base}/purchasing/credits/records/${receiptId}_bun`));assert.equal(credit.data().status,"pending");assert.equal(credit.data().requestedCredit,12);
  const order=(await getDoc(doc(f.db,`${f.base}/purchasing/orders/records/${f.id}`))).data();assert.equal(order.lines[0].receivedQty,2);assert.equal(order.lines[0].rejectedQty,1);
+ const commitment=(await getDoc(doc(f.db,`${f.base}/purchasing/supplierCommitments/records/bakery`))).data();assert.equal(commitment.version,1);
  const audit=await getDocs(collection(f.db, `${f.base}/auditLogs`));
  const grnEvent=audit.docs.map(item=>item.data()).find(item=>item.action==="grn_confirmed");
  assert.equal(grnEvent.actorUid,"receiver");
@@ -214,4 +215,28 @@ test("Firestore rules reject purchase-order writes that omit supplier commitment
  await assert.rejects(()=>setDoc(doc(f.db,`${f.base}/purchasing/orders/records/uncoordinated-po`),{
   supplierId:"bakery",supplierName:"Bakery",status:"draft",createdBy:"receiver",lines:[],total:0
  }));
+});
+
+
+test("concurrent auto-reorder attempts serialize on the supplier commitment revision", async () => {
+ const f=await fixture();
+ const flourId="concurrent-flour-"+f.id;
+ await env.withSecurityRulesDisabled(async ctx=>{
+  const db=ctx.firestore();
+  await setDoc(doc(db,`${f.base}/purchasing/suppliers/records/bakery`),{name:"Bakery",status:"active",active:true});
+  await setDoc(doc(db,`${f.base}/inventory/${flourId}`),{
+   name:"Flour",recordType:"raw_material",active:true,primarySupplierId:"bakery",
+   stockOnHand:2,unit:"kg",baseUnit:"kg",purchaseUnit:"bag",purchaseToBase:10,
+   parWeekday:20,costPrice:3
+  });
+ });
+ const attempt=()=>createReorderDraftTransaction({db:f.db,store,supplierId:"bakery",itemIds:[flourId],actorUid:"receiver"});
+ const results=await Promise.allSettled([attempt(),attempt()]);
+ assert.equal(results.filter(result=>result.status==="fulfilled").length,1);
+ assert.equal(results.filter(result=>result.status==="rejected").length,1);
+ const orders=await getDocs(collection(f.db,`${f.base}/purchasing/orders/records`));
+ const matching=orders.docs.filter(row=>row.data().source==="auto_reorder"&&(row.data().lines||[]).some(line=>line.productId===flourId));
+ assert.equal(matching.length,1);
+ const lock=(await getDoc(doc(f.db,`${f.base}/purchasing/supplierCommitments/records/bakery`))).data();
+ assert.equal(lock.version,1);
 });
