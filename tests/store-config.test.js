@@ -336,13 +336,13 @@ test("POS entry points share one transaction ID across sales and kitchen records
   assert.match(posService, /buildRecordMetadata/);
   assert.match(posService, /sourceModule: "pos"/);
   assert.match(posService, /actorUid: actor/);
-  assert.match(legacyPos, /kitchenRef\s*=\s*doc\(db,\s*"stores",\s*STORE,\s*"kitchen",\s*salesRef\.id\)/);
-  assert.match(legacyPos, /transactionId:\s*salesRef\.id/);
-  for (const source of [legacyPos]) {
+  assert.match(legacyPos, /createPosOrderTransaction/);
+  assert.match(legacyPos, /updateOrderStatusTransaction/);
+  for (const source of [posService]) {
     assert.match(source, /schemaVersion:\s*1/);
-    assert.match(source, /sourceModule:/);
-    assert.match(source, /updatedBy:/);
-    assert.match(source, /actorUid(?::|,)/);
+    assert.match(source, /sourceModule:\s*"pos"/);
+    assert.match(source, /updatedBy/);
+    assert.match(source, /actorUid: actor/);
   }
 });
 
@@ -356,7 +356,8 @@ test("KDS status changes use the shared synchronized lifecycle service", () => {
   assert.match(service, /tx\.update\(kitchenRef/);
   assert.match(service, /actorUid/);
   const legacyPos = readFileSync(join(process.cwd(), "src/modules/SalesKitchen.jsx"), "utf8");
-  assert.match(legacyPos, /const updates = \{ status, updatedAt: now, updatedBy: actorUid, actorUid \}/);
+  assert.match(legacyPos, /updateOrderStatusTransaction/);
+  assert.match(legacyPos, /prepareLoyaltyReward/);
 });
 
 
