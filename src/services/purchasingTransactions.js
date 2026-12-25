@@ -5,7 +5,8 @@ const round = n => Number(Number(n || 0).toFixed(4));
 const clean = value => String(value || "").trim();
 
 export async function postGoodsReceipt({db,store,orderId=null,receiptId,lines,actorUid,supplier,direct=false,invoice={},paymentMode="terms",receivedAt=new Date().toISOString(),notes="",attachments=[]}) {
-  assertStoreId(store);\n  if(!receiptId||!actorUid||!Array.isArray(lines)||!lines.length) throw new Error("Receipt details are incomplete.");
+  assertStoreId(store);
+  if(!receiptId||!actorUid||!Array.isArray(lines)||!lines.length) throw new Error("Receipt details are incomplete.");
   const root=["stores",store,"purchasing"], receiptRef=doc(db,...root,"receipts","records",receiptId);
   const orderRef=orderId?doc(db,...root,"orders","records",orderId):null;
   const normalized=lines.map(l=>{
@@ -70,6 +71,7 @@ export async function receivePurchaseOrderLine(args){
 }
 
 export async function recordSupplierPayment({db,store,billId,amount,paymentId,paymentDate,method,reference,actorUid}){
+  assertStoreId(store);
   const value=Number(amount);if(!Number.isFinite(value)||value<=0||!paymentId)throw new Error("Enter a valid payment and payment ID.");
   const billRef=doc(db,"stores",store,"purchasing","bills","records",billId),paymentRef=doc(db,"stores",store,"purchasing","payments","records",paymentId);
   return runTransaction(db,async tx=>{
@@ -97,7 +99,8 @@ export async function recordSupplierPaymentBatch({
   db,store,payments,runId,method="Cash (Back-office Safe)",
   paymentDate,reference="",actorUid
 }) {
-  assertStoreId(store);\n  if(!clean(actorUid)||!clean(runId)||!Array.isArray(payments)||!payments.length) {
+  assertStoreId(store);
+  if(!clean(actorUid)||!clean(runId)||!Array.isArray(payments)||!payments.length) {
     throw new Error("A signed-in actor, payment run ID and at least one bill are required.");
   }
   if(method!=="Cash (Back-office Safe)") {
