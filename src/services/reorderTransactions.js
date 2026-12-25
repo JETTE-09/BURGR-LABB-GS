@@ -21,6 +21,7 @@ export async function createReorderDraftTransaction({
   const itemRefs = ids.map(id => doc(db, "stores", store, "inventory", id));
   const ordersQuery = query(
     collection(db, "stores", store, "purchasing", "orders", "records"),
+    where("supplierId", "==", supplierId),
     where("status", "in", OPEN_PO_STATUSES)
   );
   const orderRef = doc(collection(db, "stores", store, "purchasing", "orders", "records"));
