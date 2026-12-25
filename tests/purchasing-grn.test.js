@@ -91,17 +91,19 @@ test("reorder draft recomputes live stock and open PO commitments atomically", a
  await env.withSecurityRulesDisabled(async ctx=>{
   const db=ctx.firestore();
   await setDoc(doc(db,`${f.base}/purchasing/suppliers/records/bakery`),{name:"Bakery",status:"active",active:true});
-  await setDoc(doc(db,`${f.base}/inventory/flour`),{
+  await setDoc(doc(db,`${f.base}/inventory/${flourId}`),{
    name:"Flour",recordType:"raw_material",active:true,primarySupplierId:"bakery",
    stockOnHand:5,unit:"kg",baseUnit:"kg",purchaseUnit:"bag",purchaseToBase:10,
    parWeekday:30,costPrice:4
   });
-  await setDoc(doc(db,`${f.base}/purchasing/orders/records/open-flour`),{
+  await setDoc(doc(db,`${f.base}/purchasing/orders/records/${openOrderId}`),{
    supplierId:"bakery",status:"sent",lines:[{productId:"flour",orderedQty:1,receivedQty:0,rejectedQty:0,cancelledQty:0,purchaseToBase:10}]
   });
  });
+ const flourId = "flour-" + f.id;
+ const openOrderId = "open-flour-" + f.id;
  const result=await createReorderDraftTransaction({
-  db:f.db,store,supplierId:"bakery",itemIds:["flour"],actorUid:"receiver"
+  db:f.db,store,supplierId:"bakery",itemIds:[flourId],actorUid:"receiver"
  });
  assert.equal(result.lines[0].suggestedBaseQty,15);
  assert.equal(result.lines[0].orderedQty,1.5);
@@ -144,13 +146,14 @@ test("reorder draft uses weighted-average cost fallback and rejects missing save
  await env.withSecurityRulesDisabled(async ctx=>{
   const db=ctx.firestore();
   await setDoc(doc(db,`${f.base}/purchasing/suppliers/records/bakery`),{name:"Bakery",status:"active",active:true});
-  await setDoc(doc(db,`${f.base}/inventory/flour`),{
+  await setDoc(doc(db,`${f.base}/inventory/${flourId}`),{
    name:"Flour",recordType:"raw_material",active:true,primarySupplierId:"bakery",
    stockOnHand:5,unit:"kg",baseUnit:"kg",purchaseUnit:"bag",purchaseToBase:10,
    parWeekday:30,weightedAverageCost:4
   });
  });
- const result=await createReorderDraftTransaction({db:f.db,store,supplierId:"bakery",itemIds:["flour"],actorUid:"receiver"});
+ const flourId = "flour-cost-" + f.id;
+ const result=await createReorderDraftTransaction({db:f.db,store,supplierId:"bakery",itemIds:[flourId],actorUid:"receiver"});
  assert.equal(result.total,100);
  assert.equal(result.lines[0].unitCost,40);
  await env.withSecurityRulesDisabled(async ctx=>{
