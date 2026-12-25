@@ -6,14 +6,14 @@ import { assertStoreId } from "../config/store.js";
 import { resolveEntityId } from "../config/recordIdentity.js";
 import { buildAuditRecord } from "./auditRecords.js";
 import { buildRecordMetadata } from "./recordMetadata.js";
+import { requireActorUid, requireText } from "./recordValidation.js";
 
 export async function updateOrderStatusTransaction({
   db, store, orderId, status, actorUid = null
 }) {
   assertStoreId(store);
-  if (typeof actorUid !== "string" || !actorUid.trim()) {
-    throw new Error("A signed-in employee is required to update an order.");
-  }
+  actorUid = requireActorUid(actorUid);
+  requireText(status, "Order status");
   const transactionId = resolveEntityId("transaction", { orderId });
   if (!transactionId) throw new Error("A valid order transaction ID is required.");
   const salesRef = doc(db, "stores", store, "sales", transactionId);

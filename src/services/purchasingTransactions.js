@@ -4,16 +4,19 @@ import { assertStoreId } from "../config/store.js";
 import { resolveEntityId } from "../config/recordIdentity.js";
 import { buildAuditRecord } from "./auditRecords.js";
 import { buildRecordMetadata } from "./recordMetadata.js";
+import { requireActorUid, requireNonNegativeAmount, requirePositiveAmount, requireText } from "./recordValidation.js";
 const round = n => Number(Number(n || 0).toFixed(4));
 const clean = value => String(value || "").trim();
 
 export async function postGoodsReceipt({db,store,orderId=null,receiptId,lines,actorUid,supplier,direct=false,invoice={},paymentMode="terms",receivedAt=new Date().toISOString(),notes="",attachments=[]}) {
   assertStoreId(store);
-  if(!receiptId||!actorUid||!Array.isArray(lines)||!lines.length) throw new Error("Receipt details are incomplete.");
+  receiptId=requireText(receiptId,"Receipt ID");
+  actorUid=requireActorUid(actorUid);
+  if(!Array.isArray(lines)||!lines.length) throw new Error("Receipt details are incomplete.");
   const root=["stores",store,"purchasing"], receiptRef=doc(db,...root,"receipts","records",receiptId);
   const orderRef=orderId?doc(db,...root,"orders","records",orderId):null;
   const normalized=lines.map(l=>{
-    const received=Number(l.receivedQty||0),rejected=Number(l.rejectedQty||0),factor=Number(l.purchaseToBase||1),price=Number(l.unitCost||0);
+    const received=requirePositiveAmount(l.receivedQty,"Received quantity"),rejected=requireNonNegativeAmount(l.rejectedQty??0,"Rejected quantity"),factor=requirePositiveAmount(l.purchaseToBase??1,"Pack conversion"),price=requireNonNegativeAmount(l.unitCost??0,"Unit cost");
     if(!l.productId||!Number.isFinite(received)||received<0||!Number.isFinite(rejected)||rejected<0||rejected>received||!Number.isFinite(factor)||factor<=0||!Number.isFinite(price)||price<0||received===0) throw new Error("Check each received quantity, rejection, pack conversion and price.");
     return {...l,receivedQty:received,rejectedQty:rejected,acceptedQty:received-rejected,purchaseToBase:factor,unitCost:price,acceptedBaseQty:round((received-rejected)*factor)};
   });
@@ -76,7 +79,10 @@ export async function receivePurchaseOrderLine(args){
 
 export async function recordSupplierPayment({db,store,billId,amount,paymentId,paymentDate,method,reference,actorUid}){
   assertStoreId(store);
-  const value=Number(amount);if(!clean(actorUid))throw new Error("A signed-in actor is required to record a supplier payment.");if(!clean(billId)||!Number.isFinite(value)||value<=0||!paymentId)throw new Error("Enter a valid bill, payment and amount.");
+  actorUid=requireActorUid(actorUid);
+  billId=requireText(billId,"Supplier bill ID");
+  paymentId=requireText(paymentId,"Payment ID");
+  const value=requirePositiveAmount(amount,"Supplier payment amount");
   const billRef=doc(db,"stores",store,"purchasing","bills","records",billId),paymentRef=doc(db,"stores",store,"purchasing","payments","records",paymentId);
   return runTransaction(db,async tx=>{
     const [p,b]=await Promise.all([tx.get(paymentRef),tx.get(billRef)]);
@@ -106,7 +112,9 @@ export async function recordSupplierPaymentBatch({
   paymentDate,reference="",actorUid
 }) {
   assertStoreId(store);
-  if(!clean(actorUid)||!clean(runId)||!Array.isArray(payments)||!payments.length) {
+  actorUid=requireActorUid(actorUid);
+  runId=requireText(runId,"Payment run ID");
+  if(!Array.isArray(payments)||!payments.length) {
     throw new Error("A signed-in actor, payment run ID and at least one bill are required.");
   }
   if(method!=="Cash (Back-office Safe)") {
@@ -117,9 +125,9 @@ export async function recordSupplierPaymentBatch({
   const safeRef=doc(db,base+"/finance/safeBalance");
   const runRef=doc(db,base+"/purchasing/paymentRuns/records/"+runId);
   const entries=payments.map(p=>{
-    const value=Number(p.amount);
-    if(!clean(p.billId)||!clean(p.paymentId)||!Number.isFinite(value)||value<=0) throw new Error("Every bill needs a valid positive payment allocation.");
-    return {...p,amount:round(value),billRef:doc(db,base+"/purchasing/bills/records/"+p.billId),paymentRef:doc(db,base+"/purchasing/payments/records/"+p.paymentId)};
+    const billId=requireText(p.billId,"Supplier bill ID"),paymentId=requireText(p.paymentId,"Payment ID");
+    const value=requirePositiveAmount(p.amount,"Payment allocation");
+    return {...p,amount:round(value),billId,paymentId,billRef:doc(db,base+"/purchasing/bills/records/"+billId),paymentRef:doc(db,base+"/purchasing/payments/records/"+paymentId)};
   });
   if(new Set(entries.map(x=>x.billId)).size!==entries.length||new Set(entries.map(x=>x.paymentId)).size!==entries.length) {
     throw new Error("Duplicate bills or payment IDs are not allowed in one payment run.");

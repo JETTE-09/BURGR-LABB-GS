@@ -1,13 +1,11 @@
 import { buildRecordScope } from "../config/recordSchema.js";
+import { requireActorUid, requireTimestamp } from "./recordValidation.js";
 
 export function buildRecordMetadata({
   actorUid, timestamp, existing = null, branchId, branchName, branch, branchCode
 }) {
-  const actor = String(actorUid || "").trim();
-  if (!actor) throw new Error("Record metadata requires an actor UID.");
-  if (timestamp === undefined || timestamp === null) {
-    throw new Error("Record metadata requires a timestamp.");
-  }
+  const actor = requireActorUid(actorUid);
+  requireTimestamp(timestamp, "Record metadata timestamp");
   return {
     ...buildRecordScope({ branchId, branchName, branch, branchCode }),
     createdAt: existing?.createdAt ?? timestamp,

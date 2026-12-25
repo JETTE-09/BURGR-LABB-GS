@@ -1,4 +1,5 @@
 import { buildRecordScope } from "../config/recordSchema.js";
+import { requireActorUid, requireText, requireTimestamp } from "./recordValidation.js";
 
 const OPTIONAL_AUDIT_FIELDS = Object.freeze([
   "terminalId", "shiftId", "managerApprovalId", "oldValue", "newValue",
@@ -9,20 +10,20 @@ export function buildAuditRecord({
   action, entityType, entityId, actorUid, sourceModule, createdAt,
   details = {}, branchId, branchName, branch, branchCode, ...optional
 }) {
-  if (![action, entityType, entityId, actorUid, sourceModule].every(value => typeof value === "string" && value.trim())) {
-    throw new Error("Audit records require action, entity type, entity ID, actor UID, and source module.");
-  }
-  if (createdAt === undefined || createdAt === null) {
-    throw new Error("Audit records require a creation timestamp.");
-  }
+  const cleanAction = requireText(action, "Audit action");
+  const cleanEntityType = requireText(entityType, "Audit entity type");
+  const cleanEntityId = requireText(entityId, "Audit entity ID");
+  const actor = requireActorUid(actorUid);
+  const cleanSourceModule = requireText(sourceModule, "Audit source module");
+  requireTimestamp(createdAt, "Audit creation timestamp");
   const record = {
     ...buildRecordScope({ branchId, branchName, branch, branchCode }),
-    action: action.trim(),
-    entityType: entityType.trim(),
-    entityId: entityId.trim(),
-    actorUid: actorUid.trim(),
-    createdBy: actorUid.trim(),
-    sourceModule: sourceModule.trim(),
+    action: cleanAction,
+    entityType: cleanEntityType,
+    entityId: cleanEntityId,
+    actorUid: actor,
+    createdBy: actor,
+    sourceModule: cleanSourceModule,
     details: details && typeof details === "object" ? details : {},
     createdAt
   };
