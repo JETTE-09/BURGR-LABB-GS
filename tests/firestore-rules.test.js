@@ -231,33 +231,6 @@ test('cashier can complete an order with a linked stock deduction and movement',
   }));
 });
 
-  await assertSucceeds(runTransaction(db, async tx => {
-    await tx.get(sales);
-    await tx.get(kitchen);
-    await tx.get(item);
-    const now = new Date();
-    tx.update(sales, {
-      status: 'completed', completedBy: 'cashier',
-      completedAt: now, updatedAt: now
-    });
-    tx.update(kitchen, {
-      status: 'completed', completedBy: 'cashier',
-      completedAt: now, updatedAt: now
-    });
-    tx.update(item, {
-      stockOnHand: 4, updatedAt: now, updatedBy: 'cashier',
-      lastSaleOrderId: orderId,
-      lastSaleMovementId: `sale_${orderId}`
-    });
-    tx.set(movement, {
-      type: 'sale', quantityBefore: 5, quantityChange: -1,
-      quantityAfter: 4, salesOrderId: orderId, productId: itemId,
-      actorUid: 'cashier', createdAt: now
-    });
-  }));
-});
-
-
 test('audit log entries are append-only and actor identity cannot be spoofed', async () => {
   const db = env.authenticatedContext('owner').firestore();
   const ref = doc(db, `stores/${store}/auditLogs/owner-audit-test`);
