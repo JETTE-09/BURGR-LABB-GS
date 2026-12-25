@@ -1,4 +1,5 @@
 import { assertStoreId } from "../config/store.js";
+import { resolveEntityId } from "../config/recordIdentity.js";
 import {
   collection, doc, runTransaction, serverTimestamp
 } from "firebase/firestore";
@@ -126,7 +127,7 @@ export async function postSaleToLedger({
       terminalId, shiftId: shiftId || null, zCounter: null,
       openedAt: sale.createdAt || null, paidAt: serverTimestamp(),
       cashierId: actorUid, serverId: sale.createdBy || null,
-      tableId: sale.tableNumber || null, customerId: customerId || sale.guestId || null,
+      tableId: sale.tableNumber || null, customerId: resolveEntityId("customer", { customerId, guestId: sale.guestId }),
       customerName: sale.customerName || null,
       status: "completed", channel: channel || sale.serviceType || "POS",
       guestCount: Number.isInteger(guestCount) && guestCount>0 ? guestCount : null,
