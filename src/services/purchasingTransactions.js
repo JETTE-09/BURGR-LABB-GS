@@ -3,6 +3,7 @@ import { RECEIVABLE_PURCHASE_ORDER_STATUSES, BLOCKED_SUPPLIER_BILL_PAYMENT_STATU
 import { assertStoreId } from "../config/store.js";
 import { resolveEntityId } from "../config/recordIdentity.js";
 import { buildAuditRecord } from "./auditRecords.js";
+import { buildRecordMetadata } from "./recordMetadata.js";
 const round = n => Number(Number(n || 0).toFixed(4));
 const clean = value => String(value || "").trim();
 
@@ -57,13 +58,13 @@ export async function postGoodsReceipt({db,store,orderId=null,receiptId,lines,ac
       status=closed?(poLines.some(l=>Number(l.cancelledQty||0)>0)?"closed":"fully_received"):partial?"partially_received":order.status;
       tx.update(orderRef,{lines:poLines,status,updatedAt:serverTimestamp(),updatedBy:actorUid,lastGrnId:receiptId});
     }
-    tx.set(receiptRef,{receiptId,grnNumber:receiptId,purchaseOrderId:orderId,supplierId,supplierName:supplier?.name||order.supplierName||"",direct,lines:receiptLines,acceptedTotal:round(acceptedTotal),invoiceNumber:invoice.number||"",invoiceDate:invoice.date||receivedAt.slice(0,10),invoiceAmount:Number(invoice.amount||acceptedTotal),paymentMode,receivedAt,notes,attachments,receivedBy:actorUid,createdAt:serverTimestamp(),status:"confirmed"});
+    tx.set(receiptRef,{receiptId,grnNumber:receiptId,purchaseOrderId:orderId,supplierId,supplierName:supplier?.name||order.supplierName||"",direct,lines:receiptLines,acceptedTotal:round(acceptedTotal),invoiceNumber:invoice.number||"",invoiceDate:invoice.date||receivedAt.slice(0,10),invoiceAmount:Number(invoice.amount||acceptedTotal),paymentMode,receivedAt,notes,attachments,receivedBy:actorUid,...buildRecordMetadata({actorUid,timestamp:serverTimestamp()}),status:"confirmed"});
     const auditRef=doc(collection(db,"stores",store,"auditLogs"));
     tx.set(auditRef,buildAuditRecord({entityType:"goods_receipt",entityId:receiptId,action:"grn_confirmed",actorUid,oldValue:null,newValue:{purchaseOrderId:orderId,supplierId,acceptedTotal:round(acceptedTotal),direct},details:{purchaseOrderId:orderId,supplierId,acceptedTotal:round(acceptedTotal),direct},sourceModule:"purchasing",createdAt:serverTimestamp()}));
     if(invoice.number&&paymentMode!=="COD"&&paymentMode!=="Petty Cash"){
       const billId=invoice.id||receiptId,billRef=doc(db,...root,"bills","records",billId),days=Number(invoice.termsDays||0),due=new Date((invoice.date||receivedAt.slice(0,10))+"T12:00:00");
       due.setDate(due.getDate()+days);
-      tx.set(billRef,{supplierId,supplierName:supplier?.name||order.supplierName||"",purchaseOrderId:orderId,grnId:receiptId,invoiceNumber:invoice.number,invoiceDate:invoice.date||receivedAt.slice(0,10),dueDate:due.toISOString().slice(0,10),amount:Number(invoice.amount||acceptedTotal),matchedAmount:round(acceptedTotal),paidAmount:0,balance:Number(invoice.amount||acceptedTotal),status:"unpaid",createdBy:actorUid,createdAt:serverTimestamp()});
+      tx.set(billRef,{supplierId,supplierName:supplier?.name||order.supplierName||"",purchaseOrderId:orderId,grnId:receiptId,invoiceNumber:invoice.number,invoiceDate:invoice.date||receivedAt.slice(0,10),dueDate:due.toISOString().slice(0,10),amount:Number(invoice.amount||acceptedTotal),matchedAmount:round(acceptedTotal),paidAmount:0,balance:Number(invoice.amount||acceptedTotal),status:"unpaid",...buildRecordMetadata({actorUid,timestamp:serverTimestamp()})});
     }
     return {duplicate:false,acceptedTotal:round(acceptedTotal),status,receiptId};
   });
@@ -84,7 +85,7 @@ export async function recordSupplierPayment({db,store,billId,amount,paymentId,pa
     if(BLOCKED_SUPPLIER_BILL_PAYMENT_STATUSES.includes(String(bill.status||"").toLowerCase()))throw new Error("A disputed, draft or unapproved bill cannot be paid.");
     if(!Number.isFinite(total)||total<=0||value>total-paid+0.000001)throw new Error("Payment exceeds the bill's outstanding balance.");
     const next=paid+value;tx.update(billRef,{paidAmount:next,balance:Math.max(0,total-next),status:next>=total-0.000001?"paid":"partially_paid",updatedAt:serverTimestamp(),updatedBy:actorUid});
-    tx.set(paymentRef,{billId,supplierId:resolveEntityId("supplier", bill),supplierName:bill.supplierName||"",amount:value,paymentDate:paymentDate||null,method:method||"",reference:reference||"",actorUid,createdAt:serverTimestamp()});
+    tx.set(paymentRef,{billId,supplierId:resolveEntityId("supplier", bill),supplierName:bill.supplierName||"",amount:value,paymentDate:paymentDate||null,method:method||"",reference:reference||"",actorUid,...buildRecordMetadata({actorUid,timestamp:serverTimestamp()})});
     const auditRef=doc(collection(db,"stores/"+store+"/auditLogs"));
     tx.set(auditRef,buildAuditRecord({entityType:"supplier_bill",entityId:billId,action:"supplier_bill_payment_recorded",actorUid,details:{paymentId,amount:value,method:method||""},sourceModule:"purchasing",createdAt:serverTimestamp()}));
     return {duplicate:false,balance:Math.max(0,total-next)};
@@ -141,7 +142,7 @@ export async function recordSupplierPaymentBatch({
     entries.forEach((p,i)=>{
       const bill=billSnaps[i].data(),paid=Number(bill.paidAmount||0)+p.amount,balance=round(Math.max(0,Number(bill.amount||0)-paid));
       tx.update(p.billRef,{paidAmount:round(paid),balance,status:balance<=0.009?"paid":"partially_paid",updatedAt:serverTimestamp(),updatedBy:actorUid});
-      tx.set(p.paymentRef,{billId:p.billId,supplierId:bill.supplierId||null,supplierName:bill.supplierName||"",amount:p.amount,paymentDate:paymentDate||null,method,reference:clean(reference),actorUid,paymentRunId:runId,createdAt:serverTimestamp()});
+      tx.set(p.paymentRef,{billId:p.billId,supplierId:bill.supplierId||null,supplierName:bill.supplierName||"",amount:p.amount,paymentDate:paymentDate||null,method,reference:clean(reference),actorUid,paymentRunId:runId,...buildRecordMetadata({actorUid,timestamp:serverTimestamp()})});
     });
     tx.set(safeRef,{balance:round(safeAmount-total),updatedAt:serverTimestamp(),updatedBy:actorUid},{merge:true});
     tx.set(runRef,{runId,method,paymentDate:paymentDate||null,reference:clean(reference),billIds:entries.map(p=>p.billId),paymentIds:entries.map(p=>p.paymentId),total,status:"posted",actorUid,createdAt:serverTimestamp()});
