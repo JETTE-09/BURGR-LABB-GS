@@ -49,7 +49,7 @@ export default function AccountingTaxCommandCenter(){
    watch(["finance","expenses","records"],E,"Operating expenses");
    watch(["finance","cashReadings","records"],R,"Cash readings");
    watch(["finance","cashSessions","records"],S,"Cash sessions");
-   watch(["finance","accountingSettings"],s=>setSettings(s.exists()?s.data():null),"Accounting settings");
+   const settingsStop=onSnapshot(doc(db,...ROOT,"finance","accountingSettings"),snap=>{setSettings(snap.exists()?snap.data():null);Sync(new Date());Load(false);},e=>{Err("Accounting settings: "+e.message);Load(false);});stops.push(settingsStop);
    if(purchasing){watch(["purchasing","bills","records"],Bi,"Supplier bills");watch(["purchasing","payments","records"],Pa,"Supplier payments");watch(["purchasing","receipts","records"],G,"Goods receipts");}else{Bi([]);Pa([]);G([]);}
    if(inventory)watch(["inventory","waste","records"],W,"Waste records");else W([]);
    if(owner)watch(["workforce","payroll","runs"],Py,"Payroll runs");else Py([]);
