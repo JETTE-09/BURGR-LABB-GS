@@ -4,6 +4,7 @@ import {
 import { resolveBranchIdentity } from "../config/branch.js";
 import { CASH_SHIFT_TRANSITIONS } from "../config/transactionLifecycle.js";
 import { assertStoreId } from "../config/store.js";
+import { buildAuditRecord } from "./auditRecords.js";
 
 const round = value => Number(Number(value || 0).toFixed(2));
 const clean = value => String(value || "").trim();
@@ -48,7 +49,7 @@ function assertMoney(value,label="Amount") {
 function audit(tx,db,store,{action,entityType,entityId,actorUid,terminalId,shiftId,managerApprovalId=null,details={}}) {
   assertStoreId(store);
   const ref=doc(collection(db,`stores/${store}/auditLogs`));
-  tx.set(ref,{action,entityType,entityId,actorUid,terminalId:terminalId||null,shiftId:shiftId||null,managerApprovalId,details,createdAt:serverTimestamp()});
+  tx.set(ref,buildAuditRecord({action,entityType,entityId,actorUid,terminalId:terminalId||null,shiftId:shiftId||null,managerApprovalId,details,createdAt:serverTimestamp()}));
 }
 function sessionPath(db,store,id){assertStoreId(store);return doc(db,`stores/${store}/finance/cashSessions/records/${id}`);}
 function movementPath(db,store,id){assertStoreId(store);return doc(db,`stores/${store}/finance/cashMovements/records/${id}`);}
