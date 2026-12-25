@@ -368,5 +368,8 @@ test("Kitchen Display consumes live POS tickets and renders modifiers and add-on
   assert.match(source, /t\.items\|\|t\.ticketItems/);
   assert.match(source, /\[\.\.\.\(i\.modifiers\|\|\[\]\),\.\.\.\(i\.addOns\|\|\[\]\)\]\.map/);
   assert.match(source, /i\.notes/);
+  assert.match(source, /i\.removals/);
+  assert.match(source, /m\.quantity/);
+  assert.match(source, /t\.queueReference/);
   assert.match(source, /channelOf\(t\)/);
 });
