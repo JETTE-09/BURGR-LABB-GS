@@ -1,10 +1,10 @@
 import React,{useEffect,useMemo,useState} from "react";
 import {collection,doc,onSnapshot} from "firebase/firestore";
 import {auth,db} from "../firebase";
-import { STORE_ID } from "../config/store";
+import { STORE_ID, STORE_ROOT } from "../config/store";
 import {Activity,BarChart3,CalendarDays,Download,Filter,PanelLeftClose,PanelLeftOpen,Printer,RefreshCw,Save,Search,ShieldAlert,SlidersHorizontal,Table2} from "lucide-react";
 import "./business-report-performance.css";
-const ROOT = ["stores", STORE_ID],money=n=>"₱"+Number(n||0).toLocaleString("en-PH",{minimumFractionDigits:2,maximumFractionDigits:2}),num=n=>Number(n||0),stamp=v=>v?.toDate?v.toDate():v instanceof Date?v:(typeof v==="string"||typeof v==="number"?new Date(v):null),day=v=>{const d=stamp(v);return d&&!Number.isNaN(d.getTime())?d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"):"";},dateNow=()=>new Date().toLocaleDateString("en-CA");
+const ROOT = STORE_ROOT,money=n=>"₱"+Number(n||0).toLocaleString("en-PH",{minimumFractionDigits:2,maximumFractionDigits:2}),num=n=>Number(n||0),stamp=v=>v?.toDate?v.toDate():v instanceof Date?v:(typeof v==="string"||typeof v==="number"?new Date(v):null),day=v=>{const d=stamp(v);return d&&!Number.isNaN(d.getTime())?d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"):"";},dateNow=()=>new Date().toLocaleDateString("en-CA");
 const FAMILIES=[["sales","Sales & Channels"],["menu","Menu Engineering (BCG)"],["prime","Prime Cost & Margins"],["labor","Labor & Productivity"],["stock","Inventory, Waste & Shrinkage"],["tax","Tax, Discounts & Refunds"],["customers","Customers & Loyalty"]];
 const CATALOG=[["Core Startup Reports",["Hourly Burger & Fry Pace","Channel Net Margin","Modifier Attach & Swap Rates","Patty / Bun / Oil Yield & Variance"]],["Financial & Compliance",["Sales vs. Z-Reading Tie-Out","Statutory Reliefs (SC / PWD)","EWT & Tax Summary","Aggregator Payout Lag"]],["Expansion Ready",["Combo vs. A-La-Carte Mix","Shakes & Drinks Margin","Chicken & Sides Performance","Catering & Group Events","Multi-Branch Rank"]]];
 const channels=["Dine-In","Takeout","Pickup","In-House Delivery","GrabFood","Foodpanda"];
