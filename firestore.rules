@@ -156,6 +156,7 @@ service cloud.firestore {
         && adjustment.originalDocumentNumber == ledger.ledgerDocumentNumber
         && ledger.transactionId == orderId
         && ledger.status == 'completed'
+        && ledger.amountDue == due
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'paymentStatus', 'refundStatus', 'amountRefunded', 'netPaid',
           'lastRefundId', 'lastRefundAmount', 'lastRefundMethod', 'lastRefundReference',
