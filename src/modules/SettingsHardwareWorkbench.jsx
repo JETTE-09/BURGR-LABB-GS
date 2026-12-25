@@ -1,9 +1,10 @@
 import React,{useEffect,useMemo,useState} from "react";
 import {collection,doc,getDoc,limit,onSnapshot,orderBy,query,serverTimestamp,setDoc} from "firebase/firestore";
 import {auth,db} from "../firebase";
+import { STORE_ID } from "../config/store";
 import {Activity,AlertTriangle,ArrowDownToLine,Building2,Check,ChevronRight,Clock3,FileText,HardDrive,Info,Monitor,Network,Plus,Printer,RotateCcw,Save,Search,ShieldCheck,Smartphone,Wifi,X} from "lucide-react";
 import "./settings-hardware-workbench.css";
-const STORE="burgr-labb",ROOT=["stores",STORE];
+const STORE = STORE_ID, ROOT = ["stores", STORE];
 const NAV=[
 ["business","Business & Compliance","Store profile & identity"],["tax","Business & Compliance","Tax & statutory reliefs"],["numbering","Business & Compliance","Receipt & Z-day numbering"],["hours","Business & Compliance","Operating hours & cutoffs"],["pos","POS & Menu Behavior","POS behavior & modifiers"],["channels","POS & Menu Behavior","Channels & fulfillment"],["routing","Kitchen & Expansion Stations","Station routing"],["printers","Hardware Fleet","Printers & cash drawers"],["kds","Hardware Fleet","KDS displays & stations"],["devices","Hardware Fleet","Registered terminals"],["connectivity","Connectivity & Integrations","Network & offline sync"],["integrations","Connectivity & Integrations","Delivery & integrations"]
 ];
