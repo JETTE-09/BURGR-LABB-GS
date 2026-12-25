@@ -1,9 +1,10 @@
 import React,{useEffect,useMemo,useState} from "react";
 import {auth,db} from "../firebase";
+import { STORE_ID } from "../config/store";
 import {collection,doc,onSnapshot,runTransaction,serverTimestamp,Timestamp,updateDoc} from "firebase/firestore";
 import {AlertTriangle,Bell,BellOff,ChefHat,Clock3,Expand,Flame,GlassWater,LockKeyhole,Package,PackageCheck,Pause,Printer,RefreshCw,Search,ShieldAlert,Snowflake,Undo2,Utensils,Volume2,VolumeX,X} from "lucide-react";
 import "./kds-display.css";
-const STORE="burgr-labb";
+const STORE = STORE_ID;
 const STATIONS=[["all","All / Expo",ChefHat],["grill","Grill",Flame],["fryer","Fryer",Utensils],["drinks","Drinks & Shakes",GlassWater],["cold","Cold / Prep",Snowflake],["packaging","Packaging",Package]];
 const CHANNELS=["All","Dine-In","Takeout","Pickup","In-House Delivery","GrabFood","Foodpanda"];
 const words=v=>String(v||"").toLowerCase(),ms=v=>v?.toMillis?.()||0;
