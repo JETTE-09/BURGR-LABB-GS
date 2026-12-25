@@ -95,14 +95,8 @@ test("deducts recipe ingredients and records a movement", async () => {
   const sale = await read(f, `sales/${f.id}`);
   const kitchen = await read(f, `kitchen/${f.id}`);
   assert.equal(sale.updatedBy, "manager");
-  assert.equal(sale.createdBy, "manager");
-  assert.ok(sale.createdAt);
-  assert.ok(sale.updatedAt);
   assert.equal(sale.completedBy, "manager");
   assert.equal(kitchen.updatedBy, "manager");
-  assert.equal(kitchen.createdBy, "manager");
-  assert.ok(kitchen.createdAt);
-  assert.ok(kitchen.updatedAt);
   const audit = await getDocs(collection(f.db, `${f.base}/auditLogs`));
   assert.ok(audit.docs.some(item => item.data().action === "order_status_changed" && item.data().entityId === f.id && item.data().actorUid === "manager" && item.data().sourceModule === "sales-kitchen"));
   const movements = await getDocs(collection(f.db, `${f.base}/inventory/${f.ingredientId}/movements`));

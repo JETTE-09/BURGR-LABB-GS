@@ -5,7 +5,6 @@ import { ORDER_STATUSES, ORDER_TRANSITIONS } from "../config/transactionLifecycl
 import { assertStoreId } from "../config/store.js";
 import { resolveEntityId } from "../config/recordIdentity.js";
 import { buildAuditRecord } from "./auditRecords.js";
-import { buildRecordMetadata } from "./recordMetadata.js";
 
 export async function updateOrderStatusTransaction({
   db, store, orderId, status, actorUid = null
@@ -35,11 +34,10 @@ export async function updateOrderStatusTransaction({
 
     if (currentStatus === "completed") {
       if (kitchenSnap.data().status !== "completed") {
-        const now = serverTimestamp();
         tx.update(kitchenRef, {
           status: "completed",
-          completedAt: current.completedAt || now,
-          ...buildRecordMetadata({ actorUid, timestamp: now, existing: kitchenSnap.data() })
+          completedAt: current.completedAt || serverTimestamp(),
+          updatedAt: serverTimestamp()
         });
       }
       return "already-completed";
@@ -138,7 +136,7 @@ export async function updateOrderStatusTransaction({
         if (stock < amount)
           throw new Error(`Insufficient ${material.name || id}. Available: ${stock}; required: ${amount}.`);
         deductions.push({
-          ref: ingredientRefs[index], id, name: material.name || id, existing: material,
+          ref: ingredientRefs[index], id, name: material.name || id,
           before: stock, amount, after: stock - amount,
           unit: material.unit || "", type: "recipe_sale"
         });
@@ -153,7 +151,7 @@ export async function updateOrderStatusTransaction({
         if (stock < item.quantity)
           throw new Error(`Insufficient stock for ${item.name}. Available: ${stock}; required: ${item.quantity}.`);
         deductions.push({
-          ref: menuRefs[index], id: item.id, name: item.name, existing: snap.data(),
+          ref: menuRefs[index], id: item.id, name: item.name,
           before: stock, amount: item.quantity, after: stock - item.quantity,
           unit: "", type: "sale"
         });
@@ -165,7 +163,8 @@ export async function updateOrderStatusTransaction({
         ));
         tx.update(item.ref, {
           stockOnHand: item.after,
-          ...buildRecordMetadata({ actorUid, timestamp: now, existing: item.existing })
+          updatedAt: now,
+          updatedBy: actorUid
         });
         tx.set(movementRef, {
           type: item.type,
@@ -176,20 +175,14 @@ export async function updateOrderStatusTransaction({
           reason: `Completed order ${current.orderNumber || orderId}`,
           salesOrderId: orderId,
           actorUid,
-          ...buildRecordMetadata({ actorUid, timestamp: now })
+          createdAt: now
         });
       }
       updates.completedAt = now;
     }
 
-    tx.update(salesRef, {
-      ...updates,
-      ...buildRecordMetadata({ actorUid, timestamp: now, existing: current })
-    });
-    tx.update(kitchenRef, {
-      ...updates,
-      ...buildRecordMetadata({ actorUid, timestamp: now, existing: kitchenSnap.data() })
-    });
+    tx.update(salesRef, updates);
+    tx.update(kitchenRef, updates);
     const auditRef = doc(collection(db, "stores", store, "auditLogs"));
     tx.set(auditRef, buildAuditRecord({
       action: "order_status_changed", entityType: "sales_order", entityId: transactionId,
