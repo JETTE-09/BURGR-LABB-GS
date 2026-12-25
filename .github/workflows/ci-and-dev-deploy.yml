@@ -32,6 +32,8 @@ jobs:
         run: npm run test:transactions
       - name: Firestore rules tests
         run: npm run test:rules:emulator
+      - name: Workforce transaction and audit tests
+        run: npm run test:workforce
       - name: Loyalty tests
         run: npm run test:loyalty
       - name: Loyalty rule unit tests
