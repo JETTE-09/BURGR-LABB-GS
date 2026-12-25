@@ -46,7 +46,7 @@ function tenderSnapshot(input) {
 function lineSnapshot(item) {
   const quantity = Number(item.quantity || 0);
   if (!Number.isInteger(quantity) || quantity <= 0) throw new Error("Sale line quantity must be a positive whole number.");
-  const unitPrice = money(item.price ?? item.unitPrice, "Unit price");
+  const unitPrice = money(item.basePrice ?? item.price ?? item.unitPrice, "Unit price");
   const recipeCost = (Array.isArray(item.recipe) ? item.recipe : []).reduce((sum, part) => {
     const qty = Number(part.quantity || 0);
     const cost = Number(part.unitCost ?? part.costPerUnit ?? 0);
@@ -55,9 +55,16 @@ function lineSnapshot(item) {
   const hasCost = (item.unitCogs !== undefined && item.unitCogs !== null && Number.isFinite(Number(item.unitCogs)) && Number(item.unitCogs) >= 0) || (Array.isArray(item.recipe) && item.recipe.length > 0 && item.recipe.every(p => { const cost=p.unitCost ?? p.costPerUnit; return cost !== undefined && cost !== null && Number.isFinite(Number(cost)) && Number(cost) >= 0; }));
   const unitCogs = hasCost ? money(item.unitCogs ?? recipeCost, "Unit COGS") : null;
   const modifiers = (Array.isArray(item.modifiers) ? item.modifiers : []).map(m => ({
-    name: text(m.name), price: money(m.price || 0, "Modifier price")
+    name: text(m.name), price: money(m.priceDelta ?? m.price ?? 0, "Modifier price")
   }));
-  const modifierPrice = round(modifiers.reduce((sum,m)=>sum+m.price,0));
+  const addOns = (Array.isArray(item.addOns) ? item.addOns : []).map(a => ({
+    name: text(a.name), quantity: Math.max(0, Number(a.quantity || 0)),
+    price: money(a.price || 0, "Add-on price")
+  }));
+  const modifierPrice = round(
+    modifiers.reduce((sum,m)=>sum+m.price,0) +
+    addOns.reduce((sum,a)=>sum+a.price*a.quantity,0)
+  );
   const lineGross = money(item.gross_amount ?? quantity*(unitPrice+modifierPrice), "Line gross");
   const discountAmount = money(item.discount_amount || 0, "Line discount");
   if (discountAmount > lineGross + 0.001) throw new Error("Line discount cannot exceed line gross.");
