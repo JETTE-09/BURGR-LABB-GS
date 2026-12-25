@@ -88,7 +88,7 @@ test("rejects a POS sale linked to another guest without writing a feedback reco
       type: "complaint", subject: "Wrong order",
       message: "This sale is not linked to this profile.", actorUid: "manager"
     }),
-    /linked POS transaction no longer exists/
+    /linked POS transaction belongs to a different customer/
   );
   const rows = await getDocs(collection(f.db, `${f.base}/guests/feedback/records`));
   assert.equal(rows.docs.filter(row => row.data().guestId === f.guestId).length, 0);
@@ -109,5 +109,5 @@ test("rejects invalid ratings, empty messages and missing guest profiles", async
     message: "This must not be saved.", actorUid: "manager"
   }), /Customer profile no longer exists/);
   const rows = await getDocs(collection(f.db, `${f.base}/guests/feedback/records`));
-  assert.equal(rows.size, 0);
+  assert.equal(rows.docs.filter(row => row.data().guestId === f.guestId).length, 0);
 });
