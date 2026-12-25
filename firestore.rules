@@ -572,6 +572,64 @@ service cloud.firestore {
         && request.resource.data.taxRegime in ['vat_registered', 'non_vat', 'bmbe'];
       allow delete: if false;
     }
+    function accountingPeriodPath(storeId, periodId) {
+      return /databases/$(database)/documents/stores/$(storeId)/finance/accounting/periodLocks/records/$(periodId);
+    }
+
+    function accountingPeriodOpen(storeId, periodId) {
+      return !exists(accountingPeriodPath(storeId, periodId))
+        || get(accountingPeriodPath(storeId, periodId)).data.status != 'locked';
+    }
+
+    match /stores/{storeId}/finance/accounting/journals/records/{journalId} {
+      allow read: if permitted(storeId, 'finance', 'read');
+      allow create: if permitted(storeId, 'finance', 'write')
+        && managerOrOwner(storeId)
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.status == 'draft'
+        && request.resource.data.periodId is string
+        && request.resource.data.memo is string
+        && request.resource.data.memo.size() > 0
+        && request.resource.data.reference is string
+        && request.resource.data.reference.size() > 0
+        && request.resource.data.lines is list
+        && request.resource.data.lines.size() >= 2
+        && request.resource.data.debitTotal is number
+        && request.resource.data.creditTotal is number
+        && request.resource.data.debitTotal > 0
+        && request.resource.data.debitTotal == request.resource.data.creditTotal
+        && accountingPeriodOpen(storeId, request.resource.data.periodId);
+      allow update: if permitted(storeId, 'finance', 'write')
+        && managerOrOwner(storeId)
+        && resource.data.status == 'draft'
+        && request.resource.data.status == 'posted'
+        && request.resource.data.postedBy == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'postedBy', 'postedAt', 'updatedAt'
+        ])
+        && accountingPeriodOpen(storeId, resource.data.periodId);
+      allow delete: if false;
+    }
+
+    match /stores/{storeId}/finance/accounting/periodLocks/records/{periodId} {
+      allow read: if permitted(storeId, 'finance', 'read');
+      allow create: if permitted(storeId, 'finance', 'write')
+        && managerOrOwner(storeId)
+        && request.resource.data.periodId == periodId
+        && request.resource.data.status == 'locked'
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.updatedBy == request.auth.uid;
+      allow update: if permitted(storeId, 'finance', 'write')
+        && managerOrOwner(storeId)
+        && request.resource.data.periodId == periodId
+        && request.resource.data.status in ['locked', 'unlocked']
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
     match /stores/{storeId}/finance/{doc=**} {
       allow read: if permitted(storeId, 'finance', 'read');
       allow write: if false;
