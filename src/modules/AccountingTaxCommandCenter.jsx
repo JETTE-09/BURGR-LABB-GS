@@ -1,11 +1,11 @@
 import React,{useEffect,useState} from "react";
 import {addDoc,collection,doc,onSnapshot,serverTimestamp,updateDoc,setDoc} from "firebase/firestore";
 import {auth,db} from "../firebase";
-import { STORE_ID } from "../config/store";
+import { STORE_ID, STORE_ROOT } from "../config/store";
 import {Activity,BookOpen,CalendarDays,CheckCircle2,ChevronRight,Download,FileText,History,LockKeyhole,Plus,RefreshCw,Search,ShieldAlert,UnlockKeyhole,Wallet,X} from "lucide-react";
 import "./accounting-tax-command-center.css";
 
-const STORE = STORE_ID, ROOT = ["stores", STORE];
+const STORE = STORE_ID, ROOT = STORE_ROOT;
 const MODES=[["journals","Journal Entries"],["accounts","Chart of Accounts"],["trial","Trial Balance"],["statements","Financial Statements"],["tax","Tax & BIR Schedules"],["close","Period Close & Locks"]];
 const ACCOUNTS=[
 ["1000","Assets","Cash on Hand / Register Floats"],["1010","Assets","Back-Office Safe"],["1020","Assets","Bank Accounts"],["1030","Assets","E-Wallet Clearing — GCash / Maya"],["1040","Assets","Delivery App Receivables"],["1050","Assets","House Account Receivables"],["1100","Assets","Raw & Sub-Recipe Inventory"],["1500","Assets","Equipment & Leasehold Improvements"],
