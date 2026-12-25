@@ -138,10 +138,10 @@ test("audit records share required actor, entity, details and timestamp fields",
   const createdAt = { serverTimestamp: true };
   assert.deepEqual(buildAuditRecord({
     action: "record_created", entityType: "customer", entityId: "customer-1",
-    actorUid: "employee-1", createdAt, details: { source: "POS" }, sourceModule: "sales"
+    actorUid: "employee-1", createdAt, details: { source: "POS" }, sourceModule: "sales", exportFormat: "CSV", exportedEventCount: 4
   }), {
     action: "record_created", entityType: "customer", entityId: "customer-1",
-    actorUid: "employee-1", createdAt, details: { source: "POS" }, schemaVersion: 1, sourceModule: "sales"
+    actorUid: "employee-1", createdAt, details: { source: "POS" }, schemaVersion: 1, sourceModule: "sales", exportFormat: "CSV", exportedEventCount: 4
   });
   assert.throws(() => buildAuditRecord({
     action: "record_created", entityType: "customer", entityId: "customer-1", createdAt
