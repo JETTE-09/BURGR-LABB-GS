@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import "./sales-kitchen-layout.css";
 import { auth, db } from "../firebase";
+import { notifyCompletedOrder } from "../services/customerPush.js";
 import { STORE_ID, STORE_ROOT } from "../config/store";
 import {
   collection, doc, onSnapshot, writeBatch, serverTimestamp, runTransaction, updateDoc
@@ -681,6 +682,9 @@ export default function SalesKitchen({ initialView = 'pos' }) {
           ...(status === "cancelled" ? { orderCancelledAt: now } : {})
         });
       });
+      if (status === "completed" && order.guestId) {
+        void notifyCompletedOrder(order.id);
+      }
 
       setMessage(
         status === "completed"
