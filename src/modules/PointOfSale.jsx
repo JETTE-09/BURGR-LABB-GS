@@ -3,6 +3,7 @@ import { auth, db } from "../firebase";
 import { STORE_ID, STORE_ROOT } from "../config/store";
 import { collection, doc, onSnapshot } from "firebase/firestore";
 import { createPosOrderTransaction } from "../services/posOrderTransactions.js";
+import { calculateOrderPromotions } from "../services/promotionEngine.js";
 import { Search, ShoppingBag, UserRound, Pause, Split, Printer, LockKeyhole, Plus, Minus, X, AlertTriangle, ChefHat } from "lucide-react";
 import "./point-of-sale.css";
 
@@ -22,7 +23,7 @@ const addOnGroupsFor = p => Array.isArray(p.addOnGroups) ? p.addOnGroups : Array
 const optionsFor = g => Array.isArray(g.options) ? g.options : Array.isArray(g.choices) ? g.choices : [];
 
 export default function PointOfSale() {
-  const [products,setProducts]=useState([]), [guests,setGuests]=useState([]), [tables,setTables]=useState([]);
+  const [products,setProducts]=useState([]), [guests,setGuests]=useState([]), [tables,setTables]=useState([]), [promotions,setPromotions]=useState([]);
   const [loading,setLoading]=useState(true), [error,setError]=useState("");
   const [channel,setChannel]=useState("Dine-In"), [search,setSearch]=useState(""), [category,setCategory]=useState("Burgers");
   const [availableOnly,setAvailableOnly]=useState(false), [cart,setCart]=useState([]), [selected,setSelected]=useState(null);
@@ -48,7 +49,8 @@ export default function PointOfSale() {
         setLoading(false);
       },e=>{setError("Menu access: "+e.message);setLoading(false)}),
       onSnapshot(collection(db,"stores",STORE,"guests"),snap=>setGuests(snap.docs.map(d=>({id:d.id,...d.data()}))),e=>setError("Customer access: "+e.message)),
-      onSnapshot(collection(db,"stores",STORE,"guests","tables","records"),snap=>setTables(snap.docs.map(d=>({id:d.id,...d.data()}))),e=>setError("Table access: "+e.message))
+      onSnapshot(collection(db,"stores",STORE,"guests","tables","records"),snap=>setTables(snap.docs.map(d=>({id:d.id,...d.data()}))),e=>setError("Table access: "+e.message)),
+      onSnapshot(collection(db,"stores",STORE,"promotions"),snap=>setPromotions(snap.docs.map(d=>({id:d.id,...d.data()}))),e=>setError("Promotion access: "+e.message))
     ];
     return ()=>stops.forEach(stop=>stop());
   },[channel]);
@@ -57,6 +59,8 @@ export default function PointOfSale() {
   const categories=useMemo(()=>["Burgers","Fries","Combos","Sides","Drinks & Shakes","Add-Ons","Desserts","Merchandise",...new Set(products.map(p=>p.category))].filter((x,i,a)=>a.indexOf(x)===i),[products]);
   const visible=useMemo(()=>products.filter(p=>(category==="All"||p.category.toLowerCase()===category.toLowerCase())&&(!search||p.name.toLowerCase().includes(search.toLowerCase()))&&(!availableOnly||(!p.outOfStock&&p.available>0))),[products,category,search,availableOnly]);
   const subtotal=cart.reduce((s,x)=>s+x.unitPrice*x.quantity,0);
+  const promotionPreview=useMemo(()=>calculateOrderPromotions(subtotal,promotions,[],new Date(),{channel,items:cart.map(line=>({id:line.id,category:line.category,price:line.unitPrice,quantity:line.quantity}))}),[subtotal,promotions,channel,cart]);
+  const estimatedTotal=Math.max(0,Number((subtotal-promotionPreview.discountAmount).toFixed(2)));
   const modalDelta=selected?Object.values(extras).reduce((s,x)=>s+Number(x.price||0)*x.quantity,0):0;
   const modalTotal=selected?(productPrice(selected,channel)+Object.values(choices).reduce((s,x)=>s+Number(x.priceDelta||0),0)+modalDelta)*modalQty:0;
 
@@ -123,7 +127,7 @@ export default function PointOfSale() {
       <aside className="np-check">
         <div className="np-check-head"><div><small>ACTIVE CHECK</small><h2>{table?"Table "+table:context||"New Order"}</h2><span>{auth.currentUser?.email||"Current cashier"} · {cart.reduce((n,x)=>n+x.quantity,0)} items</span></div><button onClick={()=>{if(cart.length&&window.confirm("Clear this check?"))setCart([])}}>Clear</button></div>
         <div className="np-lines">{cart.map(line=><article key={line.lineId} className="np-line"><button className="np-line-main" onClick={()=>openProduct({...products.find(p=>p.id===line.id),editLineId:line.lineId},line)}><strong>{line.quantity}× {line.name}</strong><span>{Object.values(line.choices||{}).map(x=>x.label||x.name).join(" · ")} {Object.entries(line.extras||{}).filter(([,v])=>v.quantity).map(([k,v])=>v.quantity+"× "+k).join(" · ")}</span><small>{line.removals?.map(x=>"No "+x).join(" · ")} {line.kitchenNote}</small></button><b>{money(line.unitPrice*line.quantity)}</b><div className="np-line-actions"><button onClick={()=>setCart(old=>old.map(x=>x.lineId===line.lineId?{...x,quantity:Math.max(1,x.quantity-1)}:x))}><Minus size={14}/></button><button onClick={()=>setCart(old=>old.map(x=>x.lineId===line.lineId?{...x,quantity:x.quantity+1}:x))}><Plus size={14}/></button><button onClick={()=>setCart(old=>old.filter(x=>x.lineId!==line.lineId))}><X size={14}/></button></div><small className="np-draft">DRAFT</small></article>)}</div>
-        <div className="np-total"><div><span>Subtotal</span><b>{money(subtotal)}</b></div><div><span>Discounts / tax</span><span>Set in checkout</span></div><div className="np-grand"><span>Total due</span><strong>{money(subtotal)}</strong></div></div>
+        <div className="np-total"><div><span>Subtotal</span><b>{money(subtotal)}</b></div><div><span>Eligible promotions</span><b>−{money(promotionPreview.discountAmount)}</b></div><div><span>Tax</span><span>Not configured</span></div><div className="np-grand"><span>Estimated total before tax</span><strong>{money(estimatedTotal)}</strong></div></div>
         <div className="np-check-actions"><button className="np-secondary" onClick={parkOrder} disabled={!cart.length}>Park check</button><button className="np-primary" onClick={fireToKitchen} disabled={!cart.length||busy}><ChefHat size={17}/>{busy?"Sending…":"Fire to Kitchen"}</button><button className="np-pay" onClick={()=>setNotice("Tender modal is the next POS implementation phase.")} disabled={!cart.length}>Pay / Checkout</button></div>
       </aside>
     </div>
