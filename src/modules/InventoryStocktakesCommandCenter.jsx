@@ -15,7 +15,7 @@ const money = value => "₱" + Number(value || 0).toLocaleString("en-PH", { mini
 const qty = (value, unit) => Number(value || 0).toLocaleString("en-PH", { maximumFractionDigits: 3 }) + " " + (unit || "unit");
 const dateLabel = value => value?.toDate ? value.toDate().toLocaleString() : "—";
 const rowZone = item => item.zone || "Unassigned";
-const costOf = item => Number.isFinite(Number(item.costPrice)) ? Number(item.costPrice) : null;
+const costOf = item => item.costPrice == null || item.costPrice === "" ? null : (Number.isFinite(Number(item.costPrice)) ? Number(item.costPrice) : null);
 
 export default function InventoryStocktakesCommandCenter() {
   const [items, setItems] = useState([]);
@@ -33,6 +33,7 @@ export default function InventoryStocktakesCommandCenter() {
   const [notice, setNotice] = useState("");
   const [countMode, setCountMode] = useState("Full Count");
   const [countZone, setCountZone] = useState("all");
+  const [countCategory, setCountCategory] = useState("all");
   const [countInputs, setCountInputs] = useState({});
   const [countNotes, setCountNotes] = useState({});
   const [adjustment, setAdjustment] = useState({ quantity: "", reason: "" });
@@ -77,7 +78,7 @@ export default function InventoryStocktakesCommandCenter() {
   const known = items.filter(x => typeof x.stockOnHand === "number");
   const lowCount = items.filter(x => getInventoryAlerts([x]).length > 0).length;
   const outCount = items.filter(x => Number(x.stockOnHand || 0) <= 0 && x.active !== false).length;
-  const valuation = items.reduce((sum, x) => sum + Number(x.stockOnHand || 0) * Number(x.costPrice || 0), 0);
+  const valuation = items.reduce((sum, x) => sum + Number(x.stockOnHand || 0) * Number(costOf(x) ?? 0), 0);
   const pending = counts.filter(x => x.status === "pending");
   const varianceTotal = counts.filter(x => x.status === "approved").slice(0,1).flatMap(x => x.rows || []).reduce((sum, row) => sum + (Number(row.physicalCount || 0) * Number(row.countToBase || 1) - Number(row.systemQty || 0)) * Number(row.unitCost || 0), 0);
   const lotRows = items.flatMap(item => (item.lots || item.batches || []).map(lot => ({ ...lot, itemName: item.name, itemId: item.id, unit: item.baseUnit || item.unit })));
@@ -126,7 +127,7 @@ export default function InventoryStocktakesCommandCenter() {
 
   async function submitCount(e) {
     e.preventDefault();
-    const rows = items.filter(item => countZone === "all" || rowZone(item) === countZone);
+    const rows = items.filter(item => (countZone === "all" || rowZone(item) === countZone) && (countMode !== "Category Count" || countCategory === "all" || item.category === countCategory));
     if (!rows.length) return setError("There are no SKUs in this count scope.");
     const entries = rows.map(item => ({
       itemId:item.id, itemName:item.name || item.id, zone:rowZone(item),
@@ -216,7 +217,7 @@ export default function InventoryStocktakesCommandCenter() {
   return <section className="isc-workspace">
     <header className="isc-topbar">
       <div className="isc-title"><div className="isc-eyebrow">INVENTORY CONTROL / LIVE LEDGER</div><h1>Inventory & Stocktakes</h1><p>Balances, counts, transfers and item-level movement history.</p></div>
-      <div className="isc-utilities"><button type="button" onClick={()=>setTab("counts")}><ClipboardCheck size={15}/> Start stocktake</button><button type="button" onClick={()=>setTab("par")}><SlidersHorizontal size={15}/> Reorder rules</button><button type="button" onClick={exportInventory}><Download size={15}/> Export</button></div>
+      <div className="isc-utilities"><button type="button" onClick={()=>setTab("counts")}><ClipboardCheck size={15}/> Start stocktake</button><button type="button" onClick={()=>setTab("par")}><SlidersHorizontal size={15}/> Reorder rules</button><button type="button" onClick={exportInventory}><Download size={15}/> Export ledger</button><button type="button" onClick={()=>window.print()}><ClipboardCheck size={15}/> Print</button></div>
       <div className="isc-tabrow">{TABS.map(([id,label])=><button type="button" key={id} className={tab===id?"active":""} onClick={()=>setTab(id)}>{label}</button>)}</div>
       <div className="isc-scope">
         <label><Warehouse size={14}/><select value={location} onChange={e=>setLocation(e.target.value)}><option value="all">All Locations</option>{ZONES.map(zone=><option key={zone}>{zone}</option>)}</select></label>
@@ -226,7 +227,7 @@ export default function InventoryStocktakesCommandCenter() {
     </header>
 
     <div className="isc-kpis">
-      <article><span>Total stock valuation</span><strong>{money(valuation)}</strong><small>Saved unit costs × on-hand quantities</small></article>
+      <article><span>Known-cost stock valuation</span><strong>{money(valuation)}</strong><small>Saved unit costs only; missing costs excluded</small></article>
       <article><span>Low / reorder alerts</span><strong>{lowCount}</strong><small>Based on configured reorder rules</small></article>
       <article><span>Active stockouts</span><strong>{outCount}</strong><small>Zero on-hand active SKUs</small></article>
       <article><span>Expiring / FEFO watch</span><strong>{lotRows.length}</strong><small>Only recorded lot / batch entries</small></article>
@@ -256,8 +257,8 @@ export default function InventoryStocktakesCommandCenter() {
 
         {tab==="counts" && <>
           <div className="isc-panel-head"><div><h2>Stocktake count sheet</h2><p>Blind count hides expected balances until manager review.</p></div><span>{items.length} live SKUs</span></div>
-          <div className="isc-count-toolbar"><label>Count type<select value={countMode} onChange={e=>setCountMode(e.target.value)}><option>Full Count</option><option>Zone Cycle Count</option><option>Category Count</option></select></label><label>Zone / scope<select value={countZone} onChange={e=>setCountZone(e.target.value)}><option value="all">All locations</option>{ZONES.map(z=><option key={z}>{z}</option>)}</select></label></div>
-          <form onSubmit={submitCount}><div className="isc-table-scroll"><table><thead><tr><th>Item / SKU</th><th>Storage zone</th><th>Count unit</th><th>Counted quantity</th><th>Quick note</th></tr></thead><tbody>{items.filter(x=>countZone==="all"||rowZone(x)===countZone).map(item=><tr key={item.id}><td><strong>{item.name}</strong><small>{item.sku || item.id}</small></td><td>{rowZone(item)}</td><td>{item.countUnit || item.unit || "unit"}</td><td><input aria-label={"Counted quantity "+item.name} type="number" min="0" step="any" value={countInputs[item.id] ?? ""} onChange={e=>setCountInputs(v=>({...v,[item.id]:e.target.value}))}/></td><td><input aria-label={"Count note "+item.name} value={countNotes[item.id] || ""} onChange={e=>setCountNotes(v=>({...v,[item.id]:e.target.value}))} placeholder="Optional note"/></td></tr>)}</tbody></table></div><button className="isc-primary" disabled={busy || !items.length}>{busy?"Submitting…":"Submit blind count for manager review"}</button></form>
+          <div className="isc-count-toolbar"><label>Count type<select value={countMode} onChange={e=>setCountMode(e.target.value)}><option>Full Count</option><option>Zone Cycle Count</option><option>Category Count</option></select></label><label>Category<select value={countCategory} onChange={e=>setCountCategory(e.target.value)}><option value="all">All categories</option>{[...new Set(items.map(x=>x.category).filter(Boolean))].sort().map(c=><option key={c}>{c}</option>)}</select></label><label>Zone / scope<select value={countZone} onChange={e=>setCountZone(e.target.value)}><option value="all">All locations</option>{ZONES.map(z=><option key={z}>{z}</option>)}</select></label></div>
+          <form onSubmit={submitCount}><div className="isc-table-scroll"><table><thead><tr><th>Item / SKU</th><th>Storage zone</th><th>Count unit</th><th>Counted quantity</th><th>Quick note</th></tr></thead><tbody>{items.filter(x=>(countZone==="all"||rowZone(x)===countZone)&&(countMode!=="Category Count"||countCategory==="all"||x.category===countCategory)).map(item=><tr key={item.id}><td><strong>{item.name}</strong><small>{item.sku || item.id}</small></td><td>{rowZone(item)}</td><td>{item.countUnit || item.unit || "unit"}</td><td><input aria-label={"Counted quantity "+item.name} type="number" min="0" step="any" value={countInputs[item.id] ?? ""} onChange={e=>setCountInputs(v=>({...v,[item.id]:e.target.value}))}/></td><td><input aria-label={"Count note "+item.name} value={countNotes[item.id] || ""} onChange={e=>setCountNotes(v=>({...v,[item.id]:e.target.value}))} placeholder="Optional note"/></td></tr>)}</tbody></table></div><button className="isc-primary" disabled={busy || !items.length}>{busy?"Submitting…":"Submit blind count for manager review"}</button></form>
         </>}
 
         {tab==="movements" && <>
