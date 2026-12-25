@@ -160,6 +160,7 @@ test("all known audit-writing modules use the shared versioned audit builder", (
     "src/modules/SettingsHardwareWorkbench.jsx",
     "src/modules/DataManagement.jsx",
     "src/modules/TransactionsSalesLedgerCommandCenter.jsx",
+    "src/modules/RecentOrdersReceipts.jsx",
     "src/modules/ExpensesPayablesCommandCenter.jsx",
     "src/modules/AccountingTaxCommandCenter.jsx",
     "src/modules/PurchasingCommandCenter.jsx",
