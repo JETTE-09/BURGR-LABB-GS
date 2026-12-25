@@ -21,8 +21,11 @@ if (expectedProjectId && config.projectId !== expectedProjectId) {
   );
 }
 
-if (!config.apiKey || !config.appId) {
-  throw new Error("Firebase configuration missing. Check .env.local.");
+const requiredConfig = ["apiKey", "authDomain", "projectId", "appId"];
+const missingConfig = requiredConfig.filter((key) => !config[key]);
+
+if (missingConfig.length) {
+  throw new Error(`Firebase configuration missing: ${missingConfig.join(", ")}. Check the environment file.`);
 }
 
 const app = initializeApp(config);
