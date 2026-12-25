@@ -311,12 +311,15 @@ export async function postSaleRefundTransaction({
     if (!saleSnap.exists() || !originalSnap.exists()) throw new Error("The original Sales and Ledger records must both exist.");
     const sale = saleSnap.data(), original = originalSnap.data();
     if (original.status !== "completed") throw new Error("Only a completed, posted sale can be refunded or voided.");
+    if (sale.ledgerRecordId && sale.ledgerRecordId !== transactionId) throw new Error("The Sales record points to a different ledger transaction.");
     if (!(sale.paymentStatus === "paid" || sale.paymentStatus === "partially_refunded" || sale.ledgerRecordId))
       throw new Error("Only a paid sale can be refunded or voided.");
     if (["refunded", "voided"].includes(String(sale.refundStatus || sale.paymentStatus || "").toLowerCase()))
       throw new Error("This sale has already been fully refunded or voided.");
 
     const due = money(sale.amountDue ?? original.amountDue ?? sale.total ?? original.total, "Original amount due");
+    const originalDue = Number(original.amountDue ?? original.netTendered ?? original.tenderTotal ?? 0);
+    if (originalDue > 0 && Math.abs(originalDue - due) > 0.001) throw new Error("The Sales amount due does not match the original ledger amount due.");
     const priorRefunded = money(sale.amountRefunded || 0, "Previously refunded amount");
     const remaining = round(due - priorRefunded);
     if (remaining <= 0.009) throw new Error("There is no refundable balance remaining.");
