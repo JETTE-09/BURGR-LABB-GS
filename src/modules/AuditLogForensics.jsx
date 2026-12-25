@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { addDoc, collection, doc, getDoc, limit, onSnapshot, orderBy, query, serverTimestamp } from "firebase/firestore";
 import { auth, db } from "../firebase";
+import "./audit-forensics.css";
 import {
   Activity, AlertTriangle, ArrowUpRight, CalendarDays, CheckCircle2, ClipboardCopy,
   Clock3, Download, FileJson, FileText, Fingerprint, Flag, Hash, History, Link2,
