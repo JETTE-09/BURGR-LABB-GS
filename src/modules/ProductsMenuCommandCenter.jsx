@@ -1,9 +1,10 @@
 import React,{useEffect,useMemo,useState} from "react";
 import {addDoc,collection,doc,onSnapshot,serverTimestamp,updateDoc} from "firebase/firestore";
 import {auth,db} from "../firebase";
+import { STORE_ID } from "../config/store";
 import {Plus,Search,Package,Layers,SlidersHorizontal,Tags,Power,Pencil,Copy,Download,ShieldCheck,AlertTriangle,PanelLeftClose,PanelLeftOpen,Save,Upload,Boxes} from "lucide-react";
 import "./products-menu-command-center.css";
-const STORE="burgr-labb",root=["stores",STORE];
+const STORE=STORE_ID,root=["stores",STORE];
 const money=n=>"₱"+Number(n||0).toLocaleString("en-PH",{minimumFractionDigits:2,maximumFractionDigits:2});
 const channels=["Dine-in","Takeout","Pickup","In-house Delivery","GrabFood","Foodpanda"];
 const emptyProduct={name:"",sku:"",shortName:"",barcode:"",category:"",subcategory:"",description:"",allergens:"",sellingPrice:"",costPrice:"",reportingClass:"Food",revenueAccount:"",taxClass:"VATable",prepMinutes:"",station:"grill_station",sortOrder:"0",active:true,isMenuItem:true,outOfStock:false,daypart:"",availableFrom:"",availableTo:"",packagingSku:"",packagingQty:"1",prices:{},modifierGroupIds:[]};
