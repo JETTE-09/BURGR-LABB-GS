@@ -207,9 +207,12 @@ export async function postSaleToLedger({
       outputVat, customerTaxAmount, discounts: storedDiscounts,
       totalCogs: cogs, cogsComplete, grossProfit: cogsComplete ? round(netSales-cogs) : null,
       tenders: tenderLines, tenderTotal,
-      grossTender: tenderTotal,
+      grossTender: tenderTotal, netTendered, changeGiven,
+      cashTendered: cashAmount, cashNet,
+      paymentMethod: tenderLines.length === 1 ? tenderLines[0].type : "split",
+      paymentMethods: [...new Set(tenderLines.map(t => t.type))],
       merchantFees: round(tenderLines.reduce((s,t)=>s+t.feeAmount,0)),
-      netExpectedPayout: round(tenderLines.reduce((s,t)=>s+t.netExpectedPayout,0)),
+      netExpectedPayout: round(tenderLines.reduce((s,t)=>s+t.netExpectedPayout,0)-changeGiven),
       businessDate, ...buildRecordMetadata({actorUid,timestamp:serverTimestamp()}),
       correctionOf: null, schemaVersion: 1
     };
@@ -234,7 +237,7 @@ export async function postSaleToLedger({
     });
     tx.set(counterRef, {lastNumber:documentNumber, updatedAt:serverTimestamp(), updatedBy:actorUid}, {merge:true});
     if (cashAmount > 0) tx.update(shiftRef, {
-      cashSales: round((Number(shiftSnap.data().cashSales)||0)+cashAmount),
+      cashSales: round((Number(shiftSnap.data().cashSales)||0)+cashNet),
       updatedAt: serverTimestamp(), updatedBy: actorUid
     });
     const auditRef = doc(collection(db, `stores/${store}/auditLogs`));
