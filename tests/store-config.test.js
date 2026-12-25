@@ -1,14 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, sep } from "node:path";
 import { STORE_ID, STORE_ROOT, storePath } from "../src/config/store.js";
 
 function sourceFiles(directory) {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const path = join(directory, entry.name);
     if (entry.isDirectory()) return sourceFiles(path);
-    return /\\.(js|jsx)$/.test(entry.name) ? [path] : [];
+    return /\.(js|jsx)$/.test(entry.name) ? [path] : [];
   });
 }
 
@@ -21,13 +21,32 @@ test("the canonical store identity and Firestore root stay aligned", () => {
 
 test("application source uses the canonical store identity", () => {
   const sourceRoot = join(process.cwd(), "src");
-  const files = sourceFiles(sourceRoot).filter(
-    (path) => relative(sourceRoot, path).replaceAll("\\\\", "/") !== "config/store.js"
+  const files = sourceFiles(sourceRoot);
+  assert.ok(files.length > 0, "The source scan must inspect application JavaScript files.");
+
+  const violations = files.filter((path) =>
+    relative(sourceRoot, path).split(sep).join("/") !== "config/store.js"
+    && /["']burgr-labb["']/.test(readFileSync(path, "utf8"))
   );
-  const violations = files.filter((path) => /["']burgr-labb["']/.test(readFileSync(path, "utf8")));
+
   assert.deepEqual(
     violations.map((path) => relative(process.cwd(), path)),
     [],
     "Use STORE_ID / STORE_ROOT from src/config/store.js instead of hardcoding the store identifier."
   );
+});
+
+test("Firebase app and Firestore are initialized in one shared module", () => {
+  const files = sourceFiles(join(process.cwd(), "src"));
+  const initializers = files.flatMap((path) => {
+    const source = readFileSync(path, "utf8");
+    return [...source.matchAll(/\binitializeApp\s*\(/g)].map(() => relative(process.cwd(), path));
+  });
+  const firestoreInitializers = files.flatMap((path) => {
+    const source = readFileSync(path, "utf8");
+    return [...source.matchAll(/\bgetFirestore\s*\(/g)].map(() => relative(process.cwd(), path));
+  });
+
+  assert.deepEqual(initializers, ["src/firebase.js"], "All modules must share the single Firebase app instance.");
+  assert.deepEqual(firestoreInitializers, ["src/firebase.js"], "All modules must share the single Firestore instance.");
 });
