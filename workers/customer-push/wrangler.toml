@@ -1,0 +1,20 @@
+name = "burgr-labb-customer-push"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "burgr-labb-customer-push"
+database_id = "REPLACE_WITH_CLOUDFLARE_D1_DATABASE_ID"
+
+[vars]
+FIREBASE_PROJECT_ID = "burgr-labb-gs"
+STORE_ID = "burgr-labb"
+# Set to the exact development PWA origin for development.
+PWA_ORIGIN = "https://burgr-labb-gs.web.app"
+# Set to the Worker customer opt-in origin after deploying the Worker.
+CUSTOMER_ORIGIN = "https://burgr-labb-customer-push.workers.dev"
+ONESIGNAL_APP_ID = "REPLACE_WITH_ONESIGNAL_APP_ID"
+
+[triggers]
+crons = ["*/5 * * * *"]
