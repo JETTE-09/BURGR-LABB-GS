@@ -3,12 +3,12 @@ import {
   addDoc, collection, doc, onSnapshot, query, where, serverTimestamp, setDoc
 } from "firebase/firestore";
 import { auth, db } from "../firebase";
-import { STORE_ID } from "../config/store";
+import { STORE_ID, STORE_ROOT } from "../config/store";
 import { recordAttendanceTransaction, updatePayrollStatusTransaction, saveEmployeeProfileTransaction, setEmployeeActiveTransaction, payrollTransitions } from "../services/workforceTransactions";
 import { Users, CalendarDays, Clock3, UserPlus, RefreshCw, Wallet, ClipboardList } from "lucide-react";
 
 const STORE = STORE_ID;
-const ROOT = ["stores", STORE_ID];
+const ROOT = STORE_ROOT;
 const memberRef = () => collection(db, ...ROOT, "members");
 const shiftsRef = () => collection(db, ...ROOT, "workforce", "shifts", "records");
 const attendanceRef = () => collection(db, ...ROOT, "workforce", "attendance", "records");
