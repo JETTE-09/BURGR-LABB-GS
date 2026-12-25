@@ -188,24 +188,9 @@ function App() {
   useEffect(() => {
     const handler = (event) => { event.preventDefault(); setInstallPrompt(event); };
     window.addEventListener("beforeinstallprompt", handler);
-    let refreshing = false;
-    const handleControllerChange = () => {
-      if (refreshing) return;
-      refreshing = true;
-      window.location.reload();
-    };
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.addEventListener("controllerchange", handleControllerChange);
-      navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" })
-        .then(registration => registration.update())
-        .catch(() => {});
-    }
-    return () => {
-      window.removeEventListener("beforeinstallprompt", handler);
-      if ("serviceWorker" in navigator) {
-        navigator.serviceWorker.removeEventListener("controllerchange", handleControllerChange);
-      }
-    };
+    // Do not register a service worker while the stale-controller cleanup
+    // is active in index.html. Always load the current deployed app shell.
+    return () => window.removeEventListener("beforeinstallprompt", handler);
   }, []);
 
   const current = sections.find(s => s.id === activeSection);
