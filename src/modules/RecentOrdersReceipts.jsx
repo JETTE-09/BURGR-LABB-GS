@@ -102,8 +102,9 @@ export default function RecentOrdersReceipts(){
  }
  const items=selected?lineItems(selected):[],tenders=selected?tenderRows(selected):[];
  const trail=[...(selected?.lifecycleTrail||selected?.events||[]),...events].sort((a,b)=>(asDate(a.timestamp||a.createdAt)?.getTime()||0)-(asDate(b.timestamp||b.createdAt)?.getTime()||0));
- const taxMode=settings.taxRegime||selected?.taxMode||selected?.tax?.mode||"Not recorded";
- const taxAmount=Number(selected?.taxAmount??selected?.tax?.amount??selected?.vatAmount??0);
+ const taxMode=selected?.taxBreakdown?.taxRegime||selected?.taxConfigSnapshot?.taxRegime||settings.taxRegime||selected?.taxMode||selected?.tax?.mode||"Not recorded";
+ const taxAmount=Number(selected?.taxBreakdown?.outputVat??selected?.customerTaxAmount??selected?.taxAmount??selected?.tax?.amount??selected?.vatAmount??0);
+ const taxLabel=taxMode==="vat_registered"?(selected?.taxBreakdown?.priceTaxInclusive?"VAT included":"VAT added"):"VAT / tax";
  return <section className="ror-command">
   <header className="ror-command-head"><div><span className="ror-kicker">SALES CONTROL / DOCUMENT MANAGEMENT</span><h1>Recent Orders & Receipts</h1><p>Search the transaction ledger, inspect receipt evidence and track controlled copies.</p></div><div className="ror-live"><i/> Live Firestore ledger <small>{filtered.length.toLocaleString()} matching</small></div></header>
   {error&&<div className="ror-alert error">{error}</div>}{notice&&<div className="ror-alert">{notice}</div>}
