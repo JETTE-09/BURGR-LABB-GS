@@ -53,7 +53,7 @@
 .fp-counter{left:3%;bottom:5%;width:120px;height:38px}
 .fp-expo{right:3%;top:4%;width:130px;height:36px}
 .fp-restroom{right:3%;bottom:5%;width:100px;height:36px}
-.fp-wall{position:absolute;background:#d6e0d9;opacity:.9}
+.fp-pillar{position:absolute;width:18px;height:18px;border:2px solid #aabbb0;border-radius:4px;background:#edf2ee}.fp-pillar-one{left:47%;top:22%}.fp-pillar-two{left:47%;bottom:22%}.fp-wall{position:absolute;background:#d6e0d9;opacity:.9}
 .fp-wall-one{left:25%;top:8%;width:3px;height:82%}
 .fp-wall-two{right:25%;top:8%;width:3px;height:82%}
 .fp-table{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;width:122px;min-height:106px;padding:9px 7px;transform:translate(-50%,-50%);border:1px solid #d3ded6;border-radius:12px;background:#fff;color:#202923;box-shadow:0 3px 12px #1b30221a;touch-action:pan-y}
@@ -63,7 +63,7 @@
 .fp-table strong{font-size:8px;color:#425148}
 .fp-table i{position:absolute;top:-7px;right:-6px;display:grid;place-items:center;width:22px;height:22px;border:2px solid #fff;border-radius:50%;background:#008f3d;color:#fff;font-size:8px;font-style:normal;font-weight:800}
 .fp-table mark{display:flex;align-items:center;gap:3px;padding:2px 5px;border-radius:4px;background:#fff0d8;color:#86500a;font-size:7px;font-weight:800}
-.fp-table.is-selected{outline:2px solid #008f3d;outline-offset:2px;box-shadow:0 0 0 5px #008f3d18}
+.fp-table.square{border-radius:8px}.fp-table.booth{border-radius:18px 18px 7px 7px;min-height:112px}.fp-table.counter{width:108px;min-height:84px;border-radius:7px}.fp-table.is-selected{outline:2px solid #008f3d;outline-offset:2px;box-shadow:0 0 0 5px #008f3d18}
 .fp-table.can-drag{cursor:grab;touch-action:none}
 .fp-table.can-drag:active{cursor:grabbing}
 .fp-table.state-occupied,.fp-table.state-food_in_progress,.fp-table.state-served,.fp-table.state-awaiting_payment,.fp-table.state-bill_requested{border-color:#7dbd96;background:#f0faf3}
