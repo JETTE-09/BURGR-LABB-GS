@@ -242,9 +242,9 @@ export async function postSaleToLedger({
     });
     const auditRef = doc(collection(db, `stores/${store}/auditLogs`));
     tx.set(auditRef, buildAuditRecord({
-      action:"sale_posted_to_immutable_ledger", entityType:"sales_transaction",
+      action:"sale_payment_posted_to_ledger", entityType:"sales_transaction",
       entityId:id, actorUid, terminalId, shiftId:shiftId||null,
-      details:{documentNumber:header.ledgerDocumentNumber, grossSales, netSales, tenderTotal}, sourceModule:"sales",
+      details:{documentNumber:header.ledgerDocumentNumber, grossSales, netSales, amountDue, tenderTotal, changeGiven, paymentMethods:header.paymentMethods}, sourceModule:"sales",
       createdAt:serverTimestamp()
     }));
     result = {id, documentNumber:header.ledgerDocumentNumber, documentSequence:documentNumber, paymentStatus:"paid", amountDue, amountTendered:tenderTotal, changeGiven};
