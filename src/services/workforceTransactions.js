@@ -41,10 +41,11 @@ export async function recordAttendanceTransaction({
     }
 
     const next = ATTENDANCE_STATUS_BY_EVENT[type];
+    const now = serverTimestamp();
     tx.set(eventRef, {
       employeeUid, employeeName: employeeName || employeeUid,
-      type, note: String(note).trim(), actorUid, createdBy: actorUid,
-      createdAt: serverTimestamp()
+      type, note: String(note).trim(), actorUid,
+      ...buildRecordMetadata({ actorUid, timestamp: now })
     });
 
     tx.set(stateRef, {
@@ -52,7 +53,7 @@ export async function recordAttendanceTransaction({
       status: next,
       lastEventId: eventRef.id,
       lastEventType: type,
-      updatedAt: serverTimestamp(), updatedBy: actorUid
+      ...buildRecordMetadata({ actorUid, timestamp: now, existing: stateSnap.exists() ? stateSnap.data() : null })
     });
     writeWorkforceAudit(tx, db, store, { action: "attendance_event_recorded", entityType: "attendance_event", entityId: eventRef.id, actorUid, details: { employeeUid, type, status: next } });
 
@@ -79,10 +80,10 @@ export async function updatePayrollStatusTransaction({
       throw new Error(`Payroll cannot move from ${current} to ${status}.`);
     }
 
+    const now = serverTimestamp();
     const update = {
       status,
-      updatedAt: serverTimestamp(),
-      updatedBy: actorUid
+      ...buildRecordMetadata({ actorUid, timestamp: now, existing: snap.data() })
     };
 
     if (status === "Approved") {
@@ -158,8 +159,7 @@ export async function setEmployeeActiveTransaction({
 
     tx.update(ref, {
       active,
-      updatedAt: serverTimestamp(),
-      updatedBy: actorUid
+      ...buildRecordMetadata({ actorUid, timestamp: serverTimestamp(), existing: member })
     });
     writeWorkforceAudit(tx, db, store, { action: active ? "employee_activated" : "employee_deactivated", entityType: "employee", entityId: employeeUid, actorUid, details: { active } });
     return active ? "active" : "inactive";

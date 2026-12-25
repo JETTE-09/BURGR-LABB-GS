@@ -37,7 +37,13 @@ test("attendance events and state share actor metadata and create an audit event
   const state = (await getDoc(doc(db, `${root}/workforce/attendanceState/records/workforce-employee`))).data();
   assert.equal(event.actorUid, "workforce-employee");
   assert.equal(event.createdBy, "workforce-employee");
+  assert.ok(event.createdAt);
+  assert.ok(event.updatedAt);
+  assert.equal(event.updatedBy, "workforce-employee");
+  assert.equal(state.createdBy, "workforce-employee");
   assert.equal(state.updatedBy, "workforce-employee");
+  assert.ok(state.createdAt);
+  assert.ok(state.updatedAt);
   assert.equal(state.status, "working");
   const auditDb = env.authenticatedContext("workforce-owner").firestore();
   const logs = await getDocs(collection(auditDb, `${root}/auditLogs`));
@@ -51,6 +57,9 @@ test("payroll lifecycle updates create a consistent audit event", async () => {
   }), "Approved");
   const payroll = (await getDoc(doc(db, `${root}/workforce/payroll/runs/payroll-a`))).data();
   assert.equal(payroll.updatedBy, "workforce-owner");
+  assert.equal(payroll.createdBy, "workforce-owner");
+  assert.ok(payroll.createdAt);
+  assert.ok(payroll.updatedAt);
   assert.equal(payroll.approvedBy, "workforce-owner");
   const logs = await getDocs(collection(db, `${root}/auditLogs`));
   assert.ok(logs.docs.some(item => item.data().action === "payroll_status_changed" && item.data().entityId === "payroll-a"));
