@@ -1,6 +1,7 @@
 import {
   collection, doc, runTransaction, serverTimestamp
 } from "firebase/firestore";
+import { resolveBranchIdentity } from "../config/branch";
 
 const attendanceStatus = {
   clock_in: "working",
@@ -122,8 +123,14 @@ export async function saveEmployeeProfileTransaction({
     }
 
     const now = serverTimestamp();
+    const branch = resolveBranchIdentity({
+      branchId: existing?.branchId,
+      branchName: profile.branchName || profile.branch,
+      branchCode: profile.branchCode
+    });
     const data = {
       ...profile,
+      ...(branch ? { branchId: branch.branchId, branchName: branch.branchName, branch: branch.branchName } : {}),
       active: existing ? existing.active === true : !["Resigned", "Terminated"].includes(profile.employmentStatus),
       createdAt: existing?.createdAt || now,
       createdBy: existing?.createdBy || actorUid,
