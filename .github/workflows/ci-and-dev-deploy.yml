@@ -194,6 +194,39 @@ jobs:
           - [Open development PWA](https://burgr-labb-gs.web.app)
           EOF
 
+      - name: Publish Section 5 integration progress
+        if: github.ref == 'refs/heads/feature/section-5-finance-accounting-integration' && github.event_name != 'pull_request'
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<'EOF'
+          ## BURGR LABB — Master Integration Progress Tracker
+
+          **Section 5: Finance & Accounting integration**
+          **Operationally verified: 0 / 14 requirements**
+
+          | # | Fixed requirement | Status |
+          |---:|---|---|
+          | 1 | Connect completed sales to revenue records | Pending live verification |
+          | 2 | Connect payment methods to payment reconciliation | Pending live verification |
+          | 3 | Connect refunds and voids to financial adjustments | Pending live verification |
+          | 4 | Connect expenses to accounting records | Pending live verification |
+          | 5 | Connect supplier invoices to accounts payable | Pending live verification |
+          | 6 | Connect supplier payments to cash/bank records | Pending live verification |
+          | 7 | Connect payroll expenses to accounting | Pending live verification |
+          | 8 | Connect inventory valuation to financial reporting | Pending live verification |
+          | 9 | Connect taxes to accounting and tax reports | Pending live verification |
+          | 10 | Connect cash register opening and closing to cash reconciliation | Pending live verification |
+          | 11 | Verify profit and loss calculations | Implementation and regression tests in progress |
+          | 12 | Verify balance sheet calculations | Implementation and regression tests in progress |
+          | 13 | Verify cash flow reporting | Implementation and regression tests in progress |
+          | 14 | Ensure financial reports use actual transaction data | Pending live verification |
+
+          The 14-item checklist is fixed. Source ledgers remain authoritative; draft journals are excluded from statements. Automatic journal posting and tax/account mapping are not inferred. Use existing business records only; no sample, mock or seeded finance records.
+
+          - [Open this workflow run](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
+          - [Open Section 5 branch](https://github.com/${{ github.repository }}/tree/feature/section-5-finance-accounting-integration)
+          - [Open development PWA](https://burgr-labb-gs.web.app)
+          EOF
+
   deploy-development:
     if: github.event_name == 'push' && (github.ref == 'refs/heads/feature/cash-management-upgrade' || github.ref == 'refs/heads/feature/audit-log-upgrade' || github.ref == 'refs/heads/feature/pos-fast-order-controls' || github.ref == 'refs/heads/feature/order-queue-requests' || github.ref == 'refs/heads/feature/kds-station-routing' || github.ref == 'refs/heads/feature/prep-batch-lists' || github.ref == 'refs/heads/feature/recent-orders-receipts' || github.ref == 'refs/heads/feature/executive-dashboard-upgrade' || github.ref == 'refs/heads/feature/pos-three-column-redesign' || github.ref == 'refs/heads/feature/remove-pos-module' || github.ref == 'refs/heads/feature/new-pos-two-column-modal' || github.ref == 'refs/heads/feature/order-queue-command-center' || github.ref == 'refs/heads/feature/kds-kitchen-command-center' || github.ref == 'refs/heads/feature/prep-batch-command-center' || github.ref == 'refs/heads/feature/recent-orders-command-center' || github.ref == 'refs/heads/feature/reservations-command-center' || github.ref == 'refs/heads/feature/customers-command-center' || github.ref == 'refs/heads/feature/loyalty-command-center' || github.ref == 'refs/heads/feature/promotions-discounts-command-center' || github.ref == 'refs/heads/feature/products-menu-catalog-command-center' || github.ref == 'refs/heads/feature/recipes-costing-command-center' || github.ref == 'refs/heads/feature/inventory-stocktakes-command-center' || github.ref == 'refs/heads/feature/waste-spoilage-command-center' || github.ref == 'refs/heads/feature/suppliers-command-center' || github.ref == 'refs/heads/feature/purchasing-grn-command-center' || github.ref == 'refs/heads/feature/cash-management-command-center' || github.ref == 'refs/heads/feature/transactions-sales-ledger-command-center' || github.ref == 'refs/heads/feature/expenses-payables-command-center' || github.ref == 'refs/heads/feature/accounting-tax-command-center' || github.ref == 'refs/heads/feature/business-report-performance-workbench' || github.ref == 'refs/heads/feature/audit-forensics-workbench' || github.ref == 'refs/heads/feature/global-design-system' || github.ref == 'refs/heads/feature/tables-floor-command-center-refresh' || github.ref == 'refs/heads/feature/global-module-consistency' || github.ref == 'refs/heads/feature/core-system-integration' || github.ref == 'refs/heads/feature/section-2-pos-sales-kitchen-integration' || github.ref == 'refs/heads/feature/section-2-kds-live-feed-integration' || github.ref == 'refs/heads/feature/section-2-order-status-sync' || github.ref == 'refs/heads/feature/section-2-recipe-inventory-integrity' || github.ref == 'refs/heads/feature/section-3-menu-inventory-purchasing' || github.ref == 'refs/heads/feature/section-4-guest-experience-integration')
     needs: verify
