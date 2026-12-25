@@ -61,7 +61,8 @@ export default function ExpensesPayablesCommandCenter(){
   const d=dayKey(r.date),due=dayKey(r.due);
   if(from&&d&&d<from&&(!due||due<from))return false;if(to&&d&&d>to&&(!due||due>to))return false;
   if(branch!=="all"&&r.branch!==branch)return false;if(cost!=="all"&&!String(r.costCenter).toLowerCase().includes(cost.toLowerCase()))return false;
-  if(status!=="all"&&r.status.toLowerCase().replaceAll(" ","_")!==status)return false;\n  const recordedTax=r.raw.taxStatus||r.raw.supplierTaxStatus||"not_recorded";if(taxClass!=="all"&&recordedTax!==taxClass)return false;
+  if(status!=="all"&&r.status.toLowerCase().replaceAll(" ","_")!==status)return false;
+  const recordedTax=r.raw.taxStatus||r.raw.supplierTaxStatus||"not_recorded";if(taxClass!=="all"&&recordedTax!==taxClass)return false;
   if(agingOnly&&!(r.kind==="bill"&&r.balance>0&&dueDays(r.raw)!==null&&dueDays(r.raw)>=0))return false;
   if(mode==="ap"&&!(r.kind==="bill"&&isOpen(r.raw)))return false;
   if(mode==="aging"&&!(r.kind==="bill"&&r.balance>0&&dueDays(r.raw)!==null))return false;
@@ -177,7 +178,8 @@ export default function ExpensesPayablesCommandCenter(){
     <label><CalendarDays size={12}/> From <input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label>To <input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label>
     <label>Branch <select value={branch} onChange={e=>setBranch(e.target.value)}><option value="all">All branches</option>{branches.map(v=><option key={v}>{v}</option>)}</select></label>
     <label>Cost center <select value={cost} onChange={e=>setCost(e.target.value)}><option value="all">All cost centers</option>{COSTS.map(v=><option key={v}>{v}</option>)}</select></label>
-    <label>Tax <select value={taxClass} onChange={e=>setTaxClass(e.target.value)}><option value="all">All tax classes</option><option value="VATable">VATable</option><option value="VAT-Exempt">VAT-Exempt</option><option value="Non-VAT">Non-VAT</option><option value="Zero-Rated">Zero-Rated</option><option value="not_recorded">Not recorded</option></select></label>\n    <label>Status <select value={status} onChange={e=>setStatus(e.target.value)}><option value="all">All statuses</option>{STATUSES.map(v=><option key={v} value={v.toLowerCase().replaceAll(" ","_")}>{v}</option>)}</select></label>
+    <label>Tax <select value={taxClass} onChange={e=>setTaxClass(e.target.value)}><option value="all">All tax classes</option><option value="VATable">VATable</option><option value="VAT-Exempt">VAT-Exempt</option><option value="Non-VAT">Non-VAT</option><option value="Zero-Rated">Zero-Rated</option><option value="not_recorded">Not recorded</option></select></label>
+    <label>Status <select value={status} onChange={e=>setStatus(e.target.value)}><option value="all">All statuses</option>{STATUSES.map(v=><option key={v} value={v.toLowerCase().replaceAll(" ","_")}>{v}</option>)}</select></label>
     <div className="epc-search"><Search size={13}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Bill / invoice, supplier, PO / GRN, EWT or voucher…"/><button onClick={resetFilters} title="Reset filters"><RefreshCw size={12}/></button></div>
     <button className="epc-utility" onClick={()=>setAgingOnly(v=>!v)}><Filter size={12}/>{agingOnly?"Aging: On":"Aging Toggle"}</button>
     {access.purchasingWrite&&<button className="epc-primary" onClick={()=>{setCreateType("bill");setCreateOpen(true);}}><Plus size={13}/> Record Bill</button>}
