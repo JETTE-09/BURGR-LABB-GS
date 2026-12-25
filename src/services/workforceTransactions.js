@@ -12,7 +12,7 @@ export { PAYROLL_TRANSITIONS as payrollTransitions };
 function writeWorkforceAudit(tx, db, store, { action, entityType, entityId, actorUid, details = {} }) {
   assertStoreId(store);
   const ref = doc(collection(db, `stores/${store}/auditLogs`));
-  tx.set(ref, buildAuditRecord({ action, entityType, entityId, actorUid, details, createdAt: serverTimestamp() }));
+  tx.set(ref, buildAuditRecord({ action, entityType, entityId, actorUid, details, sourceModule: "workforce", createdAt: serverTimestamp() }));
 }
 
 export async function recordAttendanceTransaction({
