@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { auth, db } from "../firebase";
 import { STORE_ID, STORE_ROOT } from "../config/store";
-import { collection, doc, onSnapshot, serverTimestamp, writeBatch } from "firebase/firestore";
+import { collection, doc, onSnapshot } from "firebase/firestore";
+import { createPosOrderTransaction } from "../services/posOrderTransactions.js";
 import { Search, ShoppingBag, UserRound, Pause, Split, Printer, LockKeyhole, Plus, Minus, X, AlertTriangle, ChefHat } from "lucide-react";
 import "./point-of-sale.css";
 
@@ -90,13 +91,15 @@ export default function PointOfSale() {
     if(!cart.length||busy)return;
     setBusy(true);setError("");setNotice("");
     try{
-      const salesRef=doc(collection(db,"stores",STORE,"sales")), kitchenRef=doc(db,"stores",STORE,"kitchen",salesRef.id);
-      const orderNumber="BL-"+salesRef.id.slice(-7).toUpperCase();
-      const items=cart.map(x=>({productId:x.id,name:x.name,quantity:x.quantity,price:x.unitPrice,basePrice:x.basePrice,category:x.category,modifiers:Object.entries(x.choices||{}).map(([k,v])=>({group:k,...v})),addOns:Object.entries(x.extras||{}).filter(([,v])=>v.quantity>0).map(([k,v])=>({name:k,quantity:v.quantity,price:v.price})),removals:x.removals||[],notes:x.kitchenNote||"",allergy:x.allergy===true,status:"new",station:x.station||"Assembly / Expo"}));
-      const actorUid=auth.currentUser?.uid||"", now=serverTimestamp();
-      const payload={transactionId:salesRef.id,orderNumber,serviceType:channel,channel,customerName:customer||"",guestId:guestId||"",tableNumber:table||"",queueReference:context||"",items,total:subtotal,status:"new",createdAt:now,updatedAt:now,createdBy:actorUid,updatedBy:actorUid,actorUid,sourceModule:"pos",schemaVersion:1,source:"new-pos"};
-      const batch=writeBatch(db);batch.set(salesRef,payload);batch.set(kitchenRef,{...payload,saleId:salesRef.id,items,station:"all",status:"new"});await batch.commit();
-      setCart([]);setNotice("Sent to kitchen · "+orderNumber);
+      const user=auth.currentUser;
+      if(!user)throw new Error("Your session has expired. Sign in again.");
+      const result=await createPosOrderTransaction({
+        db,store:STORE,actorUid:user.uid,cart,channel,
+        customerName:customer,guestId,
+        tableNumber:table,queueReference:context
+      });
+      setCart([]);
+      setNotice("Sent to kitchen · "+result.orderNumber+" · "+money(result.total));
     }catch(e){setError("Could not send order: "+e.message)}finally{setBusy(false)}
   }
   const activeGuest=guests.find(g=>g.id===guestId);
