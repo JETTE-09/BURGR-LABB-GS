@@ -448,10 +448,11 @@ export default function SalesKitchen({ initialView = 'pos' }) {
             })
           : null;
 
+        const actorUid = auth.currentUser?.uid || "";
         const now = serverTimestamp();
-        const updates = { status, updatedAt: now };
+        const updates = { status, updatedAt: now, updatedBy: actorUid, actorUid };
         if (status === "completed") {
-          updates.completedBy = auth.currentUser?.uid || null;
+          updates.completedBy = actorUid;
         }
 
         if (status === "completed") {
