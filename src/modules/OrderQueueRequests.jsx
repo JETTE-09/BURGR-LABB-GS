@@ -62,7 +62,7 @@ export default function OrderQueueRequests() {
       onSnapshot(collection(db,...root,"kitchen"),snap=>setKitchenDocs(Object.fromEntries(snap.docs.map(d=>[d.id,d.data()]))),e=>setError("Kitchen feed: "+e.message)),
       onSnapshot(collection(db,...root,"guests","waitlist","records"),snap=>{setWaitlist(snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>ms(a.joinedAt)-ms(b.joinedAt)));setWaitError("");},e=>setWaitError("Waitlist access unavailable: "+e.message)),
       onSnapshot(collection(db,...root,"guests","tables","records"),snap=>setTables(snap.docs.map(d=>({id:d.id,...d.data()}))),e=>setWaitError("Floor plan access unavailable: "+e.message)),
-      onSnapshot(collection(db,...root,"inventory"),snap=>setInventory(snap.docs.map(d=>({id:d.id,...d.data()}))),()=>{})
+      onSnapshot(collection(db,...root,"inventory"),snap=>setInventory(snap.docs.map(d=>({id:d.id,...d.data()}))),e=>setError("Inventory availability: "+e.message))
     ];
     return()=>stops.forEach(stop=>stop());
   },[]);
