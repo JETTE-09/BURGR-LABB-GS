@@ -340,3 +340,46 @@ test("cashier payment settlement updates Sales only with a matching ledger recor
   assert.equal(paidSale.balanceDue, 0);
   assert.equal(paidSale.ledgerRecordId, "payment-rule-test");
 });
+
+test("cashier refund requires a matching append-only adjustment and original ledger record", async () => {
+  await env.withSecurityRulesDisabled(async ctx => {
+    const admin = ctx.firestore();
+    await setDoc(doc(admin, `stores/${store}/sales/refund-rule-test`), {
+      storeId: store, transactionId: "refund-rule-test", status: "completed",
+      total: 100, amountDue: 100, paymentStatus: "paid", refundStatus: "none",
+      amountPaid: 100, amountTendered: 100, changeGiven: 0, balanceDue: 0,
+      amountRefunded: 0, netPaid: 100, ledgerRecordId: "refund-rule-test",
+      ledgerDocumentNumber: "BL-00000010", receiptNumber: "BL-00000010",
+      lastRefundId: null, lastRefundAmount: 0, lastRefundMethod: null,
+      lastRefundReference: null, lastRefundReason: null, lastRefundAt: null, lastRefundBy: null
+    });
+    await setDoc(doc(admin, `stores/${store}/finance/salesLedger/records/refund-rule-test`), {
+      transactionId: "refund-rule-test", sourceSaleId: "refund-rule-test",
+      status: "completed", ledgerDocumentNumber: "BL-00000010", amountDue: 100
+    });
+  });
+  const db = env.authenticatedContext("settler").firestore();
+  const adjustmentRef = doc(db, `stores/${store}/finance/salesLedger/adjustments/refund-rule-test-1`);
+  const saleRef = doc(db, `stores/${store}/sales/refund-rule-test`);
+  const batch = writeBatch(db);
+  batch.set(adjustmentRef, {
+    correctionId: "refund-rule-test-1", transactionId: "refund-rule-test",
+    sourceSaleId: "refund-rule-test", type: "refund", amount: 25,
+    reason: "Partial refund test", referenceNumber: null, refundMethod: "cash",
+    cashRefund: 25, status: "posted", originalDocumentNumber: "BL-00000010",
+    netSalesReversal: 22.5, outputVatReversal: 2.5, createdBy: "settler",
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+  });
+  batch.update(saleRef, {
+    paymentStatus: "partially_refunded", refundStatus: "partially_refunded",
+    amountRefunded: 25, netPaid: 75, lastRefundId: "refund-rule-test-1",
+    lastRefundAmount: 25, lastRefundMethod: "cash", lastRefundReference: null,
+    lastRefundReason: "Partial refund test", lastRefundAt: serverTimestamp(),
+    lastRefundBy: "settler", updatedAt: serverTimestamp(), updatedBy: "settler"
+  });
+  await assertSucceeds(batch.commit());
+  const refundedSale = (await assertSucceeds(getDoc(saleRef))).data();
+  assert.equal(refundedSale.paymentStatus, "partially_refunded");
+  assert.equal(refundedSale.amountRefunded, 25);
+  assert.equal(refundedSale.netPaid, 75);
+});
