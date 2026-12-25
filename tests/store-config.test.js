@@ -411,3 +411,19 @@ test("POS snapshots validated menu BOM versions and completion resolves nested p
   assert.match(orders, /component\.recordType === "raw_material"/);
   assert.match(orders, /stockMode === "stocked"/);
 });
+
+
+test("SalesKitchen uses shared POS pricing, recipe and order lifecycle services", () => {
+  const salesKitchen = readFileSync(join(process.cwd(), "src/modules/SalesKitchen.jsx"), "utf8");
+  const pos = readFileSync(join(process.cwd(), "src/services/posOrderTransactions.js"), "utf8");
+  const ledger = readFileSync(join(process.cwd(), "src/services/salesLedgerTransactions.js"), "utf8");
+  assert.match(salesKitchen, /createPosOrderTransaction/);
+  assert.match(salesKitchen, /updateOrderStatusTransaction/);
+  assert.match(salesKitchen, /calculateOrderPricing/);
+  const placeOrder = salesKitchen.slice(salesKitchen.indexOf("async function placeOrder"), salesKitchen.indexOf("async function updateStatus"));
+  assert.doesNotMatch(placeOrder, /runTransaction/);
+  assert.match(pos, /taxBreakdown/);
+  assert.match(pos, /discountBreakdown/);
+  assert.match(ledger, /customerTaxAmount/);
+  assert.match(ledger, /netRevenue/);
+});
