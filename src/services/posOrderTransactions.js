@@ -1,4 +1,4 @@
-import { collection, doc, query, where, runTransaction, serverTimestamp } from "firebase/firestore";
+import { collection, doc, getDocs, query, where, runTransaction, serverTimestamp } from "firebase/firestore";
 import { calculateOrderPromotions } from "./promotionEngine.js";
 import { assertStoreId } from "../config/store.js";
 import { buildAuditRecord } from "./auditRecords.js";
@@ -127,6 +127,12 @@ export async function createPosOrderTransaction({
   if (productIds.some(id => !id)) throw new Error("The cart contains an item without a product ID.");
   const productRefs = productIds.map(id => doc(db, "stores", store, "inventory", id));
   const guestRef = guestId ? doc(db, "stores", store, "guests", guestId) : null;
+  const activePromotionsQuery = query(
+    collection(db, "stores", store, "promotions"),
+    where("status", "==", "active")
+  );
+  const promotionCandidates = await getDocs(activePromotionsQuery);
+  const promotionRefs = promotionCandidates.docs.map(snapshot => snapshot.ref);
 
   return runTransaction(db, async transaction => {
     const snapshots = await Promise.all([
@@ -158,14 +164,11 @@ export async function createPosOrderTransaction({
     const ingredients = new Map();
     recipeIngredientIds.forEach((id, index) => ingredients.set(id, ingredientSnapshots[index]));
 
-    const activePromotionsQuery = query(
-      collection(db, "stores", store, "promotions"),
-      where("status", "==", "active")
-    );
-    const promotionsSnapshot = await transaction.get(activePromotionsQuery);
-    const activePromotions = promotionsSnapshot.docs.map(snapshot => ({
-      id: snapshot.id, ...snapshot.data()
-    }));
+    const promotionSnapshots = promotionRefs.length
+      ? await Promise.all(promotionRefs.map(ref => transaction.get(ref))) : [];
+    const activePromotions = promotionSnapshots
+      .filter(snapshot => snapshot.exists() && snapshot.data().status === "active")
+      .map(snapshot => ({ id: snapshot.id, ...snapshot.data() }));
 
     const now = serverTimestamp();
     const itemSnapshots = cart.map(line => {
