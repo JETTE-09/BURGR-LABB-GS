@@ -303,4 +303,6 @@ test("KDS status changes update sales and kitchen records with the same actor me
   assert.match(source, /salesPayload=\{\.\.\.patch,updatedAt:now,updatedBy:actorUid,actorUid\}/);
   assert.match(source, /tx\.update\(k,payload\);if\(ss\.exists\(\)\)tx\.update\(s,salesPayload\)/);
   assert.match(source, /recalledAt:now,updatedAt:now,updatedBy:actorUid,actorUid/);
+  const legacyPos = readFileSync(join(process.cwd(), "src/modules/SalesKitchen.jsx"), "utf8");
+  assert.match(legacyPos, /const updates = \{ status, updatedAt: now, updatedBy: actorUid, actorUid \}/);
 });
