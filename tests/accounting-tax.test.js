@@ -16,7 +16,7 @@ before(async()=>{
 after(async()=>{await env?.cleanup();});
 const journal=(actorUid,periodId="2026-12",debitTotal=100,creditTotal=100)=>({actorUid,periodId,memo:"Month-end accrual",reference:"VOUCHER-001",status:"draft",lines:[{accountCode:"6000",debit:100,credit:0},{accountCode:"2000",debit:0,credit:100}],debitTotal,creditTotal});
 test("manager can create balanced draft journal and post it without changing its lines",async()=>{
- const db=env.authenticatedContext("manager").firestore(),ref=doc(db,"stores",store,"finance","accounting","journals","records","journal-1");
+ const db=env.authenticatedContext("manager").firestore(),ref=doc(db,"stores",store,"finance","accounting","journals","journal-1");
  await assertSucceeds(setDoc(ref,journal("manager")));
  await assertSucceeds(updateDoc(ref,{status:"posted",postedBy:"manager",postedAt:new Date(),updatedAt:new Date()}));
  await assertFails(updateDoc(ref,{lines:[{accountCode:"6000",debit:200,credit:0},{accountCode:"2000",debit:0,credit:100}]}));
@@ -24,18 +24,18 @@ test("manager can create balanced draft journal and post it without changing its
 });
 test("unbalanced journal drafts are rejected by Firestore rules",async()=>{
  const db=env.authenticatedContext("manager").firestore();
- await assertFails(setDoc(doc(db,"stores",store,"finance","accounting","journals","records","journal-unbalanced"),journal("manager","2026-12",100,90)));
+ await assertFails(setDoc(doc(db,"stores",store,"finance","accounting","journals","journal-unbalanced"),journal("manager","2026-12",100,90)));
 });
 test("locked accounting periods block new journals and posting",async()=>{
- const db=env.authenticatedContext("manager").firestore(),lock=doc(db,"stores",store,"finance","accounting","periodLocks","records","2026-11");
+ const db=env.authenticatedContext("manager").firestore(),lock=doc(db,"stores",store,"finance","accounting","periodLocks","2026-11");
  await assertSucceeds(setDoc(lock,{periodId:"2026-11",status:"locked",createdBy:"manager",updatedBy:"manager",createdAt:new Date(),updatedAt:new Date()}));
- await assertFails(setDoc(doc(db,"stores",store,"finance","accounting","journals","records","journal-locked"),journal("manager","2026-11")));
+ await assertFails(setDoc(doc(db,"stores",store,"finance","accounting","journals","journal-locked"),journal("manager","2026-11")));
  const ownerDb=env.authenticatedContext("owner").firestore();
- await assertSucceeds(updateDoc(doc(ownerDb,"stores",store,"finance","accounting","periodLocks","records","2026-11"),{status:"unlocked",updatedBy:"owner",updatedAt:new Date()}));
- await assertSucceeds(setDoc(doc(db,"stores",store,"finance","accounting","journals","records","journal-unlocked"),journal("manager","2026-11")));
+ await assertSucceeds(updateDoc(doc(ownerDb,"stores",store,"finance","accounting","periodLocks","2026-11"),{status:"unlocked",updatedBy:"owner",updatedAt:new Date()}));
+ await assertSucceeds(setDoc(doc(db,"stores",store,"finance","accounting","journals","journal-unlocked"),journal("manager","2026-11")));
 });
 test("cashier without finance permission cannot create or read journals",async()=>{
  const db=env.authenticatedContext("cashier").firestore();
  await env.withSecurityRulesDisabled(async ctx=>setDoc(doc(ctx.firestore(),"stores",store,"members","cashier"),{active:true,role:"cashier",permissions:{}}));
- await assertFails(setDoc(doc(db,"stores",store,"finance","accounting","journals","records","blocked"),journal("cashier")));
+ await assertFails(setDoc(doc(db,"stores",store,"finance","accounting","journals","blocked"),journal("cashier")));
 });
