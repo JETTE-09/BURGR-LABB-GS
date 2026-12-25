@@ -1,6 +1,7 @@
 import {
   collection, doc, runTransaction, serverTimestamp
 } from "firebase/firestore";
+import { ORDER_STATUSES, ORDER_TRANSITIONS } from "../config/transactionLifecycle.js";
 
 export async function updateOrderStatusTransaction({
   db, store, orderId, status, actorUid = null
@@ -19,7 +20,7 @@ export async function updateOrderStatusTransaction({
     const currentStatus = current.status || "new";
     const kitchenStatus = kitchenSnap.data().status || "new";
 
-    if (!["new", "preparing", "ready", "completed", "cancelled"].includes(status))
+    if (!ORDER_STATUSES.includes(status))
       throw new Error("Invalid order status.");
 
     if (currentStatus === "completed") {
@@ -37,12 +38,7 @@ export async function updateOrderStatusTransaction({
     if (currentStatus !== kitchenStatus)
       throw new Error("Sales and kitchen statuses are out of sync.");
 
-    const allowed = {
-      new: ["preparing", "cancelled"],
-      preparing: ["ready", "cancelled"],
-      ready: ["completed", "cancelled"]
-    };
-    if (!allowed[currentStatus]?.includes(status))
+    if (!ORDER_TRANSITIONS[currentStatus]?.includes(status))
       throw new Error(`Cannot change an order from ${currentStatus} to ${status}.`);
 
     const now = serverTimestamp();
