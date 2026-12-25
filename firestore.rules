@@ -290,6 +290,17 @@ service cloud.firestore {
         && get(memberPath(storeId)).data.role in ['owner', 'admin'];
     }
 
+    // Allow one-time metadata backfill on legacy records while keeping creation
+    // fields immutable once present and requiring server timestamps/current actor.
+    function validRecordMetadataUpdate(storeId) {
+      return request.resource.data.updatedAt == request.time
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.createdAt == (('createdAt' in resource.data) ? resource.data.createdAt : request.time)
+        && request.resource.data.createdBy == (('createdBy' in resource.data) ? resource.data.createdBy : request.auth.uid)
+        && request.resource.data.schemaVersion == (('schemaVersion' in resource.data) ? resource.data.schemaVersion : 1)
+        && request.resource.data.storeId == (('storeId' in resource.data) ? resource.data.storeId : storeId);
+    }
+
     match /stores/{storeId}/purchasing/orders/records/{orderId} {
       allow read: if permitted(storeId, 'purchasing', 'read');
       allow create: if permitted(storeId, 'purchasing', 'write')
@@ -311,8 +322,10 @@ service cloud.firestore {
         || (resource.data.status in ['sent', 'ordered', 'partially_received']
           && permitted(storeId, 'inventory', 'write')
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'lines', 'status', 'updatedAt', 'updatedBy', 'lastGrnId'
+            'lines', 'status', 'updatedAt', 'updatedBy', 'lastGrnId',
+            'createdAt', 'createdBy', 'schemaVersion', 'storeId'
           ])
+          && validRecordMetadataUpdate(storeId)
           && request.resource.data.status in ['partially_received', 'fully_received', 'closed'])
       );
       allow delete: if false;
@@ -350,9 +363,10 @@ service cloud.firestore {
         || (resource.data.status in ['unpaid', 'partially_paid']
           && request.resource.data.status in ['partially_paid', 'paid', 'disputed']
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'paidAmount', 'balance', 'status', 'disputed', 'updatedAt', 'updatedBy'
+            'paidAmount', 'balance', 'status', 'disputed', 'updatedAt', 'updatedBy',
+            'createdAt', 'createdBy', 'schemaVersion', 'storeId'
           ])
-          && request.resource.data.updatedBy == request.auth.uid
+          && validRecordMetadataUpdate(storeId)
           && request.resource.data.paidAmount is number
           && request.resource.data.balance is number
           && request.resource.data.paidAmount >= resource.data.paidAmount
