@@ -336,11 +336,11 @@ service cloud.firestore {
         && request.resource.data.amount is number
         && request.resource.data.amount > 0
         && request.resource.data.status in ['pending_approval', 'unpaid']
-        && (request.resource.data.status != 'unpaid' || managerOrOwner(storeId));
+        && (request.resource.data.status != 'unpaid' || managerOrOwner(storeId) || ownerOrAdmin(storeId));
       allow update: if permitted(storeId, 'purchasing', 'write') && (
         (resource.data.status == 'pending_approval'
           && request.resource.data.status == 'unpaid'
-          && managerOrOwner(storeId)
+          && (managerOrOwner(storeId) || ownerOrAdmin(storeId))
           && request.resource.data.approvedBy == request.auth.uid
           && request.resource.data.approvalStatus == 'approved'
           && request.resource.data.approvedAt == request.time
@@ -363,7 +363,7 @@ service cloud.firestore {
     match /stores/{storeId}/purchasing/billDisputes/records/{disputeId} {
       allow read: if permitted(storeId, 'purchasing', 'read');
       allow create: if permitted(storeId, 'purchasing', 'write')
-        && managerOrOwner(storeId)
+        && (managerOrOwner(storeId) || ownerOrAdmin(storeId))
         && request.resource.data.actorUid == request.auth.uid
         && request.resource.data.billId is string
         && request.resource.data.note is string
@@ -374,7 +374,7 @@ service cloud.firestore {
     match /stores/{storeId}/purchasing/paymentRuns/records/{runId} {
       allow read: if permitted(storeId, 'purchasing', 'read');
       allow create: if permitted(storeId, 'purchasing', 'write')
-        && managerOrOwner(storeId)
+        && (managerOrOwner(storeId) || ownerOrAdmin(storeId))
         && request.resource.data.actorUid == request.auth.uid
         && request.resource.data.runId == runId
         && request.resource.data.status == 'posted'
@@ -383,14 +383,37 @@ service cloud.firestore {
         && request.resource.data.paymentIds is list;
       allow update, delete: if false;
     }
+    match /stores/{storeId}/purchasing/suppliers/records/{supplierId} {
+      allow read: if permitted(storeId, 'purchasing', 'read');
+      allow create, update: if permitted(storeId, 'purchasing', 'write')
+        && (managerOrOwner(storeId) || ownerOrAdmin(storeId))
+        && request.resource.data.updatedBy == request.auth.uid;
+      allow delete: if false;
+    }
+    match /stores/{storeId}/purchasing/suppliers/records/{supplierId}/priceHistory/{priceId} {
+      allow read: if permitted(storeId, 'purchasing', 'read');
+      allow create: if permitted(storeId, 'purchasing', 'write')
+        && (managerOrOwner(storeId) || ownerOrAdmin(storeId))
+        && request.resource.data.createdBy == request.auth.uid;
+      allow update, delete: if false;
+    }
+    match /stores/{storeId}/purchasing/payments/records/{paymentId} {
+      allow read: if permitted(storeId, 'purchasing', 'read');
+      allow create: if permitted(storeId, 'purchasing', 'write')
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.billId is string
+        && request.resource.data.amount is number
+        && request.resource.data.amount > 0;
+      allow update, delete: if false;
+    }
+    match /stores/{storeId}/purchasing/credits/records/{creditId} {
+      allow read: if permitted(storeId, 'purchasing', 'read');
+      allow create: if permitted(storeId, 'purchasing', 'write')
+        && request.resource.data.createdBy == request.auth.uid;
+      allow update, delete: if false;
+    }
     match /stores/{storeId}/purchasing/{doc=**} {
       allow read: if permitted(storeId, 'purchasing', 'read');
-      allow write: if permitted(storeId, 'purchasing', 'write')
-        && !doc.matches('orders/records/.*')
-        && !doc.matches('receipts/records/.*')
-        && !doc.matches('bills/records/.*')
-        && !doc.matches('billDisputes/records/.*')
-        && !doc.matches('paymentRuns/records/.*');
     }
     // Cash management records are deliberately split by mutability.
     match /stores/{storeId}/finance/cashSessions/records/{sessionId} {
