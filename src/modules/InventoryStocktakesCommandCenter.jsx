@@ -81,7 +81,7 @@ export default function InventoryStocktakesCommandCenter() {
   const valuation = items.reduce((sum, x) => sum + Number(x.stockOnHand || 0) * Number(costOf(x) ?? 0), 0);
   const pending = counts.filter(x => x.status === "pending");
   const varianceTotal = counts.filter(x => x.status === "approved").slice(0,1).flatMap(x => x.rows || []).reduce((sum, row) => sum + (Number(row.physicalCount || 0) * Number(row.countToBase || 1) - Number(row.systemQty || 0)) * Number(row.unitCost || 0), 0);
-  const lotRows = items.flatMap(item => (item.lots || item.batches || []).map(lot => ({ ...lot, itemName: item.name, itemId: item.id, unit: item.baseUnit || item.unit })));
+  const lotRows = items.flatMap(item => (Array.isArray(item.lots) ? item.lots : Array.isArray(item.batches) ? item.batches : []).map(lot => ({ ...lot, itemName: item.name, itemId: item.id, unit: item.baseUnit || item.unit })));
 
   async function savePar(e) {
     e.preventDefault(); if (!selected) return;
