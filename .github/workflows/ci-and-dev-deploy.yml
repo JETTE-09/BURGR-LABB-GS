@@ -68,20 +68,20 @@ jobs:
           ## BURGR LABB — Integration progress
 
           **Section 1: Core system integration**  
-          **Verified: 3 / 10 requirements**  
-          **Overall tracker: 3 / 109 requirements**
+          **Verified: 5 / 10 requirements**  
+          **Overall tracker: 5 / 109 requirements**
 
           | Requirement | Verification status |
           |---|---|
           | Shared Firebase project and Firestore database | Verified |
           | Consistent store and branch identifiers | Verified |
-          | Standardized shared data structures | Not yet verified |
+          | Standardized shared data structures | In progress |
           | Common customer, employee, product, supplier, and transaction IDs | Verified |
-          | Consistent timestamps and audit fields | Not yet verified |
-          | Shared transaction status definitions | Not yet verified |
-          | Real-time synchronization across modules | Not yet verified |
-          | Duplicate or conflicting record prevention | Not yet verified |
-          | Consistent error handling and data validation | Not yet verified |
+          | Consistent timestamps and audit fields | Verified |
+          | Shared transaction status definitions | Verified |
+          | Real-time synchronization across modules | In progress |
+          | Duplicate or conflicting record prevention | In progress |
+          | Consistent error handling and data validation | In progress |
           | Persistence after logout, refresh, and device restart | Not yet verified |
 
           **Current implementation focus:** canonical store identity, branch identity, shared record metadata, and cross-module Firestore path consistency. A requirement is counted only after implementation and direct verification; passing CI alone does not complete a requirement.
