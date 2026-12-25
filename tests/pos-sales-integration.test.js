@@ -126,12 +126,18 @@ test("dine-in order requires a table and missing menu items cannot be sold", asy
 
 
 test("new POS orders appear on the live Kitchen Display Firestore feed", async () => {
-  const productId = await fixture({ price: 50 });
+  const productId = await fixture({
+    price: 50,
+    addOns: [{ id: "extras", name: "Extras", options: [{ name: "Cheese", price: 10 }] }]
+  });
   const db = env.authenticatedContext("cashier").firestore();
   const result = await createPosOrderTransaction({
     db, store, actorUid: "cashier", channel: "Takeout",
     customerName: "KDS Feed Check", queueReference: "Q-104",
-    cart: [{ id: productId, quantity: 1, kitchenNote: "No onions" }]
+    cart: [{
+      id: productId, quantity: 1, kitchenNote: "Prepare separately",
+      extras: { Cheese: { quantity: 2, price: 999 } }, removals: ["Onions"]
+    }]
   });
 
   const ticket = await new Promise((resolve, reject) => {
@@ -165,5 +171,7 @@ test("new POS orders appear on the live Kitchen Display Firestore feed", async (
   assert.equal(ticket.data.items[0].name, "Classic Burger");
   assert.equal(ticket.data.items[0].status, "new");
   assert.equal(ticket.data.items[0].station, "Assembly / Expo");
-  assert.equal(ticket.data.items[0].notes, "No onions");
+  assert.equal(ticket.data.items[0].notes, "Prepare separately");
+  assert.equal(ticket.data.items[0].addOns[0].quantity, 2);
+  assert.deepEqual(ticket.data.items[0].removals, ["Onions"]);
 }, { timeout: 15000 });
