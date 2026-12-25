@@ -83,8 +83,8 @@ export async function recordSupplierPayment({db,store,billId,amount,paymentId,pa
     const bill=b.data(),total=Number(bill.amount),paid=Number(bill.paidAmount||0);
     if(BLOCKED_SUPPLIER_BILL_PAYMENT_STATUSES.includes(String(bill.status||"").toLowerCase()))throw new Error("A disputed, draft or unapproved bill cannot be paid.");
     if(!Number.isFinite(total)||total<=0||value>total-paid+0.000001)throw new Error("Payment exceeds the bill's outstanding balance.");
-    const next=paid+value;tx.update(billRef,{paidAmount:next,balance:Math.max(0,total-next),status:next>=total-0.000001?"paid":"partially_paid",updatedAt:serverTimestamp(),updatedBy:actorUid||null});
-    tx.set(paymentRef,{billId,supplierId:resolveEntityId("supplier", bill),supplierName:bill.supplierName||"",amount:value,paymentDate:paymentDate||null,method:method||"",reference:reference||"",actorUid:actorUid||null,createdAt:serverTimestamp()});
+    const next=paid+value;tx.update(billRef,{paidAmount:next,balance:Math.max(0,total-next),status:next>=total-0.000001?"paid":"partially_paid",updatedAt:serverTimestamp(),updatedBy:actorUid});
+    tx.set(paymentRef,{billId,supplierId:resolveEntityId("supplier", bill),supplierName:bill.supplierName||"",amount:value,paymentDate:paymentDate||null,method:method||"",reference:reference||"",actorUid,createdAt:serverTimestamp()});
     const auditRef=doc(collection(db,"stores/"+store+"/auditLogs"));
     tx.set(auditRef,buildAuditRecord({entityType:"supplier_bill",entityId:billId,action:"supplier_bill_payment_recorded",actorUid,details:{paymentId,amount:value,method:method||""},sourceModule:"purchasing",createdAt:serverTimestamp()}));
     return {duplicate:false,balance:Math.max(0,total-next)};
@@ -146,7 +146,7 @@ export async function recordSupplierPaymentBatch({
     tx.set(safeRef,{balance:round(safeAmount-total),updatedAt:serverTimestamp(),updatedBy:actorUid},{merge:true});
     tx.set(runRef,{runId,method,paymentDate:paymentDate||null,reference:clean(reference),billIds:entries.map(p=>p.billId),paymentIds:entries.map(p=>p.paymentId),total,status:"posted",actorUid,createdAt:serverTimestamp()});
     const auditRef=doc(collection(db,base+"/auditLogs"));
-    tx.set(auditRef,{entityType:"supplier_payment_run",entityId:runId,action:"supplier_payment_batch_posted",actorUid,details:{billCount:entries.length,total,method},sourceModule:"purchasing",createdAt:serverTimestamp()}));
+    tx.set(auditRef,buildAuditRecord({entityType:"supplier_payment_run",entityId:runId,action:"supplier_payment_batch_posted",actorUid,details:{billCount:entries.length,total,method},sourceModule:"purchasing",createdAt:serverTimestamp()}));
   });
   return {runId,total,count:entries.length};
 }
