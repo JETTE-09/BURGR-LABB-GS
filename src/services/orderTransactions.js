@@ -189,11 +189,13 @@ export async function updateOrderStatusTransaction({
       });
 
       for (const item of deductions) {
-        const movementRef = doc(collection(
-          db, "stores", store, "inventory", item.id, "movements"
-        ));
+        const movementRef = doc(
+          db, "stores", store, "inventory", item.id, "movements", "sale_" + orderId
+        );
         tx.update(item.ref, {
           stockOnHand: item.after,
+          lastSaleOrderId: orderId,
+          lastSaleMovementId: "sale_" + orderId,
           ...buildRecordMetadata({ actorUid, timestamp: now, existing: item.existing })
         });
         tx.set(movementRef, {
@@ -204,6 +206,7 @@ export async function updateOrderStatusTransaction({
           unit: item.unit,
           reason: `Completed order ${current.orderNumber || orderId}`,
           salesOrderId: orderId,
+          productId: item.id,
           actorUid,
           ...buildRecordMetadata({ actorUid, timestamp: now })
         });
