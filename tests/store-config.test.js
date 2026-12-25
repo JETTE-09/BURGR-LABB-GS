@@ -90,3 +90,26 @@ test("domain lifecycle contracts preserve valid transitions and terminal states"
   assert.deepEqual(CASH_SHIFT_TRANSITIONS.open, ["closed"]);
   assert.deepEqual(CASH_SHIFT_TRANSITIONS.closed, []);
 });
+
+test("Firestore-consuming modules share the configured Firebase database", () => {
+  const moduleRoot = join(process.cwd(), "src", "modules");
+  const modules = sourceFiles(moduleRoot);
+  const firestoreConsumers = modules.filter((path) =>
+    readFileSync(path, "utf8").includes('from "firebase/firestore"')
+  );
+  assert.ok(firestoreConsumers.length > 0, "The module scan must inspect Firestore consumers.");
+
+  const disconnected = firestoreConsumers.filter((path) =>
+    !/from ["']\.\.\/firebase["']/.test(readFileSync(path, "utf8"))
+  );
+  assert.deepEqual(
+    disconnected.map((path) => relative(process.cwd(), path)),
+    [],
+    "Firestore-consuming modules must import the shared db instance from src/firebase.js."
+  );
+
+  const projectConfig = JSON.parse(readFileSync(join(process.cwd(), ".firebaserc"), "utf8"));
+  assert.equal(projectConfig.projects?.default, "burgr-labb-gs");
+  const firebaseSource = readFileSync(join(process.cwd(), "src", "firebase.js"), "utf8");
+  assert.match(firebaseSource, /development["']\s*\?\s*"burgr-labb-gs"/);
+});
