@@ -109,6 +109,60 @@ export default function RecentOrdersReceipts(){
    setReceiptOpen(true);setTimeout(()=>window.print(),180);
   }catch(e){setError(e.message||"Reprint could not be authorized.");}finally{setBusy(false);}
  }
+ const openPayment=()=>{
+  if(!selected||!canSettle||isSettled(selected)||refunded(selected))return;
+  setError("");setNotice("");
+  const due=amountOf(selected),type=selectedShift?"cash":"gcash";
+  setPaymentLines([{type,amount:String(due),referenceNumber:"",network:"",last4:"",approvalCode:"",platformOrderId:"",feeAmount:""}]);
+  setPaymentOpen(true);
+ };
+ const updatePaymentLine=(index,field,value)=>setPaymentLines(prev=>prev.map((line,i)=>i===index?{...line,[field]:value}:line));
+ const addPaymentLine=()=>setPaymentLines(prev=>[...prev,{type:selectedShift?"cash":"gcash",amount:"",referenceNumber:"",network:"",last4:"",approvalCode:"",platformOrderId:"",feeAmount:""}]);
+ const removePaymentLine=index=>setPaymentLines(prev=>prev.length>1?prev.filter((_,i)=>i!==index):prev);
+ const paymentDue=selected?amountOf(selected):0;
+ const paymentTendered=paymentLines.reduce((sum,line)=>sum+Number(line.amount||0),0);
+ const paymentCash=paymentLines.filter(line=>line.type==="cash").reduce((sum,line)=>sum+Number(line.amount||0),0);
+ const paymentChange=Math.max(0,Number((paymentTendered-paymentDue).toFixed(2)));
+ const paymentRemaining=Math.max(0,Number((paymentDue-paymentTendered).toFixed(2)));
+ const paymentValid=paymentLines.length>0&&paymentLines.every(line=>{
+  const amount=Number(line.amount||0);
+  if(!Number.isFinite(amount)||amount<=0)return false;
+  if(["gcash","maya","qrph"].includes(line.type))return Boolean(String(line.referenceNumber||"").trim());
+  if(line.type==="card")return Boolean(line.network&&String(line.last4||"").length===4&&String(line.approvalCode||"").trim());
+  if(["grabfood","foodpanda"].includes(line.type))return Boolean(String(line.platformOrderId||"").trim());
+  return true;
+ })&&paymentTendered+0.01>=paymentDue&&paymentChange<=paymentCash+0.01&&(paymentCash<=0||Boolean(selectedShift));
+ async function settlePayment(){
+  if(!selected||!auth.currentUser||!canSettle)return;
+  if(!paymentValid){setError("Complete the tender details, cover the amount due and use cash for any change.");return;}
+  setBusy(true);setError("");setNotice("");
+  try{
+   const tenderLines=paymentLines.map(line=>({
+    type:line.type,amount:Number(line.amount),
+    referenceNumber:String(line.referenceNumber||"").trim(),
+    network:String(line.network||"").trim(),
+    last4:String(line.last4||"").trim(),
+    approvalCode:String(line.approvalCode||"").trim(),
+    platformOrderId:String(line.platformOrderId||"").trim(),
+    feeAmount:Number(line.feeAmount||0)
+   }));
+   const cashAmount=tenderLines.filter(line=>line.type==="cash").reduce((sum,line)=>sum+line.amount,0);
+   const result=await postSaleToLedger({
+    db,store:STORE,saleId:selected.id,actorUid:auth.currentUser.uid,
+    terminalId:selectedShift?.terminalId||selected.terminalId||"default",
+    shiftId:cashAmount>0?selectedShift?.id:null,
+    tenders:tenderLines,customerId:selected.guestId||null,
+    channel:channelOf(selected),
+    deliveryFee:Number(selected.deliveryFee||0),
+    serviceCharge:Number(selected.serviceCharge||0),
+    tips:Number(selected.tips||0),
+    businessDate:selected.businessDate||dayKey(selected.createdAt)
+   });
+   setPaymentOpen(false);setPaymentLines([]);
+   setNotice(`Payment posted to Sales and Ledger. Receipt ${result.documentNumber}; change ${money(result.changeGiven)}.`);
+  }catch(e){setError("Payment could not be posted: "+(e.message||"Check the tender details and active cash shift."));}
+  finally{setBusy(false);}
+ }
  const items=selected?lineItems(selected):[],tenders=selected?tenderRows(selected):[];
  const trail=[...(selected?.lifecycleTrail||selected?.events||[]),...events].sort((a,b)=>(asDate(a.timestamp||a.createdAt)?.getTime()||0)-(asDate(b.timestamp||b.createdAt)?.getTime()||0));
  const taxMode=selected?.taxBreakdown?.taxRegime||selected?.taxConfigSnapshot?.taxRegime||settings.taxRegime||selected?.taxMode||selected?.tax?.mode||"Not recorded";
