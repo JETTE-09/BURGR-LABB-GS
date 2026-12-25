@@ -92,8 +92,8 @@ jobs:
 
           ## Section 2 — POS, Sales & Kitchen Integration
 
-          **Verified: 7 / 10 requirements**  
-          **Overall tracker: 17 / 109 requirements**
+          **Verified: 8 / 10 requirements**  
+          **Overall tracker: 18 / 109 requirements**
 
           | Requirement | Verification status |
           |---|---|
@@ -102,13 +102,13 @@ jobs:
           | Order status synchronizes across modules | Verified — shared lifecycle and synchronized Sales/Kitchen emulator coverage |
           | Menu items connect to inventory recipes | Verified — live raw-material validation, authoritative ingredient/unit snapshots, and emulator regression coverage |
           | Totals, discounts and taxes calculate consistently | Pending |
-          | Payments synchronize with Sales records | Pending |
+          | Payments synchronize with Sales records | Verified — POS captures a tender and atomically links its immutable payment record and paid summary to the Sales and Kitchen order |
           | Refunds and voids update financial records | Pending |
           | All order channels synchronize | Verified — all six configured POS channels create matching Sales and Kitchen records |
           | Completed orders trigger correct inventory deductions | Verified — atomic stock deduction, unit revalidation, insufficient-stock rollback, and exactly-once movement tests |
           | Completed orders update customer purchase history | Verified — completed guest-linked POS sales update the live Guest Experience purchase-history aggregate |
 
-          Requirements 14, 18, 19 and 20 are verified after their emulator regressions, full CI suite, development build, and successful development deployment.
+          Requirements 14, 16, 18, 19 and 20 are verified after their emulator regressions, full CI suite, development build, and successful development deployment.
 
           **Build checks:** this workflow's test suites and development build must pass. The separate development deployment job must also succeed before the development release is considered deployed. Production deployment remains gated to the main branch and is not part of this integration branch.
 
