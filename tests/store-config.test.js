@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
-import { STORE_ID, STORE_ROOT, storePath } from "../src/config/store.js";
+import { STORE_ID, STORE_ROOT, storePath, assertStoreId } from "../src/config/store.js";
 
 function sourceFiles(directory) {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -16,7 +16,7 @@ test("the canonical store identity and Firestore root stay aligned", () => {
   assert.equal(STORE_ID, "burgr-labb");
   assert.deepEqual(STORE_ROOT, ["stores", STORE_ID]);
   assert.deepEqual(storePath("sales", "order-1"), ["stores", STORE_ID, "sales", "order-1"]);
-  assert.equal(Object.isFrozen(STORE_ROOT), true);
+  assert.equal(Object.isFrozen(STORE_ROOT), true);\n  assert.equal(assertStoreId(STORE_ID), STORE_ID);\n  assert.throws(() => assertStoreId("another-store"), /Invalid BURGR LABB store identity/);
 });
 
 test("application source uses the canonical store identity", () => {
