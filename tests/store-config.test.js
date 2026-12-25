@@ -179,7 +179,6 @@ test("all known audit-writing modules use the shared versioned audit builder", (
     "src/modules/TablesFloorPlan.jsx",
     "src/modules/ExpensesPayablesCommandCenter.jsx",
     "src/modules/AccountingTaxCommandCenter.jsx",
-    "src/modules/PurchasingCommandCenter.jsx",
     "src/modules/SuppliersCommandCenter.jsx",
     "src/modules/CustomersCommandCenter.jsx",
     "src/services/financeTransactions.js",
@@ -199,6 +198,16 @@ test("all known audit-writing modules use the shared versioned audit builder", (
   }
 });
 
+
+
+test("Purchasing Command Center delegates PO writes to shared transaction services", () => {
+  const source = readFileSync(join(process.cwd(), "src/modules/PurchasingCommandCenter.jsx"), "utf8");
+  assert.match(source, /createPurchaseOrderTransaction/);
+  assert.match(source, /transitionPurchaseOrderTransaction/);
+  assert.match(source, /closePurchaseOrderBalanceTransaction/);
+  assert.match(source, /postGoodsReceipt/);
+  assert.doesNotMatch(source, /\b(?:addDoc|updateDoc)\s*\(/);
+});
 
 test("branch-aware modules persist canonical branch identities", () => {
   const branchWriters = [
