@@ -5,6 +5,7 @@ import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
 import { collection, doc, getDoc, getDocs, setDoc } from "firebase/firestore";
 import { approveStocktakeTransaction } from "../src/services/inventoryStocktakeTransactions.js";
 import { postInventoryAdjustmentTransaction, transferInventoryTransaction } from "../src/services/inventoryOperations.js";
+import { postWasteTransaction } from "../src/services/wasteTransactions.js";
 
 const projectId = "burgr-labb-gs";
 const store = "burgr-labb";
@@ -181,4 +182,51 @@ test("inter-zone transfer rejects insufficient source stock without partial writ
   assert.equal((await getDocs(collection(f.db, `${base}/inventory/${f.id}/movements`))).size, 0);
   assert.equal((await getDocs(collection(f.db, `${base}/stockTransfers`))).size, 0);
   assert.equal((await getDocs(collection(f.db, `${base}/auditLogs`))).docs.some(row => row.data().action === "stock_transfer_posted" && row.data().newValue?.itemId === f.id), false);
+});
+
+
+test("waste posting atomically deducts stock, snapshots weighted cost and appends audit", async () => {
+  const f = await inventoryFixture({ stockOnHand: 10 });
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), `${base}/inventory/${f.id}`), {
+      averageCost: 2.5
+    }, { merge: true });
+  });
+  const result = await postWasteTransaction({
+    db: f.db, store, actorUid: "stocktake-manager",
+    targets: [{ itemId: f.id, itemName: "Test inventory item", amount: 2, unit: "piece" }],
+    mode: "raw", itemId: f.id, itemName: "Test inventory item", quantity: 2,
+    unit: "piece", reasonCode: "expired_shelf_life", reasonLabel: "Expired / past shelf-life",
+    financialBucket: "Expired / FEFO", expenseAccount: "cogs_waste"
+  });
+  assert.equal(result.calculatedPesoCost, 5);
+  assert.equal((await getDoc(doc(f.db, `${base}/inventory/${f.id}`))).data().stockOnHand, 8);
+  const movements = await getDocs(collection(f.db, `${base}/inventory/${f.id}/movements`));
+  assert.equal(movements.size, 1);
+  assert.equal(movements.docs[0].data().type, "waste");
+  const waste = (await getDoc(doc(f.db, `${base}/inventory/waste/records/${result.wasteId}`))).data();
+  assert.equal(waste.status, "posted");
+  assert.equal(waste.calculatedPesoCost, 5);
+  assert.equal(waste.costLines[0].unitCost, 2.5);
+  const audit = await getDocs(collection(f.db, `${base}/auditLogs`));
+  assert.ok(audit.docs.some(row => row.data().action === "inventory_waste_posted" && row.data().entityId === result.wasteId));
+});
+
+test("waste posting rejects insufficient stock without partial records", async () => {
+  const f = await inventoryFixture({ stockOnHand: 1 });
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), `${base}/inventory/${f.id}`), {
+      costPrice: 3
+    }, { merge: true });
+  });
+  await assert.rejects(() => postWasteTransaction({
+    db: f.db, store, actorUid: "stocktake-manager",
+    targets: [{ itemId: f.id, itemName: "Test inventory item", amount: 2, unit: "piece" }],
+    mode: "raw", itemId: f.id, itemName: "Test inventory item", quantity: 2,
+    unit: "piece", reasonCode: "prep_loss", reasonLabel: "Preparation loss"
+  }), /Insufficient stock/);
+  assert.equal((await getDoc(doc(f.db, `${base}/inventory/${f.id}`))).data().stockOnHand, 1);
+  assert.equal((await getDocs(collection(f.db, `${base}/inventory/${f.id}/movements`))).size, 0);
+  assert.equal((await getDocs(collection(f.db, `${base}/inventory/waste/records`))).docs.length, 0);
+  assert.equal((await getDocs(collection(f.db, `${base}/auditLogs`))).docs.some(row => row.data().action === "inventory_waste_posted" && row.data().newValue?.itemId === f.id), false);
 });
