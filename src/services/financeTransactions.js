@@ -1,6 +1,7 @@
 import {
   collection, doc, getDocs, runTransaction, serverTimestamp
 } from "firebase/firestore";
+import { resolveBranchIdentity } from "../config/branch";
 
 const round = value => Number(Number(value || 0).toFixed(2));
 const clean = value => String(value || "").trim();
@@ -63,6 +64,7 @@ export async function openCashDrawerTransaction({
   if(previousLeftInDrawer!==null && Math.abs(total-assertMoney(previousLeftInDrawer,"Previous drawer balance"))>0.01 && !managerApprovalId) {
     throw new Error("Manager approval is required when the opening float differs from the previous shift's left-in-drawer amount.");
   }
+  const branch = resolveBranchIdentity({ branchName });
   const key=drawerKey(terminalId), base=`stores/${store}/finance`;
   const lockRef=doc(db,`${base}/cashDrawerLocks/records/${key}`);
   const zLockRef=doc(db,`${base}/zLocks/records/${businessDate}`);
@@ -76,12 +78,12 @@ export async function openCashDrawerTransaction({
       drawerName:name,cashierName:cashier,cashierUid:actorUid,terminalId,
       openingCounts:openingCounts||{},openingFloat:total,leftInDrawer:total,
       cashSales:0,cashRefunds:0,payIns:0,cashDrops:0,payouts:0,
-      businessDate,branchName:clean(branchName)||"Main",status:"open",startedAt:serverTimestamp(),startedBy:actorUid,
+      businessDate,branchId:branch?.branchId||null,branchName:branch?.branchName||null,status:"open",startedAt:serverTimestamp(),startedBy:actorUid,
       managerApprovalId:managerApprovalId||null,createdAt:serverTimestamp()
     });
     tx.set(lockRef,{active:true,sessionId:sessionRef.id,terminalId,drawerName:name,updatedAt:serverTimestamp(),updatedBy:actorUid});
     tx.set(dateStateRef,{activeShiftCount:(Number(dateState.data()?.activeShiftCount)||0)+1,businessDate,updatedAt:serverTimestamp(),updatedBy:actorUid},{merge:true});
-    audit(tx,db,store,{action:"cash_shift_opened",entityType:"cash_shift",entityId:sessionRef.id,actorUid,terminalId,shiftId:sessionRef.id,managerApprovalId,details:{openingFloat:total,businessDate}});
+    audit(tx,db,store,{action:"cash_shift_opened",entityType:"cash_shift",entityId:sessionRef.id,actorUid,terminalId,shiftId:sessionRef.id,managerApprovalId,details:{openingFloat:total,businessDate,branchId:branch?.branchId||null,branchName:branch?.branchName||null}});
   });
   return sessionRef.id;
 }
