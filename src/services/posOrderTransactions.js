@@ -112,7 +112,7 @@ function roundMoney(value) {
 function normalizePayment(input, total) {
   if (!input) return null;
   const type = String(input.type || "").trim().toLowerCase();
-  const allowed = ["cash", "card", "gcash", "maya", "qrph", "house_account", "grabfood", "foodpanda", "gift_certificate", "loyalty_points", "store_credit"];
+  const allowed = ["cash", "card", "gcash", "maya", "qrph", "grabfood", "foodpanda"];
   if (!allowed.includes(type)) throw new Error("Select a supported payment method.");
   const amountTendered = Number(input.amount);
   if (!Number.isFinite(amountTendered) || amountTendered <= 0) throw new Error("Enter a valid payment amount.");
@@ -126,7 +126,6 @@ function normalizePayment(input, total) {
   const last4 = String(input.last4 || "").trim();
   const approvalCode = String(input.approvalCode || "").trim();
   const platformOrderId = String(input.platformOrderId || "").trim();
-  const accountId = String(input.accountId || "").trim();
   if (["gcash", "maya", "qrph"].includes(type) && !referenceNumber) {
     throw new Error("An e-wallet / QR Ph reference number is required.");
   }
@@ -135,9 +134,6 @@ function normalizePayment(input, total) {
   }
   if (["grabfood", "foodpanda"].includes(type) && !platformOrderId) {
     throw new Error("The delivery platform order reference is required.");
-  }
-  if (type === "house_account" && !accountId) {
-    throw new Error("Select a customer house account before charging it.");
   }
   return {
     type,
@@ -148,8 +144,7 @@ function normalizePayment(input, total) {
     network: network || null,
     last4: last4 || null,
     approvalCode: approvalCode || null,
-    platformOrderId: platformOrderId || null,
-    accountId: accountId || null
+    platformOrderId: platformOrderId || null
   };
 }
 
