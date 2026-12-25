@@ -91,12 +91,14 @@ test("domain lifecycle contracts preserve valid transitions and terminal states"
   assert.deepEqual(BLOCKED_SUPPLIER_BILL_PAYMENT_STATUSES, ["disputed", "pending_approval", "draft"]);
   assert.deepEqual(CASH_SHIFT_TRANSITIONS.open, ["closed"]);
   assert.deepEqual(CASH_SHIFT_TRANSITIONS.closed, []);
-  assert.deepEqual(RESERVATION_STATUSES, ["booked", "arrived", "seated", "completed", "cancelled", "no_show"]);
-  assert.deepEqual(RESERVATION_ACTIVE_STATUSES, ["booked", "arrived", "seated"]);
+  assert.deepEqual(RESERVATION_STATUSES, ["pending", "booked", "arrived", "seated", "completed", "cancelled", "no_show"]);
+  assert.deepEqual(RESERVATION_ACTIVE_STATUSES, ["pending", "booked", "arrived", "seated"]);
+  assert.deepEqual(RESERVATION_TRANSITIONS.pending, ["booked", "cancelled", "no_show"]);
   assert.deepEqual(RESERVATION_TRANSITIONS.booked, ["arrived", "seated", "cancelled", "no_show"]);
   assert.deepEqual(RESERVATION_TRANSITIONS.completed, []);
   assert.deepEqual(SUPPLIER_BILL_STATUSES, ["draft", "pending_approval", "unpaid", "partially_paid", "scheduled", "paid", "disputed"]);
   assert.deepEqual(SUPPLIER_BILL_TRANSITIONS.unpaid, ["partially_paid", "paid", "disputed", "scheduled"]);
+  assert.deepEqual(SUPPLIER_BILL_TRANSITIONS.partially_paid, ["partially_paid", "paid", "disputed"]);
   assert.deepEqual(SUPPLIER_BILL_TRANSITIONS.paid, []);
   assert.deepEqual(ACCOUNTING_JOURNAL_STATUSES, ["draft", "posted"]);
   assert.deepEqual(ACCOUNTING_JOURNAL_TRANSITIONS.draft, ["posted"]);

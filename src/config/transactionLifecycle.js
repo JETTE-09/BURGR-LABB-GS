@@ -30,12 +30,13 @@ export const CASH_SHIFT_TRANSITIONS = Object.freeze({
 });
 
 export const RESERVATION_STATUSES = Object.freeze([
-  "booked", "arrived", "seated", "completed", "cancelled", "no_show"
+  "pending", "booked", "arrived", "seated", "completed", "cancelled", "no_show"
 ]);
 export const RESERVATION_ACTIVE_STATUSES = Object.freeze([
-  "booked", "arrived", "seated"
+  "pending", "booked", "arrived", "seated"
 ]);
 export const RESERVATION_TRANSITIONS = Object.freeze({
+  pending: Object.freeze(["booked", "cancelled", "no_show"]),
   booked: Object.freeze(["arrived", "seated", "cancelled", "no_show"]),
   arrived: Object.freeze(["seated", "cancelled", "no_show"]),
   seated: Object.freeze(["completed"]),
@@ -50,7 +51,7 @@ export const SUPPLIER_BILL_TRANSITIONS = Object.freeze({
   draft: Object.freeze(["pending_approval", "unpaid", "disputed"]),
   pending_approval: Object.freeze(["unpaid", "disputed"]),
   unpaid: Object.freeze(["partially_paid", "paid", "disputed", "scheduled"]),
-  partially_paid: Object.freeze(["paid", "disputed"]),
+  partially_paid: Object.freeze(["partially_paid", "paid", "disputed"]),
   scheduled: Object.freeze(["partially_paid", "paid", "disputed"]),
   paid: Object.freeze([]),
   disputed: Object.freeze([])
