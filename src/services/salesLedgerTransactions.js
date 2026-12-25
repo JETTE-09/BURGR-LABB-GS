@@ -90,7 +90,7 @@ function lineSnapshot(item) {
   };
 }
 
-/** Posts one immutable settlement snapshot. The sale/order document is never rewritten. */
+/** Posts an immutable settlement snapshot and synchronizes only the payment summary back to the POS sale. */
 export async function postSaleToLedger({
   db, store, saleId, tenders, actorUid, terminalId, shiftId = null,
   channel = null, guestCount = null, deliveryFee = 0, serviceCharge = 0,
@@ -116,7 +116,7 @@ export async function postSaleToLedger({
       ...(shiftRef ? [tx.get(shiftRef)] : [])
     ]);
     if (!saleSnap.exists()) throw new Error("The POS sale no longer exists.");
-    if (ledgerSnap.exists()) throw new Error("This sale already has a posted ledger transaction.");
+    if (ledgerSnap.exists() || saleSnap.data()?.paymentStatus === "paid" || saleSnap.data()?.ledgerRecordId) throw new Error("This sale already has a posted ledger transaction or payment.");
     const sale = saleSnap.data();
     if (["cancelled","voided"].includes(String(sale.status||"").toLowerCase()))
       throw new Error("A cancelled or voided order cannot be settled.");
@@ -164,14 +164,36 @@ export async function postSaleToLedger({
     const amountDue = round(netCustomerSubtotal + customerTaxAmount + delivery + charge + tip);
     const storedOrderTotal = Number(sale.amountDue ?? sale.total);
     if (Number.isFinite(storedOrderTotal) &&
-      Math.abs(storedOrderTotal - (netCustomerSubtotal + customerTaxAmount)) > 0.01)
+      Math.abs(storedOrderTotal - (netCustomerSubtotal + customerTaxAmount + delivery + charge + tip)) > 0.001)
       throw new Error("POS order total does not match its stored discount and tax breakdown.");
-    if (Math.abs(tenderTotal-amountDue)>0.01) throw new Error("Tender total must exactly match the amount due.");
+    if (tenderTotal + 0.01 < amountDue)
+      throw new Error(`Tender is short by ${round(amountDue-tenderTotal).toFixed(2)}.`);
+    const changeGiven = round(Math.max(0, tenderTotal - amountDue));
+    if (changeGiven > cashAmount + 0.01)
+      throw new Error("Any overpayment must be covered by the cash tender so change can be returned.");
+    const netTendered = round(tenderTotal - changeGiven);
+    if (Math.abs(netTendered-amountDue)>0.01)
+      throw new Error("Net tender after change does not match the amount due.");
+    const cashNet = round(Math.max(0, cashAmount - changeGiven));
+    let remainingChange = changeGiven;
+    const settledTenderLines = tenderLines.map(line => {
+      if (line.type !== "cash" || remainingChange <= 0) return line;
+      const allocatedChange = round(Math.min(line.amount, remainingChange));
+      remainingChange = round(remainingChange - allocatedChange);
+      return {
+        ...line,
+        changeGiven: allocatedChange,
+        netExpectedPayout: round(line.netExpectedPayout - allocatedChange)
+      };
+    });
+    if (remainingChange > 0.01) throw new Error("Cash change could not be allocated to the cash tender lines.");
     if (cashAmount > 0) {
       if (!shiftRef || !shiftSnap?.exists() || shiftSnap.data().status !== "open")
         throw new Error("Cash tender requires an active cashier shift.");
       if (shiftSnap.data().terminalId !== terminalId)
         throw new Error("The active cash shift belongs to another terminal.");
+      if (shiftSnap.data().cashierUid && shiftSnap.data().cashierUid !== actorUid)
+        throw new Error("The active cash shift belongs to another cashier.");
     }
     const previous = Number(counterSnap.data()?.lastNumber || 0);
     const documentNumber = previous+1;
@@ -196,27 +218,48 @@ export async function postSaleToLedger({
       taxBreakdown: normalizedTax, taxConfigSnapshot: sale.taxConfigSnapshot || {},
       outputVat, customerTaxAmount, discounts: storedDiscounts,
       totalCogs: cogs, cogsComplete, grossProfit: cogsComplete ? round(netSales-cogs) : null,
-      tenders: tenderLines, tenderTotal,
-      grossTender: tenderTotal,
+      tenders: settledTenderLines, tenderTotal,
+      grossTender: tenderTotal, netTendered, changeGiven,
+      cashTendered: cashAmount, cashNet,
+      paymentMethod: tenderLines.length === 1 ? tenderLines[0].type : "split",
+      paymentMethods: [...new Set(settledTenderLines.map(t => t.type))],
       merchantFees: round(tenderLines.reduce((s,t)=>s+t.feeAmount,0)),
-      netExpectedPayout: round(tenderLines.reduce((s,t)=>s+t.netExpectedPayout,0)),
+      netExpectedPayout: round(settledTenderLines.reduce((s,t)=>s+t.netExpectedPayout,0)),
       businessDate, ...buildRecordMetadata({actorUid,timestamp:serverTimestamp()}),
       correctionOf: null, schemaVersion: 1
     };
     tx.set(ledgerRef, header);
+    tx.update(saleRef, {
+      paymentStatus: "paid",
+      amountPaid: amountDue,
+      amountTendered: tenderTotal,
+      changeGiven,
+      balanceDue: 0,
+      paymentMethod: header.paymentMethod,
+      paymentMethods: header.paymentMethods,
+      tenders: settledTenderLines,
+      ledgerRecordId: id,
+      ledgerDocumentNumber: header.ledgerDocumentNumber,
+      receiptNumber: header.ledgerDocumentNumber,
+      paidAt: serverTimestamp(),
+      paymentUpdatedAt: serverTimestamp(),
+      paymentUpdatedBy: actorUid,
+      updatedAt: serverTimestamp(),
+      updatedBy: actorUid
+    });
     tx.set(counterRef, {lastNumber:documentNumber, updatedAt:serverTimestamp(), updatedBy:actorUid}, {merge:true});
     if (cashAmount > 0) tx.update(shiftRef, {
-      cashSales: round((Number(shiftSnap.data().cashSales)||0)+cashAmount),
+      cashSales: round((Number(shiftSnap.data().cashSales)||0)+cashNet),
       updatedAt: serverTimestamp(), updatedBy: actorUid
     });
     const auditRef = doc(collection(db, `stores/${store}/auditLogs`));
     tx.set(auditRef, buildAuditRecord({
-      action:"sale_posted_to_immutable_ledger", entityType:"sales_transaction",
+      action:"sale_payment_posted_to_ledger", entityType:"sales_transaction",
       entityId:id, actorUid, terminalId, shiftId:shiftId||null,
-      details:{documentNumber:header.ledgerDocumentNumber, grossSales, netSales, tenderTotal}, sourceModule:"sales",
+      details:{documentNumber:header.ledgerDocumentNumber, grossSales, netSales, amountDue, tenderTotal, changeGiven, paymentMethods:header.paymentMethods}, sourceModule:"sales",
       createdAt:serverTimestamp()
     }));
-    result = {id, documentNumber:header.ledgerDocumentNumber, documentSequence:documentNumber};
+    result = {id, documentNumber:header.ledgerDocumentNumber, documentSequence:documentNumber, paymentStatus:"paid", amountDue, amountTendered:tenderTotal, changeGiven};
   });
   return result;
 }

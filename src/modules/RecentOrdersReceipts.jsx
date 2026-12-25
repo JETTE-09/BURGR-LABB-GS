@@ -2,6 +2,7 @@ import React,{useEffect,useMemo,useState} from "react";
 import {auth,db} from "../firebase";
 import { STORE_ID, STORE_ROOT } from "../config/store";
 import { buildAuditRecord } from "../services/auditRecords.js";
+import { postSaleToLedger } from "../services/salesLedgerTransactions.js";
 import {collection,doc,onSnapshot,runTransaction,serverTimestamp} from "firebase/firestore";
 import {Search,Printer,ReceiptText,FileDown,RefreshCw,CalendarDays,ShieldCheck,ChevronDown,ExternalLink,Clock3,Wallet,RotateCcw,FileText} from "lucide-react";
 import "./recent-orders-receipts.css";
@@ -15,36 +16,44 @@ const tenderName=t=>t?.method||t?.type||t?.provider||t?.paymentMethod||"Payment"
 const statusOf=o=>String(o?.status||o?.paymentStatus||"open").toLowerCase().replace(/[ -]/g,"_");
 const channelOf=o=>String(o?.serviceType||o?.channel||o?.orderType||"Unspecified");
 const orderLabel=o=>o?.receiptNumber||o?.invoiceNumber||o?.orNumber||o?.orderNumber||o?.id||"Unnumbered";
-const amountOf=o=>Number(o?.net_amount??o?.netTotal??o?.total??o?.grandTotal??0);
+const amountOf=o=>Number(o?.amountDue??o?.total??o?.grandTotal??o?.net_amount??o?.netTotal??0);
 const lineItems=o=>Array.isArray(o?.items)?o.items:Array.isArray(o?.lines)?o.lines:[];
 const tenderRows=o=>Array.isArray(o?.tenders)?o.tenders:Array.isArray(o?.payments)?o.payments:[];
-const settled=o=>["paid","settled","completed","closed"].includes(statusOf(o))||o?.paymentStatus==="paid";
+const settled=o=>["paid","settled"].includes(String(o?.paymentStatus||o?.settlementStatus||"").toLowerCase())||Boolean(o?.ledgerRecordId);
 const refunded=o=>["refunded","partially_refunded","voided","cancelled","comp"].includes(statusOf(o));
 
 export default function RecentOrdersReceipts(){
- const [orders,setOrders]=useState([]),[ledger,setLedger]=useState([]),[readings,setReadings]=useState([]),[member,setMember]=useState(null),[settings,setSettings]=useState({});
+ const [orders,setOrders]=useState([]),[ledger,setLedger]=useState([]),[readings,setReadings]=useState([]),[sessions,setSessions]=useState([]),[member,setMember]=useState(null),[settings,setSettings]=useState({});
  const [query,setQuery]=useState(""),[from,setFrom]=useState(dayKey(new Date())),[to,setTo]=useState(dayKey(new Date()));
  const [channel,setChannel]=useState("All Channels"),[status,setStatus]=useState("All Statuses"),[shift,setShift]=useState("All Shifts"),[branch,setBranch]=useState("All Branches");
  const [savedView,setSavedView]=useState("Custom"),[selectedId,setSelectedId]=useState(""),[page,setPage]=useState(1),[selectedRows,setSelectedRows]=useState([]);
  const [events,setEvents]=useState([]),[control,setControl]=useState({reprintCount:0}),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
- const [receiptOpen,setReceiptOpen]=useState(false),[reprintNo,setReprintNo]=useState(0);
+ const [receiptOpen,setReceiptOpen]=useState(false),[reprintNo,setReprintNo]=useState(0),[paymentOpen,setPaymentOpen]=useState(false),[paymentLines,setPaymentLines]=useState([{type:"cash",amount:"",referenceNumber:"",network:"",last4:"",approvalCode:"",platformOrderId:"",feeAmount:""}]),[selectedShiftId,setSelectedShiftId]=useState("");
  useEffect(()=>{
   const stops=[];
   const watch=(path,fn,label)=>stops.push(onSnapshot(path,fn,e=>setError(label+": "+e.message)));
   watch(collection(db,...ROOT,"sales"),s=>setOrders(s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(asDate(b.createdAt)?.getTime()||0)-(asDate(a.createdAt)?.getTime()||0))),"Sales access");
   watch(collection(db,...ROOT,"finance","salesLedger","records"),s=>setLedger(s.docs.map(d=>({id:d.id,...d.data()}))),"Sales ledger access");
   watch(collection(db,...ROOT,"finance","cashReadings","records"),s=>setReadings(s.docs.map(d=>({id:d.id,...d.data()}))),"Z-reading access");
+  watch(collection(db,...ROOT,"finance","cashSessions","records"),s=>setSessions(s.docs.map(d=>({id:d.id,...d.data()}))),"Cash shift access");
   if(auth.currentUser?.uid)watch(doc(db,...ROOT,"members",auth.currentUser.uid),s=>setMember(s.exists()?{id:s.id,...s.data()}:null),"Staff access");
   watch(doc(db,...ROOT,"finance","accountingSettings"),s=>setSettings(s.exists()?s.data():{}),"Tax settings access");
   return()=>stops.forEach(stop=>stop());
  },[]);
+ const isSettled=o=>settled(o)||ledger.some(x=>x.transactionId===o.id||x.sourceSaleId===o.id||x.orderId===o.id);
+ const myOpenShifts=sessions.filter(s=>s.status==="open"&&s.cashierUid===auth.currentUser?.uid);
+ const selectedShift=myOpenShifts.find(s=>s.id===selectedShiftId)||myOpenShifts[0]||null;
+ const memberRole=String(member?.role||"").toLowerCase();
+ const manager=member?.active===true&&["owner","manager"].includes(memberRole);
+ const canSettle=member?.active===true&&(memberRole==="owner"||(member?.permissions?.finance?.write===true&&member?.permissions?.sales?.write===true));
+ useEffect(()=>{if(!myOpenShifts.some(s=>s.id===selectedShiftId))setSelectedShiftId(myOpenShifts[0]?.id||"");},[sessions,selectedShiftId]);
  const branches=useMemo(()=>["All Branches",...new Set(orders.map(o=>o.branchName||o.branchId).filter(Boolean))],[orders]);
  const shifts=useMemo(()=>["All Shifts",...new Set([...orders.map(o=>o.shiftId||o.zReadingId),...readings.map(r=>r.shiftId||r.id)].filter(Boolean).map(String))],[orders,readings]);
  const filtered=useMemo(()=>{
   const q=query.trim().toLowerCase();
   return orders.filter(o=>{
    const date=dayKey(o.businessDate||o.createdAt),st=statusOf(o),channelMatch=channel==="All Channels"||channelOf(o).toLowerCase().includes(channel.toLowerCase());
-   const statusMatch=status==="All Statuses"||(status==="Paid / Settled"&&settled(o))||(status==="Open / Unsettled"&&!settled(o)&&!refunded(o))||(status==="Split"&&(st.includes("split")||tenderRows(o).length>1))||(status==="Partially Refunded"&&st==="partially_refunded")||(status==="Refunded"&&st==="refunded")||(status==="Voided"&&["voided","cancelled"].includes(st))||(status==="Comp"&&st==="comp");
+   const statusMatch=status==="All Statuses"||(status==="Paid / Settled"&&isSettled(o))||(status==="Open / Unsettled"&&!isSettled(o)&&!refunded(o))||(status==="Split"&&(st.includes("split")||tenderRows(o).length>1))||(status==="Partially Refunded"&&st==="partially_refunded")||(status==="Refunded"&&st==="refunded")||(status==="Voided"&&["voided","cancelled"].includes(st))||(status==="Comp"&&st==="comp");
    const shiftId=String(o.shiftId||o.zReadingId||"");const shiftMatch=shift==="All Shifts"||shiftId===shift;
    const branchValue=o.branchName||o.branchId||"";const branchMatch=branch==="All Branches"||String(branchValue)===branch;
    const dateMatch=(!from||date>=from)&&(!to||date<=to);
@@ -53,11 +62,11 @@ export default function RecentOrdersReceipts(){
    const hay=[o.id,orderLabel(o),o.orderNumber,o.queueNumber,o.buzzerNumber,o.dailyQueueNumber,o.externalReference,o.externalRef,o.channelReference,o.paymentReference,o.tableNumber,o.tableId,o.checkId,o.customerName,o.guestName,o.guestPhone,o.phone,o.createdByName,o.cashierName,o.serverName,channelOf(o),tenders,items].join(" ").toLowerCase();
    return channelMatch&&statusMatch&&shiftMatch&&branchMatch&&dateMatch&&(!q||hay.includes(q));
   });
- },[orders,query,from,to,channel,status,shift,branch]);
+ },[orders,ledger,query,from,to,channel,status,shift,branch]);
  const pageRows=filtered.slice(0,page*PAGE_SIZE);
  const selected=filtered.find(o=>o.id===selectedId)||pageRows[0]||null;
  const ticket=selected?ledger.find(x=>x.orderId===selected.id||x.transactionId===selected.id||x.receiptId===selected.id)||null:null;
- const memberRole=String(member?.role||"").toLowerCase(),manager=member?.active===true&&["owner","manager"].includes(memberRole);
+
  const reprintCount=Number(control.reprintCount||0);
  useEffect(()=>{
   if(!selected){setEvents([]);setControl({reprintCount:0});return;}
@@ -69,14 +78,18 @@ export default function RecentOrdersReceipts(){
   const gross=filtered.reduce((n,o)=>n+Number(o.gross_amount??o.grossTotal??o.subtotal??o.total??0),0);
   const discounts=filtered.reduce((n,o)=>n+Number(o.discountAmount??o.discount_total??o.discountsTotal??0),0);
   const reversals=filtered.filter(refunded),reversalValue=reversals.reduce((n,o)=>n+Number(o.refundAmount??o.refundedAmount??(statusOf(o)==="voided"?amountOf(o):0)),0);
-  const settledValue=filtered.filter(settled).reduce((n,o)=>n+amountOf(o),0),pending=filtered.filter(o=>!settled(o)&&!refunded(o)).reduce((n,o)=>n+amountOf(o),0);
+  const settledValue=filtered.filter(isSettled).reduce((n,o)=>n+amountOf(o),0),pending=filtered.filter(o=>!isSettled(o)&&!refunded(o)).reduce((n,o)=>n+amountOf(o),0);
   return {gross,discounts,reversals:reversals.length,reversalValue,settledValue,pending};
- },[filtered]);
+ },[filtered,ledger]);
  const clearFilters=()=>{setQuery("");setFrom("");setTo("");setChannel("All Channels");setStatus("All Statuses");setShift("All Shifts");setBranch("All Branches");setSavedView("Custom");setPage(1);};
  const applyView=v=>{setSavedView(v);setPage(1);if(v==="Today's Exceptions"){setFrom(dayKey(new Date()));setTo(dayKey(new Date()));setStatus("Voided");}else if(v==="SC/PWD Receipts"){setFrom("");setTo("");setStatus("All Statuses");setQuery("senior");}else if(v==="Unsettled Tenders"){setFrom("");setTo("");setStatus("Open / Unsettled");setQuery("");}else clearFilters();};
  const exportCsv=()=>{
-  const cols=["Timestamp","Shift / Z-Day","Receipt / Invoice","Order ID","Channel","Table / Queue","Items","Cashier / Server","Payment Method","Net Total","Status"];
-  const rows=filtered.map(o=>[stamp(o.createdAt),o.shiftId||o.zReadingId||"",orderLabel(o),o.id,channelOf(o),o.tableNumber||o.queueNumber||o.buzzerNumber||"",lineItems(o).map(i=>Number(i.quantity||1)+"x "+(i.name||i.productName||"Item")).join("; "),o.cashierName||o.serverName||o.createdByName||o.createdBy||"",tenderRows(o).map(tenderName).join(" / "),amountOf(o),o.status||o.paymentStatus||"open"]);
+  const cols=["Timestamp","Shift / Z-Day","Receipt / Invoice","Order ID","Channel","Table / Queue","Items","Cashier / Server","Tender Legs","Amount Due","Amount Tendered","Change","Payment Method Summary","Payment Status"];
+  const rows=filtered.map(o=>{
+   const pay=ledger.find(x=>x.transactionId===o.id||x.sourceSaleId===o.id||x.orderId===o.id);
+   const legs=tenderRows(o).length?tenderRows(o):(pay?.tenders||[]);
+   return [stamp(o.createdAt),o.shiftId||o.zReadingId||"",orderLabel(o),o.id,channelOf(o),o.tableNumber||o.queueNumber||o.buzzerNumber||"",lineItems(o).map(i=>Number(i.quantity||1)+"x "+(i.name||i.productName||"Item")).join("; "),o.cashierName||o.serverName||o.createdByName||o.createdBy||"",legs.map(tenderName).join(" / "),amountOf(o),Number(o.amountTendered??pay?.tenderTotal??0),Number(o.changeGiven??pay?.changeGiven??0),o.paymentMethod||pay?.paymentMethod||legs.map(tenderName).join(" / "),(isSettled(o)?"paid":o.paymentStatus||"unpaid")];
+  });
   const csv=[cols,...rows].map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");
   const blob=new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="burgr-labb-orders-"+(from||"all")+"-"+(to||"all")+".csv";a.click();URL.revokeObjectURL(url);
  };
@@ -100,7 +113,61 @@ export default function RecentOrdersReceipts(){
    setReceiptOpen(true);setTimeout(()=>window.print(),180);
   }catch(e){setError(e.message||"Reprint could not be authorized.");}finally{setBusy(false);}
  }
- const items=selected?lineItems(selected):[],tenders=selected?tenderRows(selected):[];
+ const openPayment=()=>{
+  if(!selected||!canSettle||isSettled(selected)||refunded(selected))return;
+  setError("");setNotice("");
+  const due=amountOf(selected),type=selectedShift?"cash":"gcash";
+  setPaymentLines([{type,amount:String(due),referenceNumber:"",network:"",last4:"",approvalCode:"",platformOrderId:"",feeAmount:""}]);
+  setPaymentOpen(true);
+ };
+ const updatePaymentLine=(index,field,value)=>setPaymentLines(prev=>prev.map((line,i)=>i===index?{...line,[field]:value}:line));
+ const addPaymentLine=()=>setPaymentLines(prev=>[...prev,{type:selectedShift?"cash":"gcash",amount:"",referenceNumber:"",network:"",last4:"",approvalCode:"",platformOrderId:"",feeAmount:""}]);
+ const removePaymentLine=index=>setPaymentLines(prev=>prev.length>1?prev.filter((_,i)=>i!==index):prev);
+ const paymentDue=selected?amountOf(selected):0;
+ const paymentTendered=paymentLines.reduce((sum,line)=>sum+Number(line.amount||0),0);
+ const paymentCash=paymentLines.filter(line=>line.type==="cash").reduce((sum,line)=>sum+Number(line.amount||0),0);
+ const paymentChange=Math.max(0,Number((paymentTendered-paymentDue).toFixed(2)));
+ const paymentRemaining=Math.max(0,Number((paymentDue-paymentTendered).toFixed(2)));
+ const paymentValid=paymentLines.length>0&&paymentLines.every(line=>{
+  const amount=Number(line.amount||0);
+  if(!Number.isFinite(amount)||amount<=0)return false;
+  if(["gcash","maya","qrph"].includes(line.type))return Boolean(String(line.referenceNumber||"").trim());
+  if(line.type==="card")return Boolean(line.network&&String(line.last4||"").length===4&&String(line.approvalCode||"").trim());
+  if(["grabfood","foodpanda"].includes(line.type))return Boolean(String(line.platformOrderId||"").trim());
+  return true;
+ })&&paymentTendered+0.01>=paymentDue&&paymentChange<=paymentCash+0.01&&(paymentCash<=0||Boolean(selectedShift));
+ async function settlePayment(){
+  if(!selected||!auth.currentUser||!canSettle)return;
+  if(!paymentValid){setError("Complete the tender details, cover the amount due and use cash for any change.");return;}
+  setBusy(true);setError("");setNotice("");
+  try{
+   const tenderLines=paymentLines.map(line=>({
+    type:line.type,amount:Number(line.amount),
+    referenceNumber:String(line.referenceNumber||"").trim(),
+    network:String(line.network||"").trim(),
+    last4:String(line.last4||"").trim(),
+    approvalCode:String(line.approvalCode||"").trim(),
+    platformOrderId:String(line.platformOrderId||"").trim(),
+    feeAmount:Number(line.feeAmount||0)
+   }));
+   const cashAmount=tenderLines.filter(line=>line.type==="cash").reduce((sum,line)=>sum+line.amount,0);
+   const result=await postSaleToLedger({
+    db,store:STORE,saleId:selected.id,actorUid:auth.currentUser.uid,
+    terminalId:selectedShift?.terminalId||selected.terminalId||"default",
+    shiftId:cashAmount>0?selectedShift?.id:null,
+    tenders:tenderLines,customerId:selected.guestId||null,
+    channel:channelOf(selected),
+    deliveryFee:Number(selected.deliveryFee||0),
+    serviceCharge:Number(selected.serviceCharge||0),
+    tips:Number(selected.tips||0),
+    businessDate:selected.businessDate||dayKey(selected.createdAt)
+   });
+   setPaymentOpen(false);setPaymentLines([]);
+   setNotice(`Payment posted to Sales and Ledger. Receipt ${result.documentNumber}; change ${money(result.changeGiven)}.`);
+  }catch(e){setError("Payment could not be posted: "+(e.message||"Check the tender details and active cash shift."));}
+  finally{setBusy(false);}
+ }
+ const items=selected?lineItems(selected):[],tenders=selected?(tenderRows(selected).length?tenderRows(selected):(ticket?.tenders||[])):[];
  const trail=[...(selected?.lifecycleTrail||selected?.events||[]),...events].sort((a,b)=>(asDate(a.timestamp||a.createdAt)?.getTime()||0)-(asDate(b.timestamp||b.createdAt)?.getTime()||0));
  const taxMode=selected?.taxBreakdown?.taxRegime||selected?.taxConfigSnapshot?.taxRegime||settings.taxRegime||selected?.taxMode||selected?.tax?.mode||"Not recorded";
  const taxAmount=Number(selected?.taxBreakdown?.outputVat??selected?.customerTaxAmount??selected?.taxAmount??selected?.tax?.amount??selected?.vatAmount??0);
@@ -129,18 +196,18 @@ export default function RecentOrdersReceipts(){
   <div className="ror-workspace">
    <section className="ror-ledger-panel">
     <div className="ror-panel-heading"><div><h2>Orders & receipts ledger</h2><p>Tap a row to lock its receipt in the inspector.</p></div><span>{pageRows.length} / {filtered.length} loaded</span></div>
-    <div className="ror-table-wrap"><table className="ror-table"><thead><tr><th><input aria-label="Select visible rows" type="checkbox" checked={pageRows.length>0&&pageRows.every(o=>selectedRows.includes(o.id))} onChange={e=>setSelectedRows(e.target.checked?[...new Set([...selectedRows,...pageRows.map(o=>o.id)])]:selectedRows.filter(id=>!pageRows.some(o=>o.id===id)))}/></th><th>Timestamp / shift</th><th>Receipt / order</th><th>Channel / context</th><th>Items</th><th>Cashier / tender</th><th>Net total</th><th>Status</th></tr></thead><tbody>
-    {pageRows.map(o=><tr key={o.id} className={selected?.id===o.id?"selected":""} onClick={()=>setSelectedId(o.id)} onDoubleClick={()=>{setSelectedId(o.id);setReceiptOpen(true);}}><td onClick={e=>e.stopPropagation()}><input type="checkbox" checked={selectedRows.includes(o.id)} onChange={()=>toggleRow(o.id)}/></td><td><b>{stamp(o.createdAt)}</b><small>{o.shiftId||o.zReadingId||"No shift ID"}</small></td><td><b>{orderLabel(o)}</b><small>{o.id}</small></td><td><b>{channelOf(o)}</b><small>{o.tableNumber?"Table "+o.tableNumber:o.queueNumber?"Queue "+o.queueNumber:o.externalReference||"—"}</small></td><td><b>{lineItems(o).reduce((n,i)=>n+Number(i.quantity||1),0)} items</b><small>{lineItems(o).slice(0,2).map(i=>i.name||i.productName||"Item").join(", ")||"No item detail"}</small></td><td><b>{o.cashierName||o.serverName||o.createdByName||o.createdBy||"—"}</b><small>{tenderRows(o).map(tenderName).join(" / ")||o.paymentMethod||"Tender not saved"}</small></td><td><b>{money(amountOf(o))}</b></td><td><span className={"ror-status "+(settled(o)?"settled":refunded(o)?"reversed":"pending")}>{o.status||o.paymentStatus||"Open"}</span></td></tr>)}
+    <div className="ror-table-wrap"><table className="ror-table"><thead><tr><th><input aria-label="Select visible rows" type="checkbox" checked={pageRows.length>0&&pageRows.every(o=>selectedRows.includes(o.id))} onChange={e=>setSelectedRows(e.target.checked?[...new Set([...selectedRows,...pageRows.map(o=>o.id)])]:selectedRows.filter(id=>!pageRows.some(o=>o.id===id)))}/></th><th>Timestamp / shift</th><th>Receipt / order</th><th>Channel / context</th><th>Items</th><th>Cashier / tender</th><th>Amount due</th><th>Payment</th></tr></thead><tbody>
+    {pageRows.map(o=><tr key={o.id} className={selected?.id===o.id?"selected":""} onClick={()=>setSelectedId(o.id)} onDoubleClick={()=>{setSelectedId(o.id);setReceiptOpen(true);}}><td onClick={e=>e.stopPropagation()}><input type="checkbox" checked={selectedRows.includes(o.id)} onChange={()=>toggleRow(o.id)}/></td><td><b>{stamp(o.createdAt)}</b><small>{o.shiftId||o.zReadingId||"No shift ID"}</small></td><td><b>{orderLabel(o)}</b><small>{o.id}</small></td><td><b>{channelOf(o)}</b><small>{o.tableNumber?"Table "+o.tableNumber:o.queueNumber?"Queue "+o.queueNumber:o.externalReference||"—"}</small></td><td><b>{lineItems(o).reduce((n,i)=>n+Number(i.quantity||1),0)} items</b><small>{lineItems(o).slice(0,2).map(i=>i.name||i.productName||"Item").join(", ")||"No item detail"}</small></td><td><b>{o.cashierName||o.serverName||o.createdByName||o.createdBy||"—"}</b><small>{(tenderRows(o).length?tenderRows(o):(ledger.find(x=>x.transactionId===o.id||x.sourceSaleId===o.id)?.tenders||[])).map(tenderName).join(" / ")||o.paymentMethod||"Tender not saved"}</small></td><td><b>{money(amountOf(o))}</b></td><td><span className={"ror-status "+(isSettled(o)?"settled":refunded(o)?"reversed":"pending")}>{isSettled(o)?"Paid":refunded(o)?"Reversed":o.paymentStatus||"Unpaid"}</span><small>Order: {o.status||"Open"}</small></td></tr>)}
     {!pageRows.length&&<tr><td colSpan="8" className="ror-empty">No saved orders match the selected filters.</td></tr>}
     </tbody></table></div>
-    <div className="ror-ledger-foot"><span>{selectedRows.length} selected</span><button onClick={exportCsv}><FileDown size={15}/> Export filtered CSV</button><button disabled={!selectedRows.length} onClick={()=>{const rows=filtered.filter(o=>selectedRows.includes(o.id));const csv=[["Receipt","Order ID","Timestamp","Net","Status"],...rows.map(o=>[orderLabel(o),o.id,stamp(o.createdAt),amountOf(o),o.status||"open"])].map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");const blob=new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="burgr-labb-selected-orders.csv";a.click();URL.revokeObjectURL(url);}}><FileDown size={15}/> Export selected</button><button onClick={()=>window.print()}><Printer size={15}/> Print ledger</button></div>
+    <div className="ror-ledger-foot"><span>{selectedRows.length} selected</span><button onClick={exportCsv}><FileDown size={15}/> Export filtered CSV</button><button disabled={!selectedRows.length} onClick={()=>{const rows=filtered.filter(o=>selectedRows.includes(o.id));const csv=[["Receipt","Order ID","Timestamp","Amount Due","Amount Tendered","Change","Payment Method","Payment Status"],...rows.map(o=>[orderLabel(o),o.id,stamp(o.createdAt),amountOf(o),o.amountTendered||0,o.changeGiven||0,o.paymentMethod||"",isSettled(o)?"paid":o.paymentStatus||"unpaid"])].map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");const blob=new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="burgr-labb-selected-orders.csv";a.click();URL.revokeObjectURL(url);}}><FileDown size={15}/> Export selected</button><button onClick={()=>window.print()}><Printer size={15}/> Print ledger</button></div>
     {pageRows.length<filtered.length&&<button className="ror-load-more" onClick={()=>setPage(p=>p+1)}>Load more records</button>}
    </section>
    <aside className="ror-inspector">
     {!selected?<div className="ror-inspector-empty"><ReceiptText size={30}/><b>Select a transaction</b><span>Receipt and audit details will appear here.</span></div>:<>
-     <div className="ror-inspector-head"><div><span className="ror-kicker">RECEIPT INSPECTOR</span><h2>{orderLabel(selected)}</h2><small>{stamp(selected.createdAt)} · {channelOf(selected)}</small></div><span className={"ror-status "+(settled(selected)?"settled":refunded(selected)?"reversed":"pending")}>{selected.status||"Open"}</span></div>
+     <div className="ror-inspector-head"><div><span className="ror-kicker">RECEIPT INSPECTOR</span><h2>{orderLabel(selected)}</h2><small>{stamp(selected.createdAt)} · {channelOf(selected)}</small></div><span className={"ror-status "+(isSettled(selected)?"settled":refunded(selected)?"reversed":"pending")}>{isSettled(selected)?"Paid":refunded(selected)?"Reversed":selected.paymentStatus||"Unpaid"}</span><small>Order status: {selected.status||"Open"}</small></div>
      <div className="ror-business-head"><b>{selected.businessName||settings.businessName||"BURGR LABB"}</b><small>{selected.branchName||selected.branchId||"Branch not recorded"}</small><strong>{selected.invoiceNumber||selected.receiptNumber||selected.orNumber||"No invoice / OR number saved"}</strong><small>Tax mode: {taxMode} · Issued {stamp(selected.issuedAt||selected.createdAt)}</small><small>Cashier: {selected.cashierName||selected.serverName||selected.createdByName||selected.createdBy||"Not recorded"}</small><small>{channelOf(selected)} · {selected.tableNumber?"Table "+selected.tableNumber:selected.queueNumber?"Queue "+selected.queueNumber:"No table / queue reference"}</small></div>
-     <div className="ror-inspector-actions"><button onClick={printReceipt}><ReceiptText size={15}/> Preview / print</button><button disabled={!manager||busy} onClick={reprint}><Printer size={15}/> {busy?"Authorizing…":"Reprint copy"}</button></div>
+     <div className="ror-inspector-actions">{canSettle&&!isSettled(selected)&&!refunded(selected)&&<button className="ror-settle-btn" disabled={busy} onClick={openPayment}><Wallet size={15}/> Settle payment</button>}<button onClick={printReceipt}><ReceiptText size={15}/> Preview / print</button><button disabled={!manager||busy} onClick={reprint}><Printer size={15}/> {busy?"Authorizing…":"Reprint copy"}</button></div>
      {!manager&&<p className="ror-small-note"><ShieldCheck size={13}/> Reprints require an active manager / owner / admin account. Duplicate print is recorded in the audit trail.</p>}
      <div className="ror-receipt-lines"><h3>Itemized sale</h3>{items.length?items.map((it,i)=><div className="ror-receipt-line" key={it.id||i}><div><b>{Number(it.quantity||1)}× {it.name||it.productName||"Item"}</b><small>{(it.modifiers||it.selectedModifiers||[]).map(m=>typeof m==="string"?m:m.name||m.label).join(", ")||it.notes||""}</small>{Number(it.discount_amount??it.discount??0)>0? <small>Discount: {money(it.discount_amount??it.discount)}</small>:null}</div><strong>{money(Number(it.lineTotal??(Number(it.price||0)*Number(it.quantity||1))))}</strong></div>):<p className="ror-small-note">No item lines were saved on this order.</p>}</div>
      <div className="ror-receipt-totals">{[["Gross subtotal",selected.gross_amount??selected.subtotal??selected.total],["Promos / discounts",selected.discountAmount??selected.discount_total??0],["Senior / PWD relief",selected.seniorDiscount??selected.pwdDiscount??selected.statutoryDiscount??0],[taxLabel,taxAmount],["Service charge",selected.serviceCharge??selected.service_charge??0],["Total due",amountOf(selected)]].map(([label,value],i)=><div className={i===5?"total":""} key={label}><span>{label}</span><b>{money(value)}</b></div>)}</div>
@@ -152,6 +219,29 @@ export default function RecentOrdersReceipts(){
    </aside>
   </div>
   <footer className="ror-bottom-dock"><div><b>{filtered.length.toLocaleString()} rows</b><small>Current filtered ledger</small></div><div><button onClick={()=>{const params=new URLSearchParams(window.location.search);params.set("section","finance");params.set("module","Transactions & Sales Ledger");window.history.pushState({},"",window.location.pathname+"?"+params.toString());window.dispatchEvent(new PopStateEvent("popstate"));}}><ExternalLink size={14}/> Sales ledger</button><button onClick={()=>{const params=new URLSearchParams(window.location.search);params.set("section","finance");params.set("module","Cash Management");window.history.pushState({},"",window.location.pathname+"?"+params.toString());window.dispatchEvent(new PopStateEvent("popstate"));}}><Clock3 size={14}/> Z-reading / shifts</button></div><div><span><i/> Live sync</span><button onClick={()=>{setPage(1);setNotice("The ledger is live; Firestore listeners are already active.");}}><RefreshCw size={14}/> Sync status</button></div></footer>
-  {receiptOpen&&selected&&<div className="ror-print-layer"><div className="ror-print-toolbar"><button onClick={()=>setReceiptOpen(false)}>Close</button><button onClick={()=>window.print()}><Printer size={15}/> Print receipt</button></div><article className="ror-paper"><h2>{selected.businessName||settings.businessName||"BURGR LABB"}</h2><small>{selected.branchName||selected.branchId||""}</small><hr/><b>{selected.invoiceNumber||selected.receiptNumber||selected.orNumber||orderLabel(selected)}</b><small>{stamp(selected.issuedAt||selected.createdAt)}</small><small>{channelOf(selected)} · {selected.customerName||selected.guestName||"Walk-in"}</small><hr/>{items.map((it,i)=><div className="ror-paper-line" key={i}><span>{Number(it.quantity||1)}× {it.name||it.productName||"Item"}</span><b>{money(Number(it.lineTotal??Number(it.price||0)*Number(it.quantity||1)))}</b><small>{(it.modifiers||[]).map(m=>typeof m==="string"?m:m.name).join(", ")}</small></div>)}<hr/><div className="ror-paper-line"><b>TOTAL DUE</b><b>{money(amountOf(selected))}</b></div><small>Tax mode: {taxMode}</small>{reprintNo>0&&<b className="ror-watermark">*** REPRINT #{reprintNo} ***</b>}<small>Thank you.</small></article></div>}
+  {paymentOpen&&selected&&<div className="ror-modal-backdrop" role="dialog" aria-modal="true" aria-label="Settle order payment">
+   <div className="ror-payment-modal">
+    <header className="ror-payment-header"><div><span>PAYMENT SETTLEMENT</span><h2>{orderLabel(selected)}</h2><small>{channelOf(selected)} · {selected.customerName||selected.guestName||"Walk-in"}</small></div><button type="button" onClick={()=>setPaymentOpen(false)}>Close</button></header>
+    <div className="ror-payment-due"><span>Amount due</span><strong>{money(paymentDue)}</strong></div>
+    {myOpenShifts.length>1&&<label className="ror-payment-shift">Cash drawer shift<select value={selectedShiftId} onChange={e=>setSelectedShiftId(e.target.value)}>{myOpenShifts.map(s=><option key={s.id} value={s.id}>{s.drawerName} · {s.terminalId}</option>)}</select></label>}
+    {myOpenShifts.length===1&&<p className="ror-payment-shift-note">Active cash shift: {selectedShift.drawerName} · {selectedShift.terminalId}</p>}
+    {!myOpenShifts.length&&<p className="ror-payment-shift-note">No active cash shift. Non-cash tenders only; open a drawer shift to accept cash.</p>}
+    <div className="ror-payment-lines">{paymentLines.map((line,index)=><div className="ror-payment-line" key={index}>
+     <div className="ror-payment-line-head"><b>Tender {index+1}</b>{paymentLines.length>1&&<button type="button" onClick={()=>removePaymentLine(index)}>Remove</button>}</div>
+     <div className="ror-payment-grid">
+      <label>Payment method<select value={line.type} onChange={e=>updatePaymentLine(index,"type",e.target.value)}><option value="cash" disabled={!selectedShift}>Cash</option><option value="gcash">GCash</option><option value="maya">Maya</option><option value="qrph">QR Ph</option><option value="card">Card</option><option value="grabfood">GrabFood</option><option value="foodpanda">Foodpanda</option></select></label>
+      <label>Amount<input type="number" min="0.01" step="0.01" value={line.amount} onChange={e=>updatePaymentLine(index,"amount",e.target.value)} placeholder="0.00"/></label>
+     </div>
+     {["gcash","maya","qrph"].includes(line.type)&&<label>Reference number<input value={line.referenceNumber} onChange={e=>updatePaymentLine(index,"referenceNumber",e.target.value)} placeholder="Transaction reference"/></label>}
+     {line.type==="card"&&<div className="ror-payment-grid"><label>Card network<select value={line.network} onChange={e=>updatePaymentLine(index,"network",e.target.value)}><option value="">Select network</option><option value="visa">Visa</option><option value="mastercard">Mastercard</option><option value="jcb">JCB</option><option value="amex">American Express</option></select></label><label>Last 4 digits<input maxLength={4} value={line.last4} onChange={e=>updatePaymentLine(index,"last4",e.target.value.replace(/\D/g,""))} placeholder="1234"/></label><label>Approval code<input value={line.approvalCode} onChange={e=>updatePaymentLine(index,"approvalCode",e.target.value)} placeholder="Authorization code"/></label></div>}
+     {["grabfood","foodpanda"].includes(line.type)&&<label>Platform order ID<input value={line.platformOrderId} onChange={e=>updatePaymentLine(index,"platformOrderId",e.target.value)} placeholder="Platform order reference"/></label>}
+     <label>Merchant / platform fee (optional)<input type="number" min="0" step="0.01" value={line.feeAmount} onChange={e=>updatePaymentLine(index,"feeAmount",e.target.value)} placeholder="0.00"/></label>
+    </div>)}</div>
+    <button type="button" className="ror-add-tender" onClick={addPaymentLine}>+ Add split tender</button>
+    <div className="ror-payment-summary"><div><span>Total tendered</span><b>{money(paymentTendered)}</b></div><div><span>Remaining</span><b>{money(paymentRemaining)}</b></div><div><span>Change due</span><b>{money(paymentChange)}</b></div></div>
+    <footer className="ror-payment-footer"><button type="button" onClick={()=>setPaymentOpen(false)}>Cancel</button><button type="button" className="ror-settle-btn" disabled={busy||!paymentValid} onClick={settlePayment}>{busy?"Posting…":"Post payment & update Sales"}</button></footer>
+   </div>
+  </div>}
+  {receiptOpen&&selected&&<div className="ror-print-layer"><div className="ror-print-toolbar"><button onClick={()=>setReceiptOpen(false)}>Close</button><button onClick={()=>window.print()}><Printer size={15}/> Print receipt</button></div><article className="ror-paper"><h2>{selected.businessName||settings.businessName||"BURGR LABB"}</h2><small>{selected.branchName||selected.branchId||""}</small><hr/><b>{selected.invoiceNumber||selected.receiptNumber||selected.orNumber||orderLabel(selected)}</b><small>{stamp(selected.issuedAt||selected.createdAt)}</small><small>{channelOf(selected)} · {selected.customerName||selected.guestName||"Walk-in"}</small><hr/>{items.map((it,i)=><div className="ror-paper-line" key={i}><span>{Number(it.quantity||1)}× {it.name||it.productName||"Item"}</span><b>{money(Number(it.lineTotal??Number(it.price||0)*Number(it.quantity||1)))}</b><small>{(it.modifiers||[]).map(m=>typeof m==="string"?m:m.name).join(", ")}</small></div>)}<hr/><div className="ror-paper-line"><b>TOTAL DUE</b><b>{money(amountOf(selected))}</b></div><small>Tax mode: {taxMode}</small><small>Payment status: {isSettled(selected)?"paid":selected.paymentStatus||"unpaid"}</small>{tenders.map((t,i)=><small key={i}>{tenderName(t)} · {money(t.amount)}{t.referenceNumber?" · Ref "+t.referenceNumber:""}</small>)}<small>Amount tendered: {money(selected.amountTendered??ticket?.tenderTotal??0)} · Change: {money(selected.changeGiven??ticket?.changeGiven??0)}</small>{reprintNo>0&&<b className="ror-watermark">*** REPRINT #{reprintNo} ***</b>}<small>Thank you.</small></article></div>}
  </section>;
 }

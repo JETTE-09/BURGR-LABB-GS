@@ -71,6 +71,11 @@ test("cashier creates a linked POS sales order and kitchen ticket with authorita
   assert.equal(result.total, 100);
   assert.equal(sales.total, 100);
   assert.equal(sales.subtotal, 100);
+  assert.equal(sales.paymentStatus, "unpaid");
+  assert.equal(sales.amountPaid, 0);
+  assert.equal(sales.amountTendered, 0);
+  assert.equal(sales.balanceDue, 100);
+  assert.equal(sales.ledgerRecordId, null);
   assert.equal(sales.items[0].price, 50);
   assert.equal(sales.items[0].recipe[0].ingredientId, "bun");
   assert.equal(sales.createdBy, "cashier");

@@ -57,6 +57,13 @@ test("posts immutable split-tender sale with price and recipe-cost snapshots",as
   assert.equal(ledger.totalCogs,36);
   assert.equal(ledger.tenders.length,2);
   assert.equal(ledger.netExpectedPayout,99);
+  const sale=(await getDoc(doc(db,`stores/${store}/sales/sale-ledger-1`))).data();
+  assert.equal(sale.paymentStatus,"paid");
+  assert.equal(sale.amountPaid,100);
+  assert.equal(sale.amountTendered,100);
+  assert.equal(sale.balanceDue,0);
+  assert.equal(sale.ledgerRecordId,"sale-ledger-1");
+  assert.equal(sale.receiptNumber,"BL-00000001");
   const shift=(await getDoc(doc(db,`stores/${store}/finance/cashSessions/records/shift-ledger-1`))).data();
   assert.equal(shift.cashSales,60);
   assert.equal(shift.updatedBy,"manager");
@@ -76,7 +83,7 @@ test("requires e-wallet references and exact tender reconciliation",async()=>{
   await assert.rejects(()=>postSaleToLedger({
     db,store,saleId:"sale-ledger-2",actorUid:"manager",terminalId:"terminal-1",
     tenders:[{type:"cash",amount:99}]
-  }),/exactly match/);
+  }),/Tender is short/);
 });
 
 test("appends a linked correction without changing the original transaction",async()=>{
@@ -178,4 +185,32 @@ test("ledger adds VAT-exclusive customer tax to the tender reconciliation", asyn
   assert.equal(ledger.outputVat, 12);
   assert.equal(ledger.customerTaxAmount, 12);
   assert.equal(ledger.amountDue, 112);
+});
+
+
+test("cash overpayment records change and synchronizes net cash to the active shift",async()=>{
+  await env.withSecurityRulesDisabled(async ctx=>{
+    await setDoc(doc(ctx.firestore(),`stores/${store}/finance/cashSessions/records/shift-ledger-2`),{
+      status:"open",terminalId:"terminal-1",cashierUid:"manager",cashSales:0,businessDate:"2026-12-25"
+    });
+  });
+  const posted=await postSaleToLedger({
+    db,store,saleId:"sale-ledger-2",actorUid:"manager",terminalId:"terminal-1",
+    shiftId:"shift-ledger-2",tenders:[{type:"cash",amount:120}]
+  });
+  assert.equal(posted.amountDue,100);
+  assert.equal(posted.amountTendered,120);
+  assert.equal(posted.changeGiven,20);
+  const ledger=(await getDoc(doc(db,`stores/${store}/finance/salesLedger/records/sale-ledger-2`))).data();
+  assert.equal(ledger.tenderTotal,120);
+  assert.equal(ledger.netTendered,100);
+  assert.equal(ledger.changeGiven,20);
+  assert.equal(ledger.cashNet,100);
+  const sale=(await getDoc(doc(db,`stores/${store}/sales/sale-ledger-2`))).data();
+  assert.equal(sale.paymentStatus,"paid");
+  assert.equal(sale.amountPaid,100);
+  assert.equal(sale.amountTendered,120);
+  assert.equal(sale.changeGiven,20);
+  const shift=(await getDoc(doc(db,`stores/${store}/finance/cashSessions/records/shift-ledger-2`))).data();
+  assert.equal(shift.cashSales,100);
 });
