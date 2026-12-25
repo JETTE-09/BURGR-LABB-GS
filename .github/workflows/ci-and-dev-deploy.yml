@@ -28,6 +28,8 @@ jobs:
       - run: npm install --global firebase-tools
       - name: Store identity regression tests
         run: npm run test:store-config
+      - name: Shared record metadata tests
+        run: npm run test:record-metadata
       - name: Transaction tests
         run: npm run test:transactions
       - name: Firestore rules tests
