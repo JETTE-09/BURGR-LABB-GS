@@ -123,31 +123,27 @@ service cloud.firestore {
         && getAfter(ledgerPath).data.tenderTotal - getAfter(ledgerPath).data.changeGiven == getAfter(ledgerPath).data.amountDue;
     }
 
-    function cashierSaleRefundUpdate(storeId, orderId) {
-      let adjustmentId = request.resource.data.lastRefundId;
+    function refundMovementValid(storeId, adjustmentId, adjustment) {
+      let movementId = ('cashMovementId' in adjustment) ? adjustment.cashMovementId : '';
+      let movementPath = /databases/$(database)/documents/stores/$(storeId)/finance/cashMovements/records/$(movementId);
+      return adjustment.refundMethod != 'cash'
+        || (movementId is string
+          && existsAfter(movementPath)
+          && getAfter(movementPath).data.type == 'cash_refund'
+          && getAfter(movementPath).data.amount == adjustment.amount
+          && getAfter(movementPath).data.cashRefund == adjustment.amount
+          && getAfter(movementPath).data.correctionId == adjustmentId
+          && getAfter(movementPath).data.shiftId == adjustment.shiftId
+          && getAfter(movementPath).data.actorUid == request.auth.uid);
+    }
+
+    function refundAdjustmentValid(storeId, orderId, adjustmentId, due, priorRefunded) {
       let adjustmentPath = /databases/$(database)/documents/stores/$(storeId)/finance/salesLedger/adjustments/$(adjustmentId);
       let ledgerPath = /databases/$(database)/documents/stores/$(storeId)/finance/salesLedger/records/$(orderId);
-      let adjustmentExists = existsAfter(adjustmentPath);
-      let ledgerExists = existsAfter(ledgerPath);
-      let adjustment = adjustmentExists ? getAfter(adjustmentPath).data : {};
-      let ledger = ledgerExists ? getAfter(ledgerPath).data : {};
-      let movementId = (adjustmentExists && ('cashMovementId' in adjustment) && adjustment.cashMovementId is string) ? adjustment.cashMovementId : '';
-      let movementPath = /databases/$(database)/documents/stores/$(storeId)/finance/cashMovements/records/$(movementId);
-      let movementExists = movementId != '' && existsAfter(movementPath);
-      let movement = movementExists ? getAfter(movementPath).data : {};
-      let due = ('amountDue' in resource.data) ? resource.data.amountDue : resource.data.total;
-      let priorRefunded = ('amountRefunded' in resource.data) ? resource.data.amountRefunded : 0;
-      let newRefunded = priorRefunded + (adjustmentExists ? adjustment.amount : 0);
-      let nextStatus = adjustmentExists && adjustment.type == 'void'
-        ? 'voided'
-        : (newRefunded >= due ? 'refunded' : 'partially_refunded');
-      return cashierMember(storeId)
-        && permitted(storeId, 'finance', 'write')
-        && ((('paymentStatus' in resource.data) && resource.data.paymentStatus in ['paid', 'partially_refunded'])
-          || (ledgerExists && ledger.status == 'completed'))
-        && (!('refundStatus' in resource.data) || (resource.data.refundStatus != 'refunded' && resource.data.refundStatus != 'voided'))
-        && adjustmentExists
-        && ledgerExists
+      let adjustment = existsAfter(adjustmentPath) ? getAfter(adjustmentPath).data : {};
+      let ledger = existsAfter(ledgerPath) ? getAfter(ledgerPath).data : {};
+      return existsAfter(adjustmentPath)
+        && existsAfter(ledgerPath)
         && adjustment.correctionId == adjustmentId
         && adjustment.transactionId == orderId
         && adjustment.sourceSaleId == orderId
@@ -161,13 +157,26 @@ service cloud.firestore {
         && ledger.transactionId == orderId
         && ledger.status == 'completed'
         && ledger.amountDue == due
-        && (adjustment.refundMethod != 'cash' || (movementExists
-          && movement.type == 'cash_refund'
-          && movement.amount == adjustment.amount
-          && movement.cashRefund == adjustment.amount
-          && movement.correctionId == adjustmentId
-          && movement.shiftId == adjustment.shiftId
-          && movement.actorUid == request.auth.uid))
+        && refundMovementValid(storeId, adjustmentId, adjustment);
+    }
+
+    function cashierSaleRefundUpdate(storeId, orderId) {
+      let adjustmentId = request.resource.data.lastRefundId;
+      let adjustmentPath = /databases/$(database)/documents/stores/$(storeId)/finance/salesLedger/adjustments/$(adjustmentId);
+      let adjustment = existsAfter(adjustmentPath) ? getAfter(adjustmentPath).data : {};
+      let due = ('amountDue' in resource.data) ? resource.data.amountDue : resource.data.total;
+      let priorRefunded = ('amountRefunded' in resource.data) ? resource.data.amountRefunded : 0;
+      let newRefunded = priorRefunded + (('amount' in adjustment) ? adjustment.amount : 0);
+      let nextStatus = (('type' in adjustment) && adjustment.type == 'void')
+        ? 'voided'
+        : (newRefunded >= due ? 'refunded' : 'partially_refunded');
+      return cashierMember(storeId)
+        && permitted(storeId, 'finance', 'write')
+        && ((('paymentStatus' in resource.data) && resource.data.paymentStatus in ['paid', 'partially_refunded'])
+          || resource.data.ledgerRecordId == orderId)
+        && (!('refundStatus' in resource.data) || (resource.data.refundStatus != 'refunded' && resource.data.refundStatus != 'voided'))
+        && existsAfter(adjustmentPath)
+        && refundAdjustmentValid(storeId, orderId, adjustmentId, due, priorRefunded)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'paymentStatus', 'refundStatus', 'amountRefunded', 'netPaid',
           'lastRefundId', 'lastRefundAmount', 'lastRefundMethod', 'lastRefundReference',
