@@ -21,6 +21,9 @@ export async function postGoodsReceipt({db,store,orderId=null,receiptId,lines,ac
     if(!l.productId||!Number.isFinite(received)||received<0||!Number.isFinite(rejected)||rejected<0||rejected>received||!Number.isFinite(factor)||factor<=0||!Number.isFinite(price)||price<0||received===0) throw new Error("Check each received quantity, rejection, pack conversion and price.");
     return {...l,receivedQty:received,rejectedQty:rejected,acceptedQty:received-rejected,purchaseToBase:factor,unitCost:price,acceptedBaseQty:round((received-rejected)*factor)};
   });
+  if (new Set(normalized.map(line => line.productId)).size !== normalized.length) {
+    throw new Error("A goods receipt cannot contain duplicate inventory SKUs. Combine quantities into one line per SKU.");
+  }
   return runTransaction(db,async tx=>{
     if((await tx.get(receiptRef)).exists()) return {duplicate:true};
     const orderSnap=orderRef?await tx.get(orderRef):null, order=orderSnap?.data()||{};
