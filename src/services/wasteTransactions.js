@@ -2,7 +2,8 @@ import { collection, doc, runTransaction, serverTimestamp } from "firebase/fires
 import { assertStoreId } from "../config/store.js";
 import { buildAuditRecord } from "./auditRecords.js";
 import { buildRecordMetadata } from "./recordMetadata.js";
-import { requireActorUid, requireNonNegativeAmount, requirePositiveAmount, requireText } from "./recordValidation.js";
+import { resolveInventoryUnitCost } from "./inventoryCosting.js";
+import { requireActorUid, requirePositiveAmount, requireText } from "./recordValidation.js";
 
 const round = value => Number(Number(value).toFixed(4));
 
@@ -46,8 +47,8 @@ export async function postWasteTransaction({
       const amount = requirePositiveAmount(line.amount, "Waste deduction");
       if (!Number.isFinite(before) || before < 0) throw new Error((data.name || line.itemName) + " has no verified balance.");
       if (amount > before) throw new Error("Insufficient stock for " + (data.name || line.itemName) + ".");
-      const unitCost = Number(data.averageCost ?? data.weightedAverageCost ?? data.costPrice ?? data.unitCost);
-      if (!Number.isFinite(unitCost) || unitCost < 0) throw new Error("A saved unit cost is missing for " + (data.name || line.itemName) + ".");
+      const unitCost = resolveInventoryUnitCost(data);
+      if (unitCost === null) throw new Error("A saved unit cost is missing for " + (data.name || line.itemName) + ".");
       return {
         itemId: line.itemId,
         itemName: data.name || line.itemName || line.itemId,
