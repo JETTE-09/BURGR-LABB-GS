@@ -151,7 +151,8 @@ export default function AdminSecurity({ initialTab = "roles" }) {
         }
         setAuthorized(true);
         unsubscribers.push(onSnapshot(collection(db, ...ROOT, "members"), s =>
-          setMembers(s.docs.map(d => ({ id: d.id, ...d.data() })))
+          setMembers(s.docs.map(d => ({ id: d.id, ...d.data() })),
+          e => setMessage("Staff directory could not be loaded: " + e.message)
         ));
         unsubscribers.push(onSnapshot(
           query(collection(db, ...ROOT, "auditLogs"), orderBy("createdAt", "desc"), limit(100)),
@@ -159,7 +160,8 @@ export default function AdminSecurity({ initialTab = "roles" }) {
           e => setMessage("Audit log could not be loaded: " + e.message)
         ));
         unsubscribers.push(onSnapshot(doc(db, ...ROOT, "settings", "profile"), s =>
-          setProfile(s.exists() ? s.data() : {})
+          setProfile(s.exists() ? s.data() : {}),
+          e => setMessage("Store settings could not be loaded: " + e.message)
         ));
       } catch (e) {
         if (alive) setMessage(e.message);
