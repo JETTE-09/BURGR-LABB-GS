@@ -18,7 +18,7 @@
     "test:promotions-discounts": "node --test tests/promotions-discounts-engine.test.js tests/phase7-promotion-engine.test.js",
     "test:cash-management": "firebase emulators:exec --only firestore \"node --test tests/cash-management-transactions.test.js\" --project burgr-labb-gs",
     "test:sales-ledger": "firebase emulators:exec --only firestore \"node --test tests/sales-ledger-transactions.test.js\" --project burgr-labb-gs",
-    "test:expenses-payables": "firebase emulators:exec --only firestore \"node --test tests/expenses-payables.test.js\" --project burgr-labb-gs"
+    "test:expenses-payables": "firebase emulators:exec --only firestore \"node --test tests/expenses-payables.test.js tests/purchasing-grn.test.js\" --project burgr-labb-gs"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.2",
