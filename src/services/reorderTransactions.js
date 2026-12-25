@@ -1,4 +1,4 @@
-import { collection, doc, query, runTransaction, serverTimestamp, where } from "firebase/firestore";
+import { collection, doc, getDocs, query, runTransaction, serverTimestamp, where } from "firebase/firestore";
 import { assertStoreId } from "../config/store.js";
 import { buildAuditRecord } from "./auditRecords.js";
 import { buildRecordMetadata } from "./recordMetadata.js";
@@ -24,6 +24,8 @@ export async function createReorderDraftTransaction({
     where("supplierId", "==", supplierId),
     where("status", "in", OPEN_PO_STATUSES)
   );
+  const openOrdersSnapshot = await getDocs(ordersQuery);
+  const openOrderRefs = openOrdersSnapshot.docs.map(order => order.ref);
   const orderRef = doc(collection(db, "stores", store, "purchasing", "orders", "records"));
   const auditRef = doc(collection(db, "stores", store, "auditLogs"));
 
@@ -31,7 +33,7 @@ export async function createReorderDraftTransaction({
     const [supplierSnap, ...reads] = await Promise.all([
       tx.get(supplierRef),
       ...itemRefs.map(ref => tx.get(ref)),
-      tx.get(ordersQuery)
+      ...openOrderRefs.map(ref => tx.get(ref))
     ]);
     if (!supplierSnap.exists()) throw new Error("Selected supplier no longer exists.");
     const supplier = supplierSnap.data();
@@ -39,8 +41,7 @@ export async function createReorderDraftTransaction({
       throw new Error("Selected supplier is inactive.");
     }
     const itemSnaps = reads.slice(0, itemRefs.length);
-    const openOrdersSnapshot = reads[itemRefs.length];
-    const openOrderSnaps = openOrdersSnapshot.docs;
+    const openOrderSnaps = reads.slice(itemRefs.length);
     if (itemSnaps.some(snap => !snap.exists())) throw new Error("A selected inventory SKU no longer exists.");
 
     const outstanding = new Map();
