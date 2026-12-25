@@ -109,9 +109,53 @@ function roundMoney(value) {
   return Number(value.toFixed(2));
 }
 
+function normalizePayment(input, total) {
+  if (!input) return null;
+  const type = String(input.type || "").trim().toLowerCase();
+  const allowed = ["cash", "card", "gcash", "maya", "qrph", "house_account", "grabfood", "foodpanda", "gift_certificate", "loyalty_points", "store_credit"];
+  if (!allowed.includes(type)) throw new Error("Select a supported payment method.");
+  const amountTendered = Number(input.amount);
+  if (!Number.isFinite(amountTendered) || amountTendered <= 0) throw new Error("Enter a valid payment amount.");
+  const changeDue = type === "cash" ? roundMoney(Math.max(0, amountTendered - total)) : 0;
+  if (type === "cash" && amountTendered < total) throw new Error("Cash tender must cover the total due.");
+  if (type !== "cash" && Math.abs(amountTendered - total) > 0.01) {
+    throw new Error("Non-cash payment must exactly match the amount due.");
+  }
+  const referenceNumber = String(input.referenceNumber || "").trim();
+  const network = String(input.network || "").trim();
+  const last4 = String(input.last4 || "").trim();
+  const approvalCode = String(input.approvalCode || "").trim();
+  const platformOrderId = String(input.platformOrderId || "").trim();
+  const accountId = String(input.accountId || "").trim();
+  if (["gcash", "maya", "qrph"].includes(type) && !referenceNumber) {
+    throw new Error("An e-wallet / QR Ph reference number is required.");
+  }
+  if (type === "card" && (!network || !/^\\d{4}$/.test(last4) || !approvalCode)) {
+    throw new Error("Card network, last four digits and approval code are required.");
+  }
+  if (["grabfood", "foodpanda"].includes(type) && !platformOrderId) {
+    throw new Error("The delivery platform order reference is required.");
+  }
+  if (type === "house_account" && !accountId) {
+    throw new Error("Select a customer house account before charging it.");
+  }
+  return {
+    type,
+    amountTendered: roundMoney(amountTendered),
+    amountApplied: roundMoney(total),
+    changeDue,
+    referenceNumber: referenceNumber || null,
+    network: network || null,
+    last4: last4 || null,
+    approvalCode: approvalCode || null,
+    platformOrderId: platformOrderId || null,
+    accountId: accountId || null
+  };
+}
+
 export async function createPosOrderTransaction({
   db, store, actorUid, cart, channel, customerName = "", guestId = "",
-  tableNumber = "", queueReference = ""
+  tableNumber = "", queueReference = "", payment = null
 }) {
   assertStoreId(store);
   const actor = requireActorUid(actorUid, "A signed-in cashier");
@@ -123,6 +167,9 @@ export async function createPosOrderTransaction({
 
   const salesRef = doc(collection(db, "stores", store, "sales"));
   const kitchenRef = doc(db, "stores", store, "kitchen", salesRef.id);
+  const paymentRef = payment
+    ? doc(collection(db, "stores", store, "sales", salesRef.id, "payments"))
+    : null;
   const productIds = [...new Set(cart.map(line => String(line?.id || "").trim()))];
   if (productIds.some(id => !id)) throw new Error("The cart contains an item without a product ID.");
   const productRefs = productIds.map(id => doc(db, "stores", store, "inventory", id));
@@ -260,6 +307,7 @@ export async function createPosOrderTransaction({
     );
     const discountAmount = roundMoney(promotionResult.discountAmount);
     const total = roundMoney(Math.max(0, subtotal - discountAmount));
+    const paymentData = normalizePayment(payment, total);
     const orderNumber = "BL-" + salesRef.id.slice(-8).toUpperCase();
     const metadata = buildRecordMetadata({ actorUid: actor, timestamp: now });
     const salesPayload = {
@@ -284,6 +332,12 @@ export async function createPosOrderTransaction({
       total,
       net_amount: total,
       taxBreakdown: { status: "not_configured", amount: null },
+      paymentStatus: paymentData ? "paid" : "unpaid",
+      paidAmount: paymentData ? total : 0,
+      balanceDue: paymentData ? 0 : total,
+      paymentMethod: paymentData?.type || null,
+      lastPaymentId: paymentRef?.id || null,
+      paidAt: paymentData ? now : null,
       promotionTimeBasis: "opened",
       promotionEvaluatedAt: now,
       status: "new",
@@ -294,6 +348,18 @@ export async function createPosOrderTransaction({
 
     transaction.set(salesRef, salesPayload);
     transaction.set(kitchenRef, { ...salesPayload, salesOrderId: salesRef.id });
+    if (paymentData && paymentRef) {
+      transaction.set(paymentRef, {
+        paymentId: paymentRef.id,
+        salesOrderId: salesRef.id,
+        orderNumber,
+        ...paymentData,
+        status: "captured",
+        actorUid: actor,
+        sourceModule: "pos",
+        ...buildRecordMetadata({ actorUid: actor, timestamp: now })
+      });
+    }
     const auditRef = doc(collection(db, "stores", store, "auditLogs"));
     transaction.set(auditRef, buildAuditRecord({
       action: "pos_order_created",
@@ -309,10 +375,12 @@ export async function createPosOrderTransaction({
         quantity: itemSnapshots.reduce((sum, item) => sum + item.quantity, 0),
         subtotal,
         discountAmount,
-        total
+        total,
+        paymentStatus: paymentData ? "paid" : "unpaid",
+        paymentMethod: paymentData?.type || null
       }
     }));
 
-    return { orderId: salesRef.id, orderNumber, subtotal, discountAmount, total };
+    return { orderId: salesRef.id, orderNumber, subtotal, discountAmount, total, paymentStatus: paymentData ? "paid" : "unpaid", changeDue: paymentData?.changeDue || 0 };
   });
 }
