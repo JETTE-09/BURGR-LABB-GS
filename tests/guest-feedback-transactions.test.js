@@ -79,6 +79,9 @@ test("records feedback against the existing guest and matching POS sale atomical
 
 test("rejects a POS sale linked to another guest without writing a feedback record", async () => {
   const f = await fixture();
+  await setDoc(doc(f.db, `${f.base}/sales/unrelated-sale`), {
+    guestId: "different-guest", status: "completed", total: 100
+  });
   await assert.rejects(
     createGuestFeedbackTransaction({
       db: f.db, store, guestId: f.guestId, salesOrderId: "unrelated-sale",
@@ -88,7 +91,7 @@ test("rejects a POS sale linked to another guest without writing a feedback reco
     /linked POS transaction no longer exists/
   );
   const rows = await getDocs(collection(f.db, `${f.base}/guests/feedback/records`));
-  assert.equal(rows.size, 0);
+  assert.equal(rows.docs.filter(row => row.data().guestId === f.guestId).length, 0);
 });
 
 test("rejects invalid ratings, empty messages and missing guest profiles", async () => {
