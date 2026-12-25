@@ -324,6 +324,7 @@ export async function createPosOrderTransaction({
     const metadata = buildRecordMetadata({ actorUid: actor, timestamp: now });
     const salesPayload = {
       transactionId: salesRef.id,
+      storeId: store,
       orderNumber,
       items: pricing.lineItems,
       serviceType: channel,
