@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { addDoc, collection, doc, getDoc, limit, onSnapshot, orderBy, query, serverTimestamp } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import { STORE_ID, STORE_ROOT } from "../config/store";
+import { buildAuditRecord } from "../services/auditRecords.js";
 import "./audit-forensics.css";
 import {
   Activity, AlertTriangle, ArrowUpRight, CalendarDays, CheckCircle2, ClipboardCopy,
@@ -136,12 +137,13 @@ export default function AuditLogForensics() {
 
   async function recordExport(count, format) {
     try {
-      await addDoc(collection(db, ...ROOT, "auditLogs"), {
+      await addDoc(collection(db, ...ROOT, "auditLogs"), buildAuditRecord({
         action: "audit_log_exported", entityType: "audit_log", entityId: "filtered",
         summary: "Owner exported " + count + " audit events as " + format,
+        sourceModule: "administration",
         actorUid: user.uid, actorEmail: user.email || "", createdAt: serverTimestamp(),
         exportFormat: format, exportedEventCount: count
-      });
+      }));
     } catch (error) {
       setNotice("The export was created, but its export event could not be recorded: " + error.message);
     }
