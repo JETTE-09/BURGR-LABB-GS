@@ -264,13 +264,136 @@ export async function postSaleToLedger({
   return result;
 }
 
-/** Corrections are append-only linked records; the original transaction is untouched. */
+
+
+/** Posts an append-only refund/void adjustment and synchronizes Sales and cash-drawer totals atomically. */
+export async function postSaleRefundTransaction({
+  db, store, transactionId, type = "refund", amount, reason, actorUid,
+  refundMethod = "cash", referenceNumber = null, shiftId = null, terminalId = "default"
+}) {
+  assertStoreId(store);
+  if (!text(actorUid)) throw new Error("An authenticated actor is required.");
+  if (!text(transactionId)) throw new Error("A Sales transaction ID is required.");
+  if (!["refund", "void"].includes(type)) throw new Error("Refund type must be refund or void.");
+  const value = money(amount, "Refund amount");
+  if (value <= 0 || !text(reason)) throw new Error("A positive refund amount and reason are required.");
+  const method = text(refundMethod).toLowerCase();
+  if (!["cash", "card", "gcash", "maya", "qrph"].includes(method)) throw new Error("Unsupported refund method.");
+  const reference = text(referenceNumber);
+  if (method !== "cash" && !reference) throw new Error("A refund reference is required for non-cash refunds.");
+  const terminal = text(terminalId) || "default";
+  if (method === "cash" && !text(shiftId)) throw new Error("Cash refunds require an active cashier shift.");
+
+  const saleRef = ref(db, `stores/${store}/sales/${transactionId}`);
+  const originalRef = ref(db, `stores/${store}/finance/salesLedger/records/${transactionId}`);
+  const correctionRef = doc(collection(db, `stores/${store}/finance/salesLedger/adjustments`));
+  const shiftRef = method === "cash" ? ref(db, `stores/${store}/finance/cashSessions/records/${shiftId}`) : null;
+  const movementRef = method === "cash" ? doc(collection(db, `stores/${store}/finance/cashMovements/records`)) : null;
+  const auditRef = doc(collection(db, `stores/${store}/auditLogs`));
+  let result = null;
+
+  await runTransaction(db, async tx => {
+    const reads = await Promise.all([
+      tx.get(saleRef), tx.get(originalRef),
+      ...(shiftRef ? [tx.get(shiftRef)] : [])
+    ]);
+    const saleSnap = reads[0], originalSnap = reads[1], shiftSnap = shiftRef ? reads[2] : null;
+    if (!saleSnap.exists() || !originalSnap.exists()) throw new Error("The original Sales and Ledger records must both exist.");
+    const sale = saleSnap.data(), original = originalSnap.data();
+    if (original.status !== "completed") throw new Error("Only a completed, posted sale can be refunded or voided.");
+    if (!(sale.paymentStatus === "paid" || sale.paymentStatus === "partially_refunded" || sale.ledgerRecordId))
+      throw new Error("Only a paid sale can be refunded or voided.");
+    if (["refunded", "voided"].includes(String(sale.paymentStatus || sale.refundStatus || "").toLowerCase()))
+      throw new Error("This sale has already been fully refunded or voided.");
+
+    const due = money(sale.amountDue ?? original.amountDue ?? sale.total ?? original.total, "Original amount due");
+    const priorRefunded = money(sale.amountRefunded || 0, "Previously refunded amount");
+    const remaining = round(due - priorRefunded);
+    if (remaining <= 0.009) throw new Error("There is no refundable balance remaining.");
+    if (value > remaining + 0.001) throw new Error("Refund exceeds the remaining refundable balance.");
+    if (type === "void" && Math.abs(value - remaining) > 0.001)
+      throw new Error("A void must reverse the full remaining balance.");
+    const newRefunded = round(priorRefunded + value);
+    const fullRefund = newRefunded >= due - 0.01;
+    const refundStatus = type === "void" ? "voided" : fullRefund ? "refunded" : "partially_refunded";
+    const ratioBefore = priorRefunded / due, ratioAfter = newRefunded / due;
+    const reversal = base => round(round(Number(base || 0) * ratioAfter) - round(Number(base || 0) * ratioBefore));
+    const netSalesReversal = reversal(original.netSales ?? original.netRevenue);
+    const outputVatReversal = reversal(original.outputVat ?? original.taxBreakdown?.outputVat ?? original.taxBreakdown?.vatAmount);
+    const customerTaxReversal = reversal(original.customerTaxAmount);
+    const grossSalesReversal = reversal(original.grossSales);
+    const discountReversal = reversal(original.discountAmount);
+    const cogsReversal = reversal(original.totalCogs);
+    const grossProfitReversal = reversal(original.grossProfit);
+    const deliveryFeeReversal = reversal(original.deliveryFee);
+    const serviceChargeReversal = reversal(original.serviceCharge);
+    const tipsReversal = reversal(original.tips);
+
+    if (shiftRef) {
+      if (!shiftSnap?.exists() || shiftSnap.data().status !== "open")
+        throw new Error("Cash refunds require an active cashier shift.");
+      if (shiftSnap.data().terminalId !== terminal)
+        throw new Error("The active cash shift belongs to another terminal.");
+      if (shiftSnap.data().cashierUid && shiftSnap.data().cashierUid !== actorUid)
+        throw new Error("The active cash shift belongs to another cashier.");
+    }
+
+    tx.set(correctionRef, {
+      correctionId: correctionRef.id, transactionId, sourceSaleId: transactionId,
+      type, amount: value, reason: text(reason), referenceNumber: reference || null,
+      refundMethod: method, cashRefund: method === "cash" ? value : 0,
+      shiftId: method === "cash" ? shiftId : null, terminalId: method === "cash" ? terminal : null,
+      netSalesReversal, outputVatReversal, customerTaxReversal, grossSalesReversal,
+      discountReversal, cogsReversal, grossProfitReversal,
+      deliveryFeeReversal, serviceChargeReversal, tipsReversal,
+      status: "posted", originalDocumentNumber: original.ledgerDocumentNumber || sale.ledgerDocumentNumber || null,
+      businessDate: original.businessDate || sale.businessDate || null,
+      branchId: original.branchId || sale.branchId || null,
+      branchName: original.branchName || sale.branchName || null,
+      ...buildRecordMetadata({ actorUid, timestamp: serverTimestamp() }), schemaVersion: 1
+    });
+    tx.update(saleRef, {
+      paymentStatus: refundStatus, refundStatus,
+      amountRefunded: newRefunded, netPaid: round(due - newRefunded),
+      lastRefundId: correctionRef.id, lastRefundAmount: value,
+      lastRefundMethod: method, lastRefundReference: reference || null,
+      lastRefundReason: text(reason), lastRefundAt: serverTimestamp(), lastRefundBy: actorUid,
+      updatedAt: serverTimestamp(), updatedBy: actorUid
+    });
+    if (shiftRef) {
+      tx.update(shiftRef, {
+        cashRefunds: round((Number(shiftSnap.data().cashRefunds) || 0) + value),
+        ...buildRecordMetadata({ actorUid, timestamp: serverTimestamp(), existing: shiftSnap.data() })
+      });
+      tx.set(movementRef, {
+        type: "cash_refund", amount: value, cashRefund: value, reason: text(reason),
+        category: "POS refund", reference: reference || correctionRef.id,
+        orderId: transactionId, correctionId: correctionRef.id, shiftId, terminalId: terminal,
+        actorUid, businessDate: shiftSnap.data().businessDate || sale.businessDate || null,
+        ...buildRecordMetadata({ actorUid, timestamp: serverTimestamp() })
+      });
+    }
+    tx.set(auditRef, buildAuditRecord({
+      action: `sales_ledger_${type}`, entityType: "sales_ledger_adjustment",
+      entityId: correctionRef.id, actorUid, terminalId: method === "cash" ? terminal : null,
+      shiftId: method === "cash" ? shiftId : null,
+      details: { transactionId, amount: value, refundMethod: method, referenceNumber: reference || null,
+        reason: text(reason), refundStatus, amountRefunded: newRefunded, netPaid: round(due-newRefunded),
+        netSalesReversal, outputVatReversal }, sourceModule: "sales", createdAt: serverTimestamp()
+    }));
+    result = { adjustmentId: correctionRef.id, refundStatus, amountRefunded: newRefunded,
+      netPaid: round(due-newRefunded), remainingRefundable: round(due-newRefunded) };
+  });
+  return result;
+}
+
+/** Non-payment ledger corrections remain append-only; refunds and voids use postSaleRefundTransaction. */
 export async function appendLedgerCorrection({
   db, store, transactionId, type, amount, reason, actorUid, lines = [],
   referenceNumber = null
 }) {
   assertStoreId(store);
-  const allowed = ["void","refund","credit_memo","chargeback","dispute"];
+  const allowed = ["credit_memo","chargeback","dispute"];
   if (!allowed.includes(type)) throw new Error("Unsupported correction type.");
   const value = money(amount, "Correction amount");
   if (value <= 0 || !text(reason)) throw new Error("A positive amount and reason are required.");
