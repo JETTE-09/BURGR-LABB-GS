@@ -293,7 +293,6 @@ function App() {
                 "Purchasing":"purchasing",
                 "Raw Materials & Recipes":"recipes"
               })[activeModule] || "catalog"} /> : activeSection === "finance" ? (activeModule === "Cash Management" ? <CashManagementCommandCenter /> : <FinanceAnalytics initialTab={({
-                "Cash Management":"cash",
                 "Transactions & Sales Ledger":"ledger",
                 "Expenses & Payables":"payables",
                 "Accounting & Tax":"accounting",
