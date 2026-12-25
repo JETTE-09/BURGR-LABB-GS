@@ -22,7 +22,7 @@ const tenderRows=o=>Array.isArray(o?.tenders)?o.tenders:Array.isArray(o?.payment
 const settled=o=>["paid","settled"].includes(String(o?.paymentStatus||o?.settlementStatus||"").toLowerCase())||Boolean(o?.ledgerRecordId);
 const refundStatusOf=o=>{const r=String(o?.refundStatus||"").toLowerCase();return r&&r!=="none"?r:String(o?.paymentStatus||o?.status||"open").toLowerCase().replace(/[ -]/g,"_");};
 const refunded=o=>["refunded","partially_refunded","voided"].includes(refundStatusOf(o))||["cancelled","comp"].includes(statusOf(o));
-const paymentStatusLabel=o=>{const p=refundStatusOf(o);if(p==="partially_refunded")return "Partially refunded";if(p==="refunded")return "Refunded";if(p==="voided"||p==="cancelled")return "Voided";return settled(o)?"Paid":"Unpaid";};
+const paymentStatusLabel=o=>{const p=refundStatusOf(o);if(p==="partially_refunded")return "Partially refunded";if(p==="refunded")return "Refunded";if(p==="voided"||p==="cancelled"||statusOf(o)==="cancelled")return "Voided";if(statusOf(o)==="comp")return "Comp";return settled(o)?"Paid":"Unpaid";};
 
 export default function RecentOrdersReceipts(){
  const [orders,setOrders]=useState([]),[ledger,setLedger]=useState([]),[readings,setReadings]=useState([]),[sessions,setSessions]=useState([]),[member,setMember]=useState(null),[settings,setSettings]=useState({});
