@@ -314,7 +314,8 @@ export async function postSaleRefundTransaction({
     if (sale.ledgerRecordId && sale.ledgerRecordId !== transactionId) throw new Error("The Sales record points to a different ledger transaction.");
     if (!(sale.paymentStatus === "paid" || sale.paymentStatus === "partially_refunded" || sale.ledgerRecordId))
       throw new Error("Only a paid sale can be refunded or voided.");
-    if (["refunded", "voided"].includes(String(sale.refundStatus || sale.paymentStatus || "").toLowerCase()))
+    if (["refunded", "voided"].includes(String(sale.refundStatus || "").toLowerCase())
+      || ["refunded", "voided"].includes(String(sale.paymentStatus || "").toLowerCase()))
       throw new Error("This sale has already been fully refunded or voided.");
 
     const due = money(sale.amountDue ?? original.amountDue ?? sale.total ?? original.total, "Original amount due");
