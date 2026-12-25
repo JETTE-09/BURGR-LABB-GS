@@ -49,7 +49,7 @@ function assertMoney(value,label="Amount") {
 function audit(tx,db,store,{action,entityType,entityId,actorUid,terminalId,shiftId,managerApprovalId=null,details={}}) {
   assertStoreId(store);
   const ref=doc(collection(db,`stores/${store}/auditLogs`));
-  tx.set(ref,buildAuditRecord({action,entityType,entityId,actorUid,terminalId:terminalId||null,shiftId:shiftId||null,managerApprovalId,details,createdAt:serverTimestamp()}));
+  tx.set(ref,buildAuditRecord({action,entityType,entityId,actorUid,terminalId:terminalId||null,shiftId:shiftId||null,managerApprovalId,details,sourceModule:"finance",createdAt:serverTimestamp()}));
 }
 function sessionPath(db,store,id){assertStoreId(store);return doc(db,`stores/${store}/finance/cashSessions/records/${id}`);}
 function movementPath(db,store,id){assertStoreId(store);return doc(db,`stores/${store}/finance/cashMovements/records/${id}`);}
