@@ -324,7 +324,10 @@ test("cashier payment settlement updates Sales only with a matching ledger recor
     createdAt: serverTimestamp(), updatedAt: serverTimestamp()
   });
   batch.update(saleRef, {
-    paymentStatus: "paid", amountPaid: 100, amountTendered: 100,
+    paymentStatus: "paid", refundStatus: "none", amountRefunded: 0, netPaid: 100,
+    lastRefundId: null, lastRefundAmount: 0, lastRefundMethod: null,
+    lastRefundReference: null, lastRefundReason: null, lastRefundAt: null, lastRefundBy: null,
+    amountPaid: 100, amountTendered: 100,
     changeGiven: 0, balanceDue: 0, paymentMethod: "cash",
     paymentMethods: ["cash"], tenders, ledgerRecordId: "payment-rule-test",
     ledgerDocumentNumber: "BL-00000009", receiptNumber: "BL-00000009",
