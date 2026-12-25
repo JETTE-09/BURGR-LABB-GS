@@ -109,7 +109,7 @@ export default function AccountingTaxCommandCenter(){
    const now=serverTimestamp(),config={
     taxRegime:taxMode,vatRate:Number.isFinite(vat)?vat/100:0.12,
     priceTaxInclusive:priceTaxInclusive===true,
-    percentageTaxRate:percentage===null?null:percentage/100,
+    percentageTaxRate:taxMode==="non_vat"&&percentage!==null?percentage/100:null,
     updatedBy:auth.currentUser.uid,updatedAt:now
    };
    const batch=writeBatch(db);
