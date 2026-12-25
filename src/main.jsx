@@ -147,8 +147,8 @@ function readSavedNavigation() {
 
 function App() {
   const [theme, setTheme] = useState(() => localStorage.getItem("burgr-theme") || "light");
-  const [activeSection, setActiveSection] = useState("overview");
-  const [activeModule, setActiveModule] = useState("Executive Dashboard");
+  const [activeSection, setActiveSection] = useState(() => readSavedNavigation().section);
+  const [activeModule, setActiveModule] = useState(() => readSavedNavigation().module);
   const [sidebarOpen, setSidebarOpen] = useState(() => localStorage.getItem("burgr-sidebar-open") !== "false");
   const [expandedSection, setExpandedSection] = useState("overview");
   const [query, setQuery] = useState("");
