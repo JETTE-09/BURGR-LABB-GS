@@ -327,11 +327,70 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Supplier bills retain immutable invoice facts; only approval and payment balance fields can change.
+    match /stores/{storeId}/purchasing/bills/records/{billId} {
+      allow read: if permitted(storeId, 'purchasing', 'read');
+      allow create: if permitted(storeId, 'purchasing', 'write')
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.supplierId is string
+        && request.resource.data.amount is number
+        && request.resource.data.amount > 0
+        && request.resource.data.status in ['pending_approval', 'unpaid']
+        && (request.resource.data.status != 'unpaid' || managerOrOwner(storeId));
+      allow update: if permitted(storeId, 'purchasing', 'write') && (
+        (resource.data.status == 'pending_approval'
+          && request.resource.data.status == 'unpaid'
+          && managerOrOwner(storeId)
+          && request.resource.data.approvedBy == request.auth.uid
+          && request.resource.data.approvalStatus == 'approved'
+          && request.resource.data.approvedAt == request.time
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'approvalStatus', 'approvedBy', 'approvedAt', 'updatedAt', 'updatedBy'
+          ]))
+        || (resource.data.status in ['unpaid', 'partially_paid']
+          && request.resource.data.status in ['partially_paid', 'paid', 'disputed']
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'paidAmount', 'balance', 'status', 'disputed', 'updatedAt', 'updatedBy'
+          ])
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.paidAmount is number
+          && request.resource.data.balance is number
+          && request.resource.data.paidAmount >= resource.data.paidAmount
+          && request.resource.data.balance <= resource.data.balance)
+      );
+      allow delete: if false;
+    }
+    match /stores/{storeId}/purchasing/billDisputes/records/{disputeId} {
+      allow read: if permitted(storeId, 'purchasing', 'read');
+      allow create: if permitted(storeId, 'purchasing', 'write')
+        && managerOrOwner(storeId)
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.billId is string
+        && request.resource.data.note is string
+        && request.resource.data.note.size() > 0
+        && request.resource.data.status == 'open';
+      allow update, delete: if false;
+    }
+    match /stores/{storeId}/purchasing/paymentRuns/records/{runId} {
+      allow read: if permitted(storeId, 'purchasing', 'read');
+      allow create: if permitted(storeId, 'purchasing', 'write')
+        && managerOrOwner(storeId)
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.runId == runId
+        && request.resource.data.status == 'posted'
+        && request.resource.data.total is number
+        && request.resource.data.billIds is list
+        && request.resource.data.paymentIds is list;
+      allow update, delete: if false;
+    }
     match /stores/{storeId}/purchasing/{doc=**} {
       allow read: if permitted(storeId, 'purchasing', 'read');
       allow write: if permitted(storeId, 'purchasing', 'write')
         && !doc.matches('orders/records/.*')
-        && !doc.matches('receipts/records/.*');
+        && !doc.matches('receipts/records/.*')
+        && !doc.matches('bills/records/.*')
+        && !doc.matches('billDisputes/records/.*')
+        && !doc.matches('paymentRuns/records/.*');
     }
     // Cash management records are deliberately split by mutability.
     match /stores/{storeId}/finance/cashSessions/records/{sessionId} {
