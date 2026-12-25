@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
 import { doc, getDoc, setDoc, collection, getDocs, onSnapshot } from "firebase/firestore";
-import { updateOrderStatusTransaction, updateKitchenItemStateTransaction } from "../src/services/orderTransactions.js";
+import { updateOrderStatusTransaction, updateKitchenItemStateTransaction, recallKitchenItemsTransaction } from "../src/services/orderTransactions.js";
 
 const projectId = "burgr-labb-gs";
 const store = "burgr-labb";
@@ -294,4 +294,23 @@ test("cashier can reject a new order with a synchronized terminal status", async
   assert.equal(sales.rejectedBy, "cashier");
   assert.equal(sales.rejectionReason, "Kitchen overloaded");
   assert.equal((await read(f, `inventory/${f.ingredientId}`)).stockOnHand, 10);
+});
+
+
+test("cashier KDS recall reopens a ready order and resets selected item state", async () => {
+  const f = await cashierFixture({ status: "ready", quantity: 1 });
+  await env.withSecurityRulesDisabled(async ctx => {
+    await setDoc(doc(ctx.firestore(), `${f.base}/kitchen/${f.id}`), {
+      kdsItemStates: { "0": { status: "done", station: "Grill" } }
+    }, { merge: true });
+  });
+  await recallKitchenItemsTransaction({
+    db: f.db, store, orderId: f.id, indexes: [0], actorUid: "cashier"
+  });
+  const sales = await read(f, `sales/${f.id}`);
+  const kitchen = await read(f, `kitchen/${f.id}`);
+  assert.equal(sales.status, "preparing");
+  assert.equal(kitchen.status, "preparing");
+  assert.equal(kitchen.kdsItemStates["0"].status, "queued");
+  assert.ok(kitchen.recalledAt);
 });
