@@ -30,7 +30,8 @@ test("locked accounting periods block new journals and posting",async()=>{
  const db=env.authenticatedContext("manager").firestore(),lock=doc(db,"stores",store,"finance","accounting","periodLocks","records","2026-11");
  await assertSucceeds(setDoc(lock,{periodId:"2026-11",status:"locked",createdBy:"manager",updatedBy:"manager",createdAt:new Date(),updatedAt:new Date()}));
  await assertFails(setDoc(doc(db,"stores",store,"finance","accounting","journals","records","journal-locked"),journal("manager","2026-11")));
- const ownerDb=env.authenticatedContext("owner").firestore();\n await assertSucceeds(updateDoc(doc(ownerDb,"stores",store,"finance","accounting","periodLocks","records","2026-11"),{status:"unlocked",updatedBy:"owner",updatedAt:new Date()}));
+ const ownerDb=env.authenticatedContext("owner").firestore();
+ await assertSucceeds(updateDoc(doc(ownerDb,"stores",store,"finance","accounting","periodLocks","records","2026-11"),{status:"unlocked",updatedBy:"owner",updatedAt:new Date()}));
  await assertSucceeds(setDoc(doc(db,"stores",store,"finance","accounting","journals","records","journal-unlocked"),journal("manager","2026-11")));
 });
 test("cashier without finance permission cannot create or read journals",async()=>{
