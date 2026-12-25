@@ -2,7 +2,7 @@ import React,{useEffect,useMemo,useState} from "react";
 import {auth,db} from "../firebase";
 import { STORE_ID, STORE_ROOT } from "../config/store";
 import { buildAuditRecord } from "../services/auditRecords.js";
-import { postSaleToLedger } from "../services/salesLedgerTransactions.js";
+import { postSaleToLedger, postSaleRefundTransaction } from "../services/salesLedgerTransactions.js";
 import {collection,doc,onSnapshot,runTransaction,serverTimestamp} from "firebase/firestore";
 import {Search,Printer,ReceiptText,FileDown,RefreshCw,CalendarDays,ShieldCheck,ChevronDown,ExternalLink,Clock3,Wallet,RotateCcw,FileText} from "lucide-react";
 import "./recent-orders-receipts.css";
@@ -20,7 +20,9 @@ const amountOf=o=>Number(o?.amountDue??o?.total??o?.grandTotal??o?.net_amount??o
 const lineItems=o=>Array.isArray(o?.items)?o.items:Array.isArray(o?.lines)?o.lines:[];
 const tenderRows=o=>Array.isArray(o?.tenders)?o.tenders:Array.isArray(o?.payments)?o.payments:[];
 const settled=o=>["paid","settled"].includes(String(o?.paymentStatus||o?.settlementStatus||"").toLowerCase())||Boolean(o?.ledgerRecordId);
-const refunded=o=>["refunded","partially_refunded","voided","cancelled","comp"].includes(statusOf(o));
+const refundStatusOf=o=>{const r=String(o?.refundStatus||"").toLowerCase();return r&&r!=="none"?r:String(o?.paymentStatus||o?.status||"open").toLowerCase().replace(/[ -]/g,"_");};
+const refunded=o=>["refunded","partially_refunded","voided"].includes(refundStatusOf(o))||["cancelled","comp"].includes(statusOf(o));
+const paymentStatusLabel=o=>{const p=refundStatusOf(o);if(p==="partially_refunded")return "Partially refunded";if(p==="refunded")return "Refunded";if(p==="voided"||p==="cancelled")return "Voided";return settled(o)?"Paid":"Unpaid";};
 
 export default function RecentOrdersReceipts(){
  const [orders,setOrders]=useState([]),[ledger,setLedger]=useState([]),[readings,setReadings]=useState([]),[sessions,setSessions]=useState([]),[member,setMember]=useState(null),[settings,setSettings]=useState({});
@@ -28,7 +30,7 @@ export default function RecentOrdersReceipts(){
  const [channel,setChannel]=useState("All Channels"),[status,setStatus]=useState("All Statuses"),[shift,setShift]=useState("All Shifts"),[branch,setBranch]=useState("All Branches");
  const [savedView,setSavedView]=useState("Custom"),[selectedId,setSelectedId]=useState(""),[page,setPage]=useState(1),[selectedRows,setSelectedRows]=useState([]);
  const [events,setEvents]=useState([]),[control,setControl]=useState({reprintCount:0}),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
- const [receiptOpen,setReceiptOpen]=useState(false),[reprintNo,setReprintNo]=useState(0),[paymentOpen,setPaymentOpen]=useState(false),[paymentLines,setPaymentLines]=useState([{type:"cash",amount:"",referenceNumber:"",network:"",last4:"",approvalCode:"",platformOrderId:"",feeAmount:""}]),[selectedShiftId,setSelectedShiftId]=useState("");
+ const [receiptOpen,setReceiptOpen]=useState(false),[reprintNo,setReprintNo]=useState(0),[paymentOpen,setPaymentOpen]=useState(false),[paymentLines,setPaymentLines]=useState([{type:"cash",amount:"",referenceNumber:"",network:"",last4:"",approvalCode:"",platformOrderId:"",feeAmount:""}]),[selectedShiftId,setSelectedShiftId]=useState(""),[refundOpen,setRefundOpen]=useState(false),[refundMode,setRefundMode]=useState("partial"),[refundAmount,setRefundAmount]=useState(""),[refundReason,setRefundReason]=useState(""),[refundMethod,setRefundMethod]=useState("cash"),[refundReference,setRefundReference]=useState("");
  useEffect(()=>{
   const stops=[];
   const watch=(path,fn,label)=>stops.push(onSnapshot(path,fn,e=>setError(label+": "+e.message)));
@@ -40,7 +42,8 @@ export default function RecentOrdersReceipts(){
   watch(doc(db,...ROOT,"finance","accountingSettings"),s=>setSettings(s.exists()?s.data():{}),"Tax settings access");
   return()=>stops.forEach(stop=>stop());
  },[]);
- const isSettled=o=>settled(o)||ledger.some(x=>x.transactionId===o.id||x.sourceSaleId===o.id||x.orderId===o.id);
+ const hasPaidSale=o=>settled(o)||ledger.some(x=>x.transactionId===o.id||x.sourceSaleId===o.id||x.orderId===o.id)||["paid","partially_refunded","refunded","voided"].includes(String(o?.paymentStatus||"").toLowerCase());
+ const isSettled=o=>!refunded(o)&&hasPaidSale(o);
  const myOpenShifts=sessions.filter(s=>s.status==="open"&&s.cashierUid===auth.currentUser?.uid);
  const selectedShift=myOpenShifts.find(s=>s.id===selectedShiftId)||myOpenShifts[0]||null;
  const memberRole=String(member?.role||"").toLowerCase();
@@ -53,7 +56,7 @@ export default function RecentOrdersReceipts(){
   const q=query.trim().toLowerCase();
   return orders.filter(o=>{
    const date=dayKey(o.businessDate||o.createdAt),st=statusOf(o),channelMatch=channel==="All Channels"||channelOf(o).toLowerCase().includes(channel.toLowerCase());
-   const statusMatch=status==="All Statuses"||(status==="Paid / Settled"&&isSettled(o))||(status==="Open / Unsettled"&&!isSettled(o)&&!refunded(o))||(status==="Split"&&(st.includes("split")||tenderRows(o).length>1))||(status==="Partially Refunded"&&st==="partially_refunded")||(status==="Refunded"&&st==="refunded")||(status==="Voided"&&["voided","cancelled"].includes(st))||(status==="Comp"&&st==="comp");
+   const statusMatch=status==="All Statuses"||(status==="Paid / Settled"&&isSettled(o))||(status==="Open / Unsettled"&&!isSettled(o)&&!refunded(o))||(status==="Split"&&(st.includes("split")||tenderRows(o).length>1))||(status==="Partially Refunded"&&refundStatusOf(o)==="partially_refunded")||(status==="Refunded"&&refundStatusOf(o)==="refunded")||(status==="Voided"&&["voided","cancelled"].includes(refundStatusOf(o)))||(status==="Comp"&&st==="comp");
    const shiftId=String(o.shiftId||o.zReadingId||"");const shiftMatch=shift==="All Shifts"||shiftId===shift;
    const branchValue=o.branchName||o.branchId||"";const branchMatch=branch==="All Branches"||String(branchValue)===branch;
    const dateMatch=(!from||date>=from)&&(!to||date<=to);
@@ -77,8 +80,8 @@ export default function RecentOrdersReceipts(){
  const metrics=useMemo(()=>{
   const gross=filtered.reduce((n,o)=>n+Number(o.gross_amount??o.grossTotal??o.subtotal??o.total??0),0);
   const discounts=filtered.reduce((n,o)=>n+Number(o.discountAmount??o.discount_total??o.discountsTotal??0),0);
-  const reversals=filtered.filter(refunded),reversalValue=reversals.reduce((n,o)=>n+Number(o.refundAmount??o.refundedAmount??(statusOf(o)==="voided"?amountOf(o):0)),0);
-  const settledValue=filtered.filter(isSettled).reduce((n,o)=>n+amountOf(o),0),pending=filtered.filter(o=>!isSettled(o)&&!refunded(o)).reduce((n,o)=>n+amountOf(o),0);
+  const reversals=filtered.filter(refunded),reversalValue=reversals.reduce((n,o)=>n+Number(o.amountRefunded??o.refundAmount??o.refundedAmount??(refundStatusOf(o)==="voided"?amountOf(o):0)),0);
+  const settledValue=filtered.filter(hasPaidSale).reduce((n,o)=>n+Math.max(0,Number(o.netPaid??(amountOf(o)-Number(o.amountRefunded||0)))),0),pending=filtered.filter(o=>!hasPaidSale(o)&&!refunded(o)).reduce((n,o)=>n+amountOf(o),0);
   return {gross,discounts,reversals:reversals.length,reversalValue,settledValue,pending};
  },[filtered,ledger]);
  const clearFilters=()=>{setQuery("");setFrom("");setTo("");setChannel("All Channels");setStatus("All Statuses");setShift("All Shifts");setBranch("All Branches");setSavedView("Custom");setPage(1);};
