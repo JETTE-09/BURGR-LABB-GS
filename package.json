@@ -26,7 +26,8 @@
     "test:workforce": "firebase emulators:exec --only firestore \"node --test tests/workforce-transactions.test.js\" --project burgr-labb-gs",
     "test:inventory-stocktakes": "firebase emulators:exec --only firestore \"node --test tests/inventory-stocktake-transactions.test.js\" --project burgr-labb-gs && node --test tests/inventory-costing.test.js",
     "test:guest-feedback": "firebase emulators:exec --only firestore \"node --test tests/guest-feedback-transactions.test.js\" --project burgr-labb-gs",
-    "test:guest-membership-tier": "node --test tests/guest-membership-tier.test.js"
+    "test:guest-membership-tier": "node --test tests/guest-membership-tier.test.js",
+    "test:reservation-order-link": "node --test tests/reservation-order-link.test.js"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.2",

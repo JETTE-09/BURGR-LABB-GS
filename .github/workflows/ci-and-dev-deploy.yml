@@ -52,6 +52,8 @@ jobs:
         run: npm run test:guest-feedback
       - name: Guest membership tier consistency tests
         run: npm run test:guest-membership-tier
+      - name: Reservation to POS order linkage tests
+        run: npm run test:reservation-order-link
       - name: Promotions and discounts tests
         run: npm run test:promotions-discounts
       - name: Dashboard tests

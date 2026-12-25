@@ -31,6 +31,13 @@ export async function updateOrderStatusTransaction({
     const current = salesSnap.data();
     const currentStatus = current.status || "new";
     const kitchenStatus = kitchenSnap.data().status || "new";
+    const reservationRef = current.reservationId
+      ? doc(db, "stores", store, "guests", "reservations", "records", current.reservationId)
+      : null;
+    const reservationSnap = reservationRef ? await tx.get(reservationRef) : null;
+    if (reservationRef && (!reservationSnap?.exists() || reservationSnap.data().salesOrderId !== transactionId)) {
+      throw new Error("The linked reservation no longer references this POS order.");
+    }
     let loyaltyReward = null;
     if (status === "completed" && current.guestId) {
       const settingsRef = doc(db, "stores", store, "loyalty", "settings");
@@ -269,6 +276,14 @@ export async function updateOrderStatusTransaction({
     tx.update(kitchenRef, {
       ...updates,
       ...buildRecordMetadata({ actorUid, timestamp: now, existing: kitchenSnap.data() })
+    });
+    if (reservationRef) tx.update(reservationRef, {
+      orderStatus: status,
+      orderUpdatedAt: now,
+      updatedAt: now,
+      updatedBy: actorUid,
+      ...(status === "completed" ? { orderCompletedAt: now } : {}),
+      ...(status === "cancelled" ? { orderCancelledAt: now } : {})
     });
     if (loyaltyReward) {
       applyLoyaltyReward(tx, loyaltyReward, {

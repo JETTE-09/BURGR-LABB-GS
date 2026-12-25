@@ -7,6 +7,7 @@ import {
 } from "firebase/firestore";
 import { prepareLoyaltyReward, applyLoyaltyReward } from "../services/loyaltyTransaction.js";
 import { DEFAULT_LOYALTY_CONFIG } from "../services/loyaltyRewards.js";
+import { buildReservationOrderLink } from "../services/reservationOrderLink.js";
 import { calculateOrderPromotions, isPromotionEligible, validateVoucher, calculateVoucherDiscount } from "../services/promotionEngine.js";
 import {
   Plus, Minus, ShoppingBag, ChefHat, Clock3, CheckCircle2,
@@ -25,15 +26,17 @@ export default function SalesKitchen({ initialView = 'pos' }) {
   const [selectedComboItem, setSelectedComboItem] = useState(null);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [show86, setShow86] = useState(false);
+  const [reservationId, setReservationId] = useState(() => new URLSearchParams(window.location.search).get("reservationId") || "");
+  const [reservationTableId, setReservationTableId] = useState(() => new URLSearchParams(window.location.search).get("tableId") || "");
   const [service, setService] = useState("Dine-in");
   const [customer, setCustomer] = useState("");
-  const [selectedGuestId, setSelectedGuestId] = useState("");
+  const [selectedGuestId, setSelectedGuestId] = useState(() => new URLSearchParams(window.location.search).get("guestId") || "");
   const [guests, setGuests] = useState([]);
   const [promotions, setPromotions] = useState([]);
   const [loyaltyConfig, setLoyaltyConfig] = useState(DEFAULT_LOYALTY_CONFIG);
   const [selectedPromotionIds, setSelectedPromotionIds] = useState([]);
   const [voucherCode, setVoucherCode] = useState("");
-  const [table, setTable] = useState("");
+  const [table, setTable] = useState(() => new URLSearchParams(window.location.search).get("table") || "");
   const [notes, setNotes] = useState("");
   const [orders, setOrders] = useState([]);
   const [products, setProducts] = useState([]);
@@ -236,13 +239,21 @@ export default function SalesKitchen({ initialView = 'pos' }) {
       const voucherRef = normalizedVoucherCode
         ? doc(db, "stores", STORE, "promotions", "vouchers", "records", normalizedVoucherCode)
         : null;
+      const reservationRef = reservationId
+        ? doc(db, "stores", STORE, "guests", "reservations", "records", reservationId)
+        : null;
+      const reservationTableRef = reservationTableId
+        ? doc(db, "stores", STORE, "guests", "tables", "records", reservationTableId)
+        : null;
 
       await runTransaction(db, async transaction => {
         const reads = await Promise.all([
           ...menuRefs.map(ref => transaction.get(ref)),
           ...(guestRef ? [transaction.get(guestRef)] : []),
           ...promotionRefs.map(ref => transaction.get(ref)),
-          ...(voucherRef ? [transaction.get(voucherRef)] : [])
+          ...(voucherRef ? [transaction.get(voucherRef)] : []),
+          ...(reservationRef ? [transaction.get(reservationRef)] : []),
+          ...(reservationTableRef ? [transaction.get(reservationTableRef)] : [])
         ]);
 
         const items = menuRefs.map((ref, index) => {
@@ -283,6 +294,31 @@ export default function SalesKitchen({ initialView = 'pos' }) {
         }
 
         const orderNumber = "BL-" + salesRef.id.slice(-7).toUpperCase();
+        const now = serverTimestamp();
+        let reservationLink = null;
+        if (reservationRef) {
+          if (!reservationTableRef) throw new Error("The reservation has no assigned table.");
+          const reservationIndex = menuRefs.length + (guestRef ? 1 : 0) +
+            promotionRefs.length + (voucherRef ? 1 : 0);
+          const reservationSnap = reads[reservationIndex];
+          const reservationTableSnap = reads[reservationIndex + 1];
+          if (!reservationSnap?.exists() || !reservationTableSnap?.exists()) {
+            throw new Error("The linked reservation or assigned table no longer exists.");
+          }
+          reservationLink = buildReservationOrderLink({
+            reservation: reservationSnap.data(),
+            tableRecord: reservationTableSnap.data(),
+            reservationId,
+            tableId: reservationTableId,
+            tableName: table.trim(),
+            guestId: guest?.id || null,
+          reservationId: reservationId || null,
+            orderId: salesRef.id,
+            orderNumber,
+            actorUid: user.uid,
+            now
+          });
+        }
         const verifiedTotal = items.reduce(
           (sum, item) => sum + item.price * item.quantity, 0
         );
@@ -323,7 +359,6 @@ export default function SalesKitchen({ initialView = 'pos' }) {
         const grossAmount = verifiedTotal;
         const discountAmount = Number((verifiedPromotions.discountAmount + voucherDiscount).toFixed(2));
         const netAmount = Math.max(0, Number((grossAmount - discountAmount).toFixed(2)));
-        const now = serverTimestamp();
         const payload = {
           transactionId: salesRef.id,
           orderNumber,
@@ -362,11 +397,17 @@ export default function SalesKitchen({ initialView = 'pos' }) {
 
         transaction.set(salesRef, payload);
         transaction.set(kitchenRef, { ...payload, salesOrderId: salesRef.id });
+        if (reservationRef && reservationLink) transaction.update(reservationRef, reservationLink);
       });
 
       setCart([]);
       setCustomer("");
       setSelectedGuestId("");
+      setReservationId("");
+      setReservationTableId("");
+      const params = new URLSearchParams(window.location.search);
+      ["reservationId","guestId","table","tableId"].forEach(key => params.delete(key));
+      window.history.replaceState({}, "", window.location.pathname + (params.toString() ? "?" + params.toString() : ""));
       setSelectedPromotionIds([]);
       setVoucherCode("");
       setTable("");
@@ -400,6 +441,13 @@ export default function SalesKitchen({ initialView = 'pos' }) {
         const current = salesSnap.data();
         const currentStatus = current.status || "new";
         const kitchenStatus = kitchenSnap.data().status || "new";
+        const reservationRef = current.reservationId
+          ? doc(db, "stores", STORE, "guests", "reservations", "records", current.reservationId)
+          : null;
+        const reservationSnap = reservationRef ? await transaction.get(reservationRef) : null;
+        if (reservationRef && (!reservationSnap?.exists() || reservationSnap.data().salesOrderId !== order.id)) {
+          throw new Error("The linked reservation no longer references this POS order.");
+        }
 
         if (!["new", "preparing", "ready", "completed", "cancelled"].includes(status))
           throw new Error("Invalid order status.");
@@ -623,6 +671,14 @@ export default function SalesKitchen({ initialView = 'pos' }) {
         }
         transaction.update(salesRef, updates);
         transaction.update(kitchenRef, updates);
+        if (reservationRef) transaction.update(reservationRef, {
+          orderStatus: status,
+          orderUpdatedAt: now,
+          updatedAt: now,
+          updatedBy: actorUid,
+          ...(status === "completed" ? { orderCompletedAt: now } : {}),
+          ...(status === "cancelled" ? { orderCancelledAt: now } : {})
+        });
       });
 
       setMessage(
