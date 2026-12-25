@@ -36,8 +36,8 @@ export default function AccountingTaxCommandCenter(){
   const user=auth.currentUser;if(!user){A({ready:true,read:false,write:false,manager:false,owner:false,audit:false,purchasing:false,inventory:false,workforce:false,guests:false});Load(false);Err("Please sign in again.");return;}
   const stops=[];const memberStop=onSnapshot(doc(db,...ROOT,"members",user.uid),snap=>{
    stops.splice(0).forEach(fn=>fn());const m=snap.exists()?snap.data():null;setMember(m);
-   const active=m?.active===true,role=String(m?.role||"").toLowerCase(),p=m?.permissions||{},owner=active&&role==="owner",manager=active&&["owner","manager"].includes(role),read=owner||(active&&p.finance?.read===true),write=owner||(active&&p.finance?.write===true),auditRead=owner||(active&&p.admin?.auditRead===true),purchasing=owner||(active&&p.purchasing?.read===true),inventory=owner||(active&&p.inventory?.read===true),workforce=owner||(active&&p.workforce?.read===true);
-   A({ready:true,read,write,manager,audit:auditRead,purchasing,inventory,workforce});
+   const active=m?.active===true,role=String(m?.role||"").toLowerCase(),p=m?.permissions||{},owner=active&&role==="owner",manager=active&&["owner","manager"].includes(role),read=owner||(active&&p.finance?.read===true),write=owner||(active&&p.finance?.write===true),auditRead=owner||(active&&p.admin?.auditRead===true),purchasing=owner||(active&&p.purchasing?.read===true),inventory=owner||(active&&p.inventory?.read===true),workforce=owner||(active&&p.workforce?.read===true),guests=owner||(active&&p.guests?.read===true);
+   A({ready:true,read,write,manager,owner,audit:auditRead,purchasing,inventory,workforce,guests});
    if(!read){Load(false);Err("Finance read permission is required to view Accounting & Tax.");return;}
    Load(true);Err("");
    const watch=(path,setter,label)=>stops.push(onSnapshot(collection(db,...ROOT,...path),snap=>{setter(snap.docs.map(d=>({id:d.id,...d.data()})));Sync(new Date());Load(false);},e=>{Err(label+": "+e.message);Load(false);}));
