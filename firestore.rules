@@ -226,7 +226,17 @@ service cloud.firestore {
       allow create, update, delete: if permitted(storeId, 'inventory', 'write');
     }
 
-    match /stores/{storeId}/recipeVersions/{versionId} {\n      allow read: if permitted(storeId, 'inventory', 'read');\n      allow create: if permitted(storeId, 'inventory', 'write')\n        && request.resource.data.itemId is string\n        && request.resource.data.versionNumber is int\n        && request.resource.data.recipe is list\n        && request.resource.data.createdBy == request.auth.uid;\n      allow update, delete: if false;\n    }\n\n    match /stores/{storeId}/inventory/{itemId} {
+    match /stores/{storeId}/recipeVersions/{versionId} {
+      allow read: if permitted(storeId, 'inventory', 'read');
+      allow create: if permitted(storeId, 'inventory', 'write')
+        && request.resource.data.itemId is string
+        && request.resource.data.versionNumber is int
+        && request.resource.data.recipe is list
+        && request.resource.data.createdBy == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    match /stores/{storeId}/inventory/{itemId} {
       allow read: if permitted(storeId, 'inventory', 'read');
       allow create, delete: if permitted(storeId, 'inventory', 'write');
       allow update: if permitted(storeId, 'inventory', 'write')
