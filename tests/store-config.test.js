@@ -323,20 +323,27 @@ test("critical module listeners surface Firestore read failures instead of hidin
 
 test("POS entry points share one transaction ID across sales and kitchen records", () => {
   const pos = readFileSync(join(process.cwd(), "src/modules/PointOfSale.jsx"), "utf8");
+  const posService = readFileSync(join(process.cwd(), "src/services/posOrderTransactions.js"), "utf8");
   const legacyPos = readFileSync(join(process.cwd(), "src/modules/SalesKitchen.jsx"), "utf8");
-  assert.match(pos, /kitchenRef\s*=\s*doc\(db,"stores",STORE,"kitchen",salesRef\.id\)/);
-  assert.match(pos, /transactionId:salesRef\.id/);
-  assert.match(pos, /orderNumber="BL-"\+salesRef\.id\.slice\(-7\)\.toUpperCase\(\)/);
+  assert.match(pos, /createPosOrderTransaction/);
+  assert.match(posService, /const salesRef = doc\(collection\(db, "stores", store, "sales"\)\)/);
+  assert.match(posService, /const kitchenRef = doc\(db, "stores", store, "kitchen", salesRef\.id\)/);
+  assert.match(posService, /transactionId: salesRef\.id/);
+  assert.match(posService, /transaction\.set\(salesRef, salesPayload\)/);
+  assert.match(posService, /transaction\.set\(kitchenRef, \{ \.\.\.salesPayload, salesOrderId: salesRef\.id \}\)/);
+  assert.match(posService, /orderNumber = "BL-" \+ salesRef\.id\.slice\(-8\)\.toUpperCase\(\)/);
+  assert.match(posService, /buildRecordMetadata/);
+  assert.match(posService, /sourceModule: "pos"/);
+  assert.match(posService, /actorUid: actor/);
   assert.match(legacyPos, /kitchenRef\s*=\s*doc\(db,\s*"stores",\s*STORE,\s*"kitchen",\s*salesRef\.id\)/);
   assert.match(legacyPos, /transactionId:\s*salesRef\.id/);
-  for (const source of [pos, legacyPos]) {
+  for (const source of [legacyPos]) {
     assert.match(source, /schemaVersion:\s*1/);
     assert.match(source, /sourceModule:/);
     assert.match(source, /updatedBy:/);
     assert.match(source, /actorUid(?::|,)/);
   }
 });
-
 
 test("KDS status changes update sales and kitchen records with the same actor metadata", () => {
   const source = readFileSync(join(process.cwd(), "src/modules/KitchenDisplay.jsx"), "utf8");
