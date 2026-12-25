@@ -27,6 +27,7 @@ function drawerKey(name) {
   return `${slug}-${hash.toString(36)}`;
 }
 function refs(db,store) {
+  assertStoreId(store);
   const root=`stores/${store}/finance`;
   return {
     sessions:collection(db,`${root}/cashSessions/records`),
@@ -45,6 +46,7 @@ function assertMoney(value,label="Amount") {
   return round(n);
 }
 function audit(tx,db,store,{action,entityType,entityId,actorUid,terminalId,shiftId,managerApprovalId=null,details={}}) {
+  assertStoreId(store);
   const ref=doc(collection(db,`stores/${store}/auditLogs`));
   tx.set(ref,{action,entityType,entityId,actorUid,terminalId:terminalId||null,shiftId:shiftId||null,managerApprovalId,details,createdAt:serverTimestamp()});
 }
