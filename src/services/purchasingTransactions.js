@@ -1,6 +1,7 @@
 import { collection, doc, runTransaction, serverTimestamp } from "firebase/firestore";
 import { RECEIVABLE_PURCHASE_ORDER_STATUSES, BLOCKED_SUPPLIER_BILL_PAYMENT_STATUSES } from "../config/transactionLifecycle.js";
 import { assertStoreId } from "../config/store.js";
+import { resolveEntityId } from "../config/recordIdentity.js";
 const round = n => Number(Number(n || 0).toFixed(4));
 const clean = value => String(value || "").trim();
 
@@ -17,6 +18,7 @@ export async function postGoodsReceipt({db,store,orderId=null,receiptId,lines,ac
   return runTransaction(db,async tx=>{
     if((await tx.get(receiptRef)).exists()) return {duplicate:true};
     const orderSnap=orderRef?await tx.get(orderRef):null, order=orderSnap?.data()||{};
+    const supplierId = resolveEntityId("supplier", { supplierId: order.supplierId || supplier?.id });
     if(orderRef&&!orderSnap.exists()) throw new Error("Purchase order not found.");
     if(orderRef&&!RECEIVABLE_PURCHASE_ORDER_STATUSES.includes(order.status)) throw new Error("Only sent or open purchase orders can be received.");
     const refs=normalized.map(l=>doc(db,"stores",store,"inventory",l.productId)), snaps=await Promise.all(refs.map(r=>tx.get(r)));
@@ -43,7 +45,7 @@ export async function postGoodsReceipt({db,store,orderId=null,receiptId,lines,ac
       acceptedTotal+=accepted*newCost;
       if(l.rejectedQty>0){
         const creditRef=doc(db,...root,"credits","records",receiptId+"_"+l.productId);
-        tx.set(creditRef,{supplierId:order.supplierId||supplier?.id||null,supplierName:order.supplierName||supplier?.name||"",purchaseOrderId:orderId,grnId:receiptId,productId:l.productId,productName:item.name||l.productName,rejectedQty:l.rejectedQty,rejectionReason:l.rejectionReason||"Quality rejection",unitCost:round(newCost),requestedCredit:round(l.rejectedQty*l.purchaseToBase*newCost),status:"pending",createdBy:actorUid,createdAt:serverTimestamp()});
+        tx.set(creditRef,{supplierId,supplierName:order.supplierName||supplier?.name||"",purchaseOrderId:orderId,grnId:receiptId,productId:l.productId,productName:item.name||l.productName,rejectedQty:l.rejectedQty,rejectionReason:l.rejectionReason||"Quality rejection",unitCost:round(newCost),requestedCredit:round(l.rejectedQty*l.purchaseToBase*newCost),status:"pending",createdBy:actorUid,createdAt:serverTimestamp()});
       }
       receiptLines.push({...l,productName:item.name||l.productName,baseUnit:item.baseUnit||item.unit||"unit",quantityChange:accepted,quantityBefore:before,quantityAfter:stock,costPerBaseUnit:round(newCost),wacAfter:round(wac)});
     });
@@ -54,7 +56,7 @@ export async function postGoodsReceipt({db,store,orderId=null,receiptId,lines,ac
       status=closed?(poLines.some(l=>Number(l.cancelledQty||0)>0)?"closed":"fully_received"):partial?"partially_received":order.status;
       tx.update(orderRef,{lines:poLines,status,updatedAt:serverTimestamp(),updatedBy:actorUid,lastGrnId:receiptId});
     }
-    tx.set(receiptRef,{receiptId,grnNumber:receiptId,purchaseOrderId:orderId,supplierId:supplier?.id||order.supplierId||null,supplierName:supplier?.name||order.supplierName||"",direct,lines:receiptLines,acceptedTotal:round(acceptedTotal),invoiceNumber:invoice.number||"",invoiceDate:invoice.date||receivedAt.slice(0,10),invoiceAmount:Number(invoice.amount||acceptedTotal),paymentMode,receivedAt,notes,attachments,receivedBy:actorUid,createdAt:serverTimestamp(),status:"confirmed"});
+    tx.set(receiptRef,{receiptId,grnNumber:receiptId,purchaseOrderId:orderId,supplierId,supplierName:supplier?.name||order.supplierName||"",direct,lines:receiptLines,acceptedTotal:round(acceptedTotal),invoiceNumber:invoice.number||"",invoiceDate:invoice.date||receivedAt.slice(0,10),invoiceAmount:Number(invoice.amount||acceptedTotal),paymentMode,receivedAt,notes,attachments,receivedBy:actorUid,createdAt:serverTimestamp(),status:"confirmed"});
     const auditRef=doc(collection(db,"stores",store,"auditLogs"));
     tx.set(auditRef,{entityType:"goods_receipt",entityId:receiptId,action:"grn_confirmed",actorUid:actorUid,oldValue:null,newValue:{purchaseOrderId:orderId,supplierId:supplier?.id||order.supplierId||null,acceptedTotal:round(acceptedTotal),direct},createdAt:serverTimestamp()});
     if(invoice.number&&paymentMode!=="COD"&&paymentMode!=="Petty Cash"){
