@@ -231,3 +231,20 @@ export async function recordSafeDeposit({db,store,amount,depositSlipUrl,bankRefe
   });
   return depositRef.id;
 }
+
+/** Manager approval is a separate immutable audit event; the closed count and variance are never rewritten. */
+export async function approveCashVariance({db,store,sessionId,actorUid,explanation}) {
+  assertActor(actorUid);
+  const note=clean(explanation);
+  if(!note) throw new Error("A written variance explanation is required.");
+  const sessionRef=sessionPath(db,store,sessionId);
+  await runTransaction(db,async tx=>{
+    const snap=await tx.get(sessionRef);
+    if(!snap.exists()||snap.data().status!=="closed") throw new Error("Only a closed shift can have its variance approved.");
+    const s=snap.data();
+    if(Math.abs(Number(s.cashVariance)||0)<0.005) throw new Error("This shift has no cash variance to approve.");
+    if(s.varianceApproval?.approvedAt) throw new Error("This variance has already been approved.");
+    tx.update(sessionRef,{varianceApproval:{approvedBy:actorUid,explanation:note,approvedAt:serverTimestamp()}});
+    audit(tx,db,store,{action:"cash_variance_approved",entityType:"cash_shift",entityId:sessionId,actorUid,terminalId:s.terminalId,shiftId:sessionId,managerApprovalId:actorUid,details:{cashVariance:Number(s.cashVariance)||0,explanation:note}});
+  });
+}
