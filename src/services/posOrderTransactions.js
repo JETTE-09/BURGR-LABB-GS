@@ -10,7 +10,22 @@ const CHANNELS = Object.freeze([
   "Dine-In", "Takeout", "Pickup", "In-House Delivery", "GrabFood", "Foodpanda"
 ]);
 
-function normalizeChannel(channel) {\n  const key = String(channel || "").trim().toLowerCase();\n  const map = { "dine-in": "Dine-In", "dine in": "Dine-In", takeout: "Takeout", pickup: "Pickup", "in-house delivery": "In-House Delivery", "in house delivery": "In-House Delivery", grabfood: "GrabFood", foodpanda: "Foodpanda" };\n  return map[key] || channel;\n}\n\nfunction channelPriceKey(channel) {
+function normalizeChannel(channel) {
+  const key = String(channel || "").trim().toLowerCase();
+  const map = {
+    "dine-in": "Dine-In",
+    "dine in": "Dine-In",
+    takeout: "Takeout",
+    pickup: "Pickup",
+    "in-house delivery": "In-House Delivery",
+    "in house delivery": "In-House Delivery",
+    grabfood: "GrabFood",
+    foodpanda: "Foodpanda"
+  };
+  return map[key] || channel;
+}
+
+function channelPriceKey(channel) {
   if (channel === "Takeout" || channel === "Pickup") return "Takeout";
   if (channel === "In-House Delivery") return "In-house Delivery";
   return channel;
@@ -172,10 +187,12 @@ async function flattenRecipe(transaction, db, store, recipe, cache, path = [], m
 
 export async function createPosOrderTransaction({
   db, store, actorUid, cart, channel, customerName = "", guestId = "",
-  tableNumber = "", queueReference = ""
+  tableNumber = "", queueReference = "", notes = "",
+  promotionIds = [], selectedPromotionIds = [], voucherCode = ""
 }) {
   assertStoreId(store);
   const actor = requireActorUid(actorUid, "A signed-in cashier");
+  channel = normalizeChannel(channel);
   if (!CHANNELS.includes(channel)) throw new Error("Select a valid order channel.");
   if (!Array.isArray(cart) || cart.length === 0) throw new Error("Add at least one item before sending the order.");
   if (channel === "Dine-In" && !String(tableNumber).trim()) {
@@ -188,17 +205,29 @@ export async function createPosOrderTransaction({
   if (productIds.some(id => !id)) throw new Error("The cart contains an item without a product ID.");
   const productRefs = productIds.map(id => doc(db, "stores", store, "inventory", id));
   const guestRef = guestId ? doc(db, "stores", store, "guests", guestId) : null;
+  const allPromotionIds = [...new Set([
+    ...(promotionIds || []), ...(selectedPromotionIds || [])
+  ].map(id => String(id || "").trim()).filter(Boolean))];
+  const promotionRefs = allPromotionIds.map(id => doc(db, "stores", store, "promotions", id));
+  const normalizedVoucherCode = String(voucherCode || "").trim().toUpperCase();
+  const voucherRef = normalizedVoucherCode
+    ? doc(db, "stores", store, "promotions", "vouchers", "records", normalizedVoucherCode)
+    : null;
+  const taxConfigRef = doc(db, "stores", store, "posSettings", "tax");
 
   return runTransaction(db, async transaction => {
-    const snapshots = await Promise.all([
+    const reads = await Promise.all([
       ...productRefs.map(ref => transaction.get(ref)),
-      ...(guestRef ? [transaction.get(guestRef)] : [])
+      ...(guestRef ? [transaction.get(guestRef)] : []),
+      ...promotionRefs.map(ref => transaction.get(ref)),
+      ...(voucherRef ? [transaction.get(voucherRef)] : []),
+      transaction.get(taxConfigRef)
     ]);
     const products = new Map();
-    productIds.forEach((id, index) => products.set(id, snapshots[index]));
+    productIds.forEach((id, index) => products.set(id, reads[index]));
     let guest = null;
     if (guestRef) {
-      const guestSnapshot = snapshots[productRefs.length];
+      const guestSnapshot = reads[productRefs.length];
       if (!guestSnapshot.exists()) throw new Error("The selected customer profile no longer exists.");
       guest = guestSnapshot.data();
     }
@@ -220,7 +249,7 @@ export async function createPosOrderTransaction({
         throw new Error(`${name} is not currently available for sale.`);
       }
 
-      const basePrice = currentMenuPrice(product, channel);
+      const basePrice = currentMenuPrice(product, channel, evaluationTime);
       const selections = normalizeSelections({ ...product, id: productId, name }, line);
       const unitPrice = roundMoney(basePrice + selections.modifierDelta + selections.addOnTotal);
       if (unitPrice < 0) throw new Error(`${name} has an invalid final price.`);
@@ -257,6 +286,7 @@ export async function createPosOrderTransaction({
         recipeVersionNumber: Number(product.recipeVersionNumber || 0),
         recipeYieldUnit: product.recipeYieldUnit || "portion",
         recipeCostSnapshot,
+        taxClass: product.taxClass || product.taxStatus || product.vatStatus || null,
         modifiers: selections.modifierRows,
         addOns: selections.addOnRows,
         removals: selections.removals,
@@ -267,34 +297,37 @@ export async function createPosOrderTransaction({
       });
     }
 
-    const subtotal = roundMoney(itemSnapshots.reduce((sum, item) => sum + item.lineTotal, 0));
     const promotionStart = productRefs.length + (guestRef ? 1 : 0);
     const promotionSnaps = reads.slice(promotionStart, promotionStart + promotionRefs.length);
     const promotions = promotionSnaps.filter(snap => snap.exists())
-      .map(snap => ({ id: snap.id, ...snap.data() }));
+      .map(snap => ({ ...snap.data(), id: snap.id }));
     const voucherIndex = promotionStart + promotionRefs.length;
     let voucher = null;
     if (voucherRef) {
-      const voucherSnap = reads[voucherIndex];
-      if (!voucherSnap?.exists()) throw new Error("Promo code was not found.");
-      voucher = { id: voucherSnap.id, ...voucherSnap.data() };
+      const voucherSnapshot = reads[voucherIndex];
+      if (!voucherSnapshot?.exists()) throw new Error("Promo code was not found.");
+      voucher = { ...voucherSnapshot.data(), id: voucherSnapshot.id };
     }
     const taxSnapshot = reads[reads.length - 1];
     const taxConfig = taxSnapshot?.exists()
-      ? { ...DEFAULT_TAX_CONFIG, ...taxSnapshot.data() } : DEFAULT_TAX_CONFIG;
+      ? { ...DEFAULT_TAX_CONFIG, ...taxSnapshot.data() }
+      : DEFAULT_TAX_CONFIG;
+
     const promotionPricing = calculateOrderPricing({
       items: itemSnapshots, promotions, selectedPromotionIds, channel,
-      guestId: guest?.id || guestId || "", now: evaluationTime, taxConfig
+      guestId: guestId || "", now: evaluationTime, taxConfig
     });
     const appliedPromotionIds = new Set(promotionPricing.appliedPromotions.map(p => p.id));
-    const unappliedSelections = (selectedPromotionIds || []).filter(id => !appliedPromotionIds.has(id));
+    const unappliedSelections = (selectedPromotionIds || [])
+      .filter(id => !appliedPromotionIds.has(id));
     if (unappliedSelections.length) {
       throw new Error("A selected promotion is no longer available or no longer meets its conditions. Review the cart and try again.");
     }
+
     if (voucher) {
       const validation = validateVoucher(voucher, {
         subtotal: promotionPricing.netCustomerSubtotal,
-        guestId: guest?.id || guestId || null,
+        guestId: guestId || null,
         now: evaluationTime
       });
       if (!validation.valid) throw new Error(validation.reason);
@@ -302,23 +335,25 @@ export async function createPosOrderTransaction({
         (!voucher.stackable || promotionPricing.appliedPromotions.some(p => !p.stackable))) {
         throw new Error("This promo code cannot be combined with the applied promotion. Remove the other promotion or use the better offer.");
       }
-      if (calculateOrderPricing({
+      const voucherPreview = calculateOrderPricing({
         items: itemSnapshots, promotions, selectedPromotionIds, voucher,
-        channel, guestId: guest?.id || guestId || "", now: evaluationTime, taxConfig
-      }).voucherDiscount <= 0) {
+        channel, guestId: guestId || "", now: evaluationTime, taxConfig
+      });
+      if (voucherPreview.voucherDiscount <= 0) {
         throw new Error("Promo code does not provide a valid discount.");
       }
       transaction.update(voucherRef, {
         usedCount: Number(voucher.usedCount || 0) + 1,
-        usedBy: [...(voucher.usedBy || []), ...(guest?.id ? [guest.id] : [])],
+        usedBy: [...(voucher.usedBy || []), ...(guestId ? [guestId] : [])],
         lastRedeemedOrderId: salesRef.id,
         lastRedeemedAt: now,
         updatedAt: now
       });
     }
+
     const pricing = calculateOrderPricing({
       items: itemSnapshots, promotions, selectedPromotionIds, voucher,
-      channel, guestId: guest?.id || guestId || "", now: evaluationTime, taxConfig
+      channel, guestId: guestId || "", now: evaluationTime, taxConfig
     });
     const orderNumber = "BL-" + salesRef.id.slice(-8).toUpperCase();
     const metadata = buildRecordMetadata({ actorUid: actor, timestamp: now });
@@ -355,7 +390,7 @@ export async function createPosOrderTransaction({
       total: pricing.amountDue,
       amountDue: pricing.amountDue,
       promotionTimeBasis: "opened",
-      promotionEvaluatedAt: now,
+      promotionEvaluatedAt: evaluationTime,
       status: "new",
       actorUid: actor,
       sourceModule: "pos",
@@ -376,12 +411,23 @@ export async function createPosOrderTransaction({
       details: {
         orderNumber,
         channel,
-        lineCount: itemSnapshots.length,
-        quantity: itemSnapshots.reduce((sum, item) => sum + item.quantity, 0),
-        total: subtotal
+        lineCount: pricing.lineItems.length,
+        quantity: pricing.lineItems.reduce((sum, item) => sum + item.quantity, 0),
+        grossAmount: pricing.grossAmount,
+        discountAmount: pricing.discountAmount,
+        amountDue: pricing.amountDue,
+        taxBreakdown: pricing.taxBreakdown
       }
     }));
 
-    return { orderId: salesRef.id, orderNumber, subtotal, total: subtotal };
+    return {
+      orderId: salesRef.id,
+      orderNumber,
+      subtotal: pricing.subtotal,
+      discountAmount: pricing.discountAmount,
+      taxBreakdown: pricing.taxBreakdown,
+      total: pricing.amountDue,
+      netRevenue: pricing.netRevenue
+    };
   });
 }
