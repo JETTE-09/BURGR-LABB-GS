@@ -4,6 +4,7 @@ import { STORE_ID } from "../config/store";
 import { collection, doc, onSnapshot, runTransaction, serverTimestamp, updateDoc } from "firebase/firestore";
 import { ArrowDownUp, Boxes, ClipboardCheck, Download, Filter, Package, RefreshCw, Search, ShieldCheck, SlidersHorizontal, Truck, Warehouse } from "lucide-react";
 import { getInventoryAlerts } from "../services/inventoryAlerts";
+import { buildAuditRecord } from "../services/auditRecords.js";
 import "./inventory-stocktakes-command-center.css";
 
 const STORE = STORE_ID;
@@ -115,12 +116,15 @@ export default function InventoryStocktakesCommandCenter() {
     try {
       const itemRef = doc(db,"stores",STORE,"inventory",selected.id);
       const movementRef = doc(collection(db,"stores",STORE,"inventory",selected.id,"movements"));
+      const auditRef = doc(collection(db,"stores",STORE,"auditLogs"));
       await runTransaction(db, async tx => {
         const snap = await tx.get(itemRef); if (!snap.exists()) throw new Error("SKU no longer exists.");
-        const before = Number(snap.data().stockOnHand || 0), after = before + amount;
+        const data = snap.data(), before = Number(data.stockOnHand), after = before + amount;
+        if (!Number.isFinite(before) || before < 0) throw new Error("SKU has no verified non-negative stock balance.");
         if (after < 0) throw new Error("Adjustment would create a negative stock balance.");
         tx.update(itemRef,{stockOnHand:after,updatedAt:serverTimestamp(),updatedBy:auth.currentUser?.uid || null});
-        tx.set(movementRef,{type:"adjustment",quantityBefore:before,quantityChange:amount,quantityAfter:after,baseUnit:snap.data().baseUnit || snap.data().unit || "unit",reason:adjustment.reason.trim(),actorUid:auth.currentUser?.uid || null,createdAt:serverTimestamp()});
+        tx.set(movementRef,{type:"adjustment",quantityBefore:before,quantityChange:amount,quantityAfter:after,baseUnit:data.baseUnit || data.unit || "unit",reason:adjustment.reason.trim(),actorUid:auth.currentUser?.uid || null,createdAt:serverTimestamp()});
+        tx.set(auditRef,buildAuditRecord({entityType:"inventory",entityId:selected.id,action:"stock_adjustment_posted",actorUid:auth.currentUser?.uid || null,oldValue:{stockOnHand:before},newValue:{stockOnHand:after,quantityChange:amount,reason:adjustment.reason.trim(),movementId:movementRef.id},details:{movementId:movementRef.id,reason:adjustment.reason.trim()},sourceModule:"inventory",createdAt:serverTimestamp()}));
       });
       setAdjustment({quantity:"",reason:""}); setNotice("Adjustment posted as a new stock movement.");
     } catch(err) { setError("Adjustment failed: " + err.message); } finally { setBusy(false); }
@@ -163,16 +167,22 @@ export default function InventoryStocktakesCommandCenter() {
         const refs = rows.map(row => doc(db,"stores",STORE,"inventory",row.itemId));
         const snaps = await Promise.all(refs.map(ref => tx.get(ref)));
         const movementRefs = rows.map(row => doc(collection(db,"stores",STORE,"inventory",row.itemId,"movements")));
-        rows.forEach((row,i) => {
-          const before = Number(snaps[i].data()?.stockOnHand || 0);
-          const physical = Number(row.physicalCount) * Number(row.countToBase || 1);
-          const delta = physical - before;
-          if (delta !== 0) {
-            tx.update(refs[i],{stockOnHand:physical,updatedAt:serverTimestamp(),updatedBy:auth.currentUser?.uid || null});
-            tx.set(movementRefs[i],{type:"approved_stocktake",quantityBefore:before,quantityChange:delta,quantityAfter:physical,enteredQuantity:row.physicalCount,enteredUnit:row.countUnit,baseUnit:row.baseUnit,reason:"Approved stocktake " + count.id,stocktakeId:count.id,actorUid:auth.currentUser?.uid || null,managerApprovalUid:auth.currentUser?.uid || null,createdAt:serverTimestamp()});
+        const auditRef = doc(collection(db,"stores",STORE,"auditLogs"));
+        const varianceRows = rows.map((row,i) => {
+          if (!snaps[i].exists()) throw new Error("A counted SKU no longer exists.");
+          const before = Number(snaps[i].data().stockOnHand), factor = Number(row.countToBase || 1);
+          const physical = Number(row.physicalCount) * factor;
+          if (!Number.isFinite(before) || before < 0 || !Number.isFinite(physical) || physical < 0 || !Number.isFinite(factor) || factor <= 0) throw new Error("A stocktake row contains an invalid balance or unit conversion.");
+          return {...row,before,physical,delta:physical-before};
+        });
+        varianceRows.forEach((row,i) => {
+          if (row.delta !== 0) {
+            tx.update(refs[i],{stockOnHand:row.physical,updatedAt:serverTimestamp(),updatedBy:auth.currentUser?.uid || null});
+            tx.set(movementRefs[i],{type:"approved_stocktake",quantityBefore:row.before,quantityChange:row.delta,quantityAfter:row.physical,enteredQuantity:row.physicalCount,enteredUnit:row.countUnit,baseUnit:row.baseUnit,reason:"Approved stocktake " + count.id,stocktakeId:count.id,actorUid:auth.currentUser?.uid || null,managerApprovalUid:auth.currentUser?.uid || null,createdAt:serverTimestamp()});
           }
         });
         tx.update(countRef,{status:"approved",approvedBy:auth.currentUser?.uid || null,approvedAt:serverTimestamp()});
+        tx.set(auditRef,buildAuditRecord({entityType:"stocktake",entityId:count.id,action:"stocktake_approved",actorUid:auth.currentUser?.uid || null,oldValue:{status:"pending"},newValue:{status:"approved",skuCount:rows.length,changedSkuCount:varianceRows.filter(row=>row.delta!==0).length},details:{stocktakeId:count.id},sourceModule:"inventory",createdAt:serverTimestamp()}));
       });
       setNotice("Stocktake approved; variance movements posted to the SKU ledgers.");
     } catch(err) { setError("Could not approve count: " + err.message); } finally { setBusy(false); }
@@ -200,6 +210,8 @@ export default function InventoryStocktakesCommandCenter() {
         tx.set(outgoing,{type:"transfer_out",quantityBefore:fromQty,quantityChange:-amount,quantityAfter:fromQty-amount,zone:transfer.from,transferId:transferRef.id,reason:transfer.reason.trim(),actorUid:auth.currentUser?.uid || null,createdAt:serverTimestamp()});
         tx.set(incoming,{type:"transfer_in",quantityBefore:Number(balances[transfer.to])-amount,quantityChange:amount,quantityAfter:balances[transfer.to],zone:transfer.to,transferId:transferRef.id,reason:transfer.reason.trim(),actorUid:auth.currentUser?.uid || null,createdAt:serverTimestamp()});
         tx.set(transferRef,{itemId:item.id,itemName:item.name,quantity:amount,baseUnit:data.baseUnit || data.unit || "unit",from:transfer.from,to:transfer.to,reason:transfer.reason.trim(),actorUid:auth.currentUser?.uid || null,createdAt:serverTimestamp()});
+        const auditRef = doc(collection(db,"stores",STORE,"auditLogs"));
+        tx.set(auditRef,buildAuditRecord({entityType:"inventory_transfer",entityId:transferRef.id,action:"stock_transfer_posted",actorUid:auth.currentUser?.uid || null,oldValue:{from:transfer.from,quantity:amount},newValue:{from:transfer.from,to:transfer.to,quantity:amount,itemId:item.id},details:{transferId:transferRef.id},sourceModule:"inventory",createdAt:serverTimestamp()}));
       });
       setNotice("Inter-zone transfer recorded with linked outbound and inbound movements.");
       setTransfer({...transfer,quantity:"",reason:""});
