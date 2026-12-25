@@ -261,8 +261,8 @@ export async function createPosOrderTransaction({
         allergy: selections.allergy,
         station: product.kitchenStation || product.station || "Assembly / Expo",
         status: "new"
-      };
-    });
+      });
+    }
 
     const subtotal = roundMoney(itemSnapshots.reduce((sum, item) => sum + item.lineTotal, 0));
     const orderNumber = "BL-" + salesRef.id.slice(-8).toUpperCase();
