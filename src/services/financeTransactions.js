@@ -2,6 +2,7 @@ import {
   collection, doc, getDocs, runTransaction, serverTimestamp
 } from "firebase/firestore";
 import { resolveBranchIdentity } from "../config/branch.js";
+import { CASH_SHIFT_TRANSITIONS } from "../config/transactionLifecycle.js";
 
 const round = value => Number(Number(value || 0).toFixed(2));
 const clean = value => String(value || "").trim();
@@ -171,7 +172,7 @@ export async function closeCashShiftTransaction({db,store,sessionId,closingCount
   let result;
   await runTransaction(db,async tx=>{
     const sessionRef=sessionPath(db,store,sessionId),[snap,lock]=await Promise.all([tx.get(sessionRef),tx.get(lockRef)]);
-    if(!snap.exists()||snap.data().status!=="open") throw new Error("This shift is already closed or does not exist.");
+    if(!snap.exists()||!CASH_SHIFT_TRANSITIONS[snap.data().status]?.includes("closed")) throw new Error("This shift is already closed or does not exist.");
     const s=snap.data();
     if(s.terminalId!==terminalId||!lock.exists()||lock.data().sessionId!==sessionId) throw new Error("Terminal lock mismatch.");
     const expected=round((Number(s.openingFloat)||0)+(Number(s.cashSales)||0)+(Number(s.payIns)||0)-(Number(s.cashRefunds)||0)-(Number(s.cashDrops)||0)-(Number(s.payouts)||0));
