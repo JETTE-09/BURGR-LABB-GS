@@ -4,6 +4,7 @@ import {addDoc,collection,doc,onSnapshot,runTransaction,serverTimestamp,updateDo
 import {Armchair,Users,Clock3,Wallet,CalendarClock,Brush,Search,Grid3X3,Map,Move,Plus,RefreshCw,ReceiptText,ChefHat,ArrowLeftRight,CheckCircle2,AlertTriangle,Maximize2,CalendarDays} from "lucide-react";
 import "./tables-floor-command.css";
 const STORE="burgr-labb",G=["stores",STORE,"guests"],tableRef=()=>collection(db,...G,"tables","records"),waitRef=()=>collection(db,...G,"waitlist","records");
+const elapsed=t=>{const n=Math.max(0,Math.floor((Date.now()-(t.seatedAt?.toMillis?.()||0))/60000));return n<60?n+"m":Math.floor(n/60)+"h "+n%60+"m";};
 const money=n=>"₱"+Number(n||0).toLocaleString("en-PH",{minimumFractionDigits:2,maximumFractionDigits:2}),stamp=v=>v?.toDate?.()?.toLocaleString("en-PH",{dateStyle:"medium",timeStyle:"short"})||"—",ms=v=>v?.toMillis?.()||0;
 const zones=["Main Dining","Counter / Bar Rail","Outdoor / Patio","Private / Group Area"],active=["occupied","food_in_progress","served","awaiting_payment","bill_requested"],open=o=>!["paid","settled","completed","closed","voided","refunded","cancelled"].includes(String(o.status||o.paymentStatus||"open").toLowerCase()),total=o=>Number(o.net_amount??o.netTotal??o.total??o.grandTotal??0);
 export default function TablesFloorPlan(){
