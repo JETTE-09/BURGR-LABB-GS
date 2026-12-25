@@ -9,8 +9,10 @@ export async function updateOrderStatusTransaction({
   db, store, orderId, status, actorUid = null
 }) {
   assertStoreId(store);
-  const salesRef = doc(db, "stores", store, "sales", orderId);
-  const kitchenRef = doc(db, "stores", store, "kitchen", orderId);
+  const transactionId = resolveEntityId("transaction", { orderId });
+  if (!transactionId) throw new Error("A valid order transaction ID is required.");
+  const salesRef = doc(db, "stores", store, "sales", transactionId);
+  const kitchenRef = doc(db, "stores", store, "kitchen", transactionId);
 
   return runTransaction(db, async tx => {
     const [salesSnap, kitchenSnap] = await Promise.all([
