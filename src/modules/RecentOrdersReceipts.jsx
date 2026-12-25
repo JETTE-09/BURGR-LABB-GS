@@ -85,7 +85,11 @@ export default function RecentOrdersReceipts(){
  const applyView=v=>{setSavedView(v);setPage(1);if(v==="Today's Exceptions"){setFrom(dayKey(new Date()));setTo(dayKey(new Date()));setStatus("Voided");}else if(v==="SC/PWD Receipts"){setFrom("");setTo("");setStatus("All Statuses");setQuery("senior");}else if(v==="Unsettled Tenders"){setFrom("");setTo("");setStatus("Open / Unsettled");setQuery("");}else clearFilters();};
  const exportCsv=()=>{
   const cols=["Timestamp","Shift / Z-Day","Receipt / Invoice","Order ID","Channel","Table / Queue","Items","Cashier / Server","Tender Legs","Amount Due","Amount Tendered","Change","Payment Method Summary","Payment Status"];
-  const rows=filtered.map(o=>[stamp(o.createdAt),o.shiftId||o.zReadingId||"",orderLabel(o),o.id,channelOf(o),o.tableNumber||o.queueNumber||o.buzzerNumber||"",lineItems(o).map(i=>Number(i.quantity||1)+"x "+(i.name||i.productName||"Item")).join("; "),o.cashierName||o.serverName||o.createdByName||o.createdBy||"",tenderRows(o).map(tenderName).join(" / "),amountOf(o),Number(o.amountTendered||0),Number(o.changeGiven||0),o.paymentMethod||tenderRows(o).map(tenderName).join(" / "),(isSettled(o)?"paid":o.paymentStatus||"unpaid")]);
+  const rows=filtered.map(o=>{
+   const pay=ledger.find(x=>x.transactionId===o.id||x.sourceSaleId===o.id||x.orderId===o.id);
+   const legs=tenderRows(o).length?tenderRows(o):(pay?.tenders||[]);
+   return [stamp(o.createdAt),o.shiftId||o.zReadingId||"",orderLabel(o),o.id,channelOf(o),o.tableNumber||o.queueNumber||o.buzzerNumber||"",lineItems(o).map(i=>Number(i.quantity||1)+"x "+(i.name||i.productName||"Item")).join("; "),o.cashierName||o.serverName||o.createdByName||o.createdBy||"",legs.map(tenderName).join(" / "),amountOf(o),Number(o.amountTendered??pay?.tenderTotal??0),Number(o.changeGiven??pay?.changeGiven??0),o.paymentMethod||pay?.paymentMethod||legs.map(tenderName).join(" / "),(isSettled(o)?"paid":o.paymentStatus||"unpaid")];
+  });
   const csv=[cols,...rows].map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");
   const blob=new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="burgr-labb-orders-"+(from||"all")+"-"+(to||"all")+".csv";a.click();URL.revokeObjectURL(url);
  };
