@@ -34,6 +34,18 @@ test("GRN posts accepted stock, WAC, immutable movement and rejected-goods credi
  const duplicate=await postGoodsReceipt({db:f.db,store,orderId:f.id,receiptId,actorUid:"receiver",lines:[{productId:"bun",receivedQty:3,rejectedQty:1,unitCost:12,purchaseToBase:2}]});assert.equal(duplicate.duplicate,true);
 });
 
+test("GRN weighted-average costing uses saved weighted-average fallback when costPrice is absent",async()=>{
+ const f=await fixture();
+ await env.withSecurityRulesDisabled(async ctx=>{
+  const ref=doc(ctx.firestore(),`${f.base}/inventory/bun`);
+  await setDoc(ref,{name:"Buns",recordType:"raw_material",unit:"pc",baseUnit:"pc",stockOnHand:10,weightedAverageCost:2});
+ });
+ await postGoodsReceipt({db:f.db,store,orderId:f.id,receiptId:f.id+"-wac-fallback",actorUid:"receiver",lines:[{productId:"bun",productName:"Buns",receivedQty:2,rejectedQty:0,unitCost:12,purchaseToBase:2}]});
+ const item=(await getDoc(doc(f.db,`${f.base}/inventory/bun`))).data();
+ assert.equal(item.stockOnHand,14);
+ assert.equal(item.costPrice,3.1429);
+});
+
 test("GRN refuses quantities above outstanding PO balance",async()=>{
  const f=await fixture();
  await assert.rejects(()=>postGoodsReceipt({db:f.db,store,orderId:f.id,receiptId:f.id+"-bad",actorUid:"receiver",lines:[{productId:"bun",receivedQty:5,unitCost:12,purchaseToBase:2}]}),/exceeds outstanding/);
