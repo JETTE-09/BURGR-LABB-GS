@@ -1,5 +1,5 @@
 import { collection, doc, runTransaction, serverTimestamp } from "firebase/firestore";
-import { RECEIVABLE_PURCHASE_ORDER_STATUSES, BLOCKED_SUPPLIER_BILL_PAYMENT_STATUSES } from "../config/transactionLifecycle.js";
+import { RECEIVABLE_PURCHASE_ORDER_STATUSES, BLOCKED_SUPPLIER_BILL_PAYMENT_STATUSES, SUPPLIER_BILL_TRANSITIONS } from "../config/transactionLifecycle.js";
 import { assertStoreId } from "../config/store.js";
 import { resolveEntityId } from "../config/recordIdentity.js";
 import { buildAuditRecord } from "./auditRecords.js";
@@ -84,7 +84,9 @@ export async function recordSupplierPayment({db,store,billId,amount,paymentId,pa
     const bill=b.data(),total=Number(bill.amount),paid=Number(bill.paidAmount||0);
     if(BLOCKED_SUPPLIER_BILL_PAYMENT_STATUSES.includes(String(bill.status||"").toLowerCase()))throw new Error("A disputed, draft or unapproved bill cannot be paid.");
     if(!Number.isFinite(total)||total<=0||value>total-paid+0.000001)throw new Error("Payment exceeds the bill's outstanding balance.");
-    const next=paid+value;tx.update(billRef,{paidAmount:next,balance:Math.max(0,total-next),status:next>=total-0.000001?"paid":"partially_paid",...buildRecordMetadata({actorUid,timestamp:serverTimestamp(),existing:bill})});
+    const next=paid+value,nextStatus=next>=total-0.000001?"paid":"partially_paid";
+    if(!SUPPLIER_BILL_TRANSITIONS[String(bill.status||"unpaid").toLowerCase()]?.includes(nextStatus)) throw new Error("This supplier bill cannot transition to the requested payment status.");
+    tx.update(billRef,{paidAmount:next,balance:Math.max(0,total-next),status:nextStatus,...buildRecordMetadata({actorUid,timestamp:serverTimestamp(),existing:bill})});
     tx.set(paymentRef,{billId,supplierId:resolveEntityId("supplier", bill),supplierName:bill.supplierName||"",amount:value,paymentDate:paymentDate||null,method:method||"",reference:reference||"",actorUid,...buildRecordMetadata({actorUid,timestamp:serverTimestamp()})});
     const auditRef=doc(collection(db,"stores/"+store+"/auditLogs"));
     tx.set(auditRef,buildAuditRecord({entityType:"supplier_bill",entityId:billId,action:"supplier_bill_payment_recorded",actorUid,details:{paymentId,amount:value,method:method||""},sourceModule:"purchasing",createdAt:serverTimestamp()}));
@@ -141,7 +143,9 @@ export async function recordSupplierPaymentBatch({
     });
     entries.forEach((p,i)=>{
       const bill=billSnaps[i].data(),paid=Number(bill.paidAmount||0)+p.amount,balance=round(Math.max(0,Number(bill.amount||0)-paid));
-      tx.update(p.billRef,{paidAmount:round(paid),balance,status:balance<=0.009?"paid":"partially_paid",...buildRecordMetadata({actorUid,timestamp:serverTimestamp(),existing:bill})});
+      const currentStatus=String(bill.status||"unpaid").toLowerCase(),nextStatus=balance<=0.009?"paid":"partially_paid";
+      if(!SUPPLIER_BILL_TRANSITIONS[currentStatus]?.includes(nextStatus)) throw new Error("A supplier bill cannot transition to the requested payment status.");
+      tx.update(p.billRef,{paidAmount:round(paid),balance,status:nextStatus,...buildRecordMetadata({actorUid,timestamp:serverTimestamp(),existing:bill})});
       tx.set(p.paymentRef,{billId:p.billId,supplierId:bill.supplierId||null,supplierName:bill.supplierName||"",amount:p.amount,paymentDate:paymentDate||null,method,reference:clean(reference),actorUid,paymentRunId:runId,...buildRecordMetadata({actorUid,timestamp:serverTimestamp()})});
     });
     tx.set(safeRef,{balance:round(safeAmount-total),...buildRecordMetadata({actorUid,timestamp:serverTimestamp(),existing:safe.exists()?safe.data():null})},{merge:true});

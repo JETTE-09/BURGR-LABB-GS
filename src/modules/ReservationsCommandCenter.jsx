@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { auth, db } from "../firebase";
 import { STORE_ID, STORE_ROOT } from "../config/store";
+import { RESERVATION_STATUSES, RESERVATION_ACTIVE_STATUSES, RESERVATION_TRANSITIONS } from "../config/transactionLifecycle.js";
 import {
   collection, doc, onSnapshot, runTransaction, serverTimestamp, setDoc, updateDoc
 } from "firebase/firestore";
@@ -24,7 +25,7 @@ const money = n => "₱"+Number(n||0).toLocaleString("en-PH",{minimumFractionDig
 const asDate = value => value?.toDate ? value.toDate() : value instanceof Date ? value : value ? new Date(value) : null;
 const when = value => { const d=asDate(value); return d&&!Number.isNaN(d.getTime())?d.toLocaleString("en-PH",{dateStyle:"medium",timeStyle:"short"}):"—"; };
 const statusLabel = value => ({booked:"Confirmed",arrived:"Checked in",seated:"Seated",completed:"Completed",no_show:"No-show",cancelled:"Cancelled"}[value||"booked"] || String(value||"Booked").replaceAll("_"," "));
-const activeStatus = r => !["cancelled","no_show","completed"].includes(r.status||"booked");
+const activeStatus = r => RESERVATION_ACTIVE_STATUSES.includes(r.status||"booked");
 const shiftOf = time => { const h=Number(String(time||"").split(":")[0]||0); return h>=11&&h<14?"Lunch":h>=14&&h<17?"Meriyenda / Afternoon":h>=17&&h<23?"Dinner":"Other"; };
 const bookingStart = r => dateTime(r.date||dateKey(),r.time||"00:00").getTime();
 const bookingEnd = r => bookingStart(r)+Math.max(30,Number(r.duration)||75)*60000;
@@ -136,7 +137,13 @@ export default function ReservationsCommandCenter(){
     }catch(e){setError(e.message||"Reservation could not be saved.");}finally{setBusy(false);}
   }
   async function changeStatus(item,status){
-    if(!item)return;setBusy(true);setError("");setNotice("");
+    if(!item)return;
+    const current=item.status||"booked";
+    if(!RESERVATION_STATUSES.includes(status)||!RESERVATION_TRANSITIONS[current]?.includes(status)) {
+      setError("This reservation status transition is not allowed.");
+      return;
+    }
+    setBusy(true);setError("");setNotice("");
     try{await updateDoc(doc(reservationsRef(),item.id),{status,updatedAt:serverTimestamp(),updatedBy:auth.currentUser?.uid||"",...(status==="arrived"?{arrivedAt:serverTimestamp()}:{}),...(status==="completed"?{completedAt:serverTimestamp()}:{})});setNotice("Reservation status updated.");}
     catch(e){setError(e.message||"Status update failed.");}finally{setBusy(false);}
   }
@@ -149,6 +156,7 @@ export default function ReservationsCommandCenter(){
       await runTransaction(db,async tx=>{
         const [rs,ts]=await Promise.all([tx.get(rRef),tx.get(tRef)]);
         if(!rs.exists()||!activeStatus(rs.data()))throw new Error("This reservation is no longer active.");
+        if(!RESERVATION_TRANSITIONS[rs.data().status||"booked"]?.includes("seated"))throw new Error("This reservation cannot be seated from its current status.");
         if(!ts.exists()||!["available","reserved"].includes(ts.data().status||"available"))throw new Error("That table is no longer available.");
         if(Number(ts.data().seats||2)<Number(rs.data().partySize||1))throw new Error("The selected table is too small.");
         tx.update(tRef,{status:"occupied",currentGuestName:rs.data().guestName||"",currentGuestCount:Number(rs.data().partySize||1),seatedAt:serverTimestamp(),updatedAt:serverTimestamp(),updatedBy:auth.currentUser?.uid||""});
@@ -211,7 +219,7 @@ export default function ReservationsCommandCenter(){
       <aside className="rc-inspector">
         {!selected?<div className="rc-empty-inspector"><CalendarDays size={25}/><b>Select a reservation</b><span>Guest, seating, pre-order and settlement context will appear here.</span></div>:<>
           <div className="rc-inspector-head"><div><small>BOOKING REFERENCE</small><h2>{selected.bookingId||selected.reservationId||("RSV-"+selected.id.slice(-7).toUpperCase())}</h2><span className={"rc-status "+(selected.status||"booked")}>{statusLabel(selected.status)}</span></div><button onClick={()=>setSelectedId("")} aria-label="Clear selection"><X size={16}/></button></div>
-          <div className="rc-inspector-actions"><button onClick={()=>openEdit(selected)} disabled={busy||["seated","completed","cancelled","no_show"].includes(selected.status)} >Edit booking</button><button disabled={busy||selected.status==="booked"} onClick={()=>changeStatus(selected,"booked")}>Confirm</button><button disabled={busy||!["booked","arrived"].includes(selected.status||"booked")} onClick={()=>changeStatus(selected,"arrived")}>Check-in</button><button disabled={busy||selected.status==="seated"} onClick={()=>seatNow(selected)}>Seat now</button><button disabled title="Manager PIN / RBAC approval is not connected">Cancel</button><button disabled title="Manager PIN / RBAC approval is not connected">No-show</button></div>
+          <div className="rc-inspector-actions"><button onClick={()=>openEdit(selected)} disabled={busy||["seated","completed","cancelled","no_show"].includes(selected.status)} >Edit booking</button><button disabled={busy||["booked","arrived"].includes(selected.status||"booked")} onClick={()=>changeStatus(selected,"booked")}>Confirm</button><button disabled={busy||!["booked","arrived"].includes(selected.status||"booked")} onClick={()=>changeStatus(selected,"arrived")}>Check-in</button><button disabled={busy||selected.status==="seated"} onClick={()=>seatNow(selected)}>Seat now</button><button disabled title="Manager PIN / RBAC approval is not connected">Cancel</button><button disabled title="Manager PIN / RBAC approval is not connected">No-show</button></div>
           <p className="rc-note"><ShieldAlert size={13}/> Cancel / no-show, deposit refunds and rule overrides require manager PIN / RBAC workflows not currently connected; historical records remain untouched.</p>
           <section><h3>Guest & loyalty</h3><div className="rc-guest-card"><b>{selected.guestName||"Guest"}</b><span>{selected.phone||"No phone"} {selected.email?"· "+selected.email:""}</span><small>{linkedGuest?"Linked customer profile":"No linked customer profile"}</small><div><strong>{visitCount}</strong><small>Recorded visits</small><strong>{points}</strong><small>Loyalty points</small></div>{linkedGuest?.dietaryNotes&&<p className="rc-warning"><AlertTriangle size={13}/>{linkedGuest.dietaryNotes}</p>}{linkedGuest?.allergies&&<p className="rc-warning"><AlertTriangle size={13}/>Allergies: {linkedGuest.allergies}</p>}{guestReservations.filter(r=>r.status==="no_show").length>0&&<p className="rc-warning">Historical no-shows: {guestReservations.filter(r=>r.status==="no_show").length}</p>}</div></section>
           <section><h3>Seating & buffer</h3><div className="rc-detail-grid"><div><small>Requested</small><b>{selected.date} · {selected.time}</b></div><div><small>Duration</small><b>{selected.duration||75} min</b></div><div><small>Grace / late</small><b>{selected.graceMinutes??10} min</b></div><div><small>Zone</small><b>{selected.zone||"Main Dining"}</b></div></div><label className="rc-table-select">Assigned table<select value={tableChoice} onChange={e=>setTableChoice(e.target.value)}><option value="">Unassigned pool</option>{tables.filter(t=>["available","reserved"].includes(t.status||"available")||t.id===tableChoice).map(t=><option key={t.id} value={t.id}>{t.name} · {t.seats||2} seats · {t.zoneId||"Main Dining"}</option>)}</select></label><p className="rc-note">{selected.notes||"No host note recorded."}</p></section>

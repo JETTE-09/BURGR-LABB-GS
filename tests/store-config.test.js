@@ -73,7 +73,9 @@ import {
   ORDER_STATUSES, ORDER_TRANSITIONS, ATTENDANCE_STATUS_BY_EVENT,
   ATTENDANCE_TRANSITIONS, PAYROLL_TRANSITIONS,
   RECEIVABLE_PURCHASE_ORDER_STATUSES, BLOCKED_SUPPLIER_BILL_PAYMENT_STATUSES,
-  CASH_SHIFT_TRANSITIONS
+  CASH_SHIFT_TRANSITIONS, RESERVATION_STATUSES, RESERVATION_ACTIVE_STATUSES,
+  RESERVATION_TRANSITIONS, SUPPLIER_BILL_STATUSES, SUPPLIER_BILL_TRANSITIONS,
+  ACCOUNTING_JOURNAL_STATUSES, ACCOUNTING_JOURNAL_TRANSITIONS
 } from "../src/config/transactionLifecycle.js";
 
 test("domain lifecycle contracts preserve valid transitions and terminal states", () => {
@@ -89,6 +91,16 @@ test("domain lifecycle contracts preserve valid transitions and terminal states"
   assert.deepEqual(BLOCKED_SUPPLIER_BILL_PAYMENT_STATUSES, ["disputed", "pending_approval", "draft"]);
   assert.deepEqual(CASH_SHIFT_TRANSITIONS.open, ["closed"]);
   assert.deepEqual(CASH_SHIFT_TRANSITIONS.closed, []);
+  assert.deepEqual(RESERVATION_STATUSES, ["booked", "arrived", "seated", "completed", "cancelled", "no_show"]);
+  assert.deepEqual(RESERVATION_ACTIVE_STATUSES, ["booked", "arrived", "seated"]);
+  assert.deepEqual(RESERVATION_TRANSITIONS.booked, ["arrived", "seated", "cancelled", "no_show"]);
+  assert.deepEqual(RESERVATION_TRANSITIONS.completed, []);
+  assert.deepEqual(SUPPLIER_BILL_STATUSES, ["draft", "pending_approval", "unpaid", "partially_paid", "scheduled", "paid", "disputed"]);
+  assert.deepEqual(SUPPLIER_BILL_TRANSITIONS.unpaid, ["partially_paid", "paid", "disputed", "scheduled"]);
+  assert.deepEqual(SUPPLIER_BILL_TRANSITIONS.paid, []);
+  assert.deepEqual(ACCOUNTING_JOURNAL_STATUSES, ["draft", "posted"]);
+  assert.deepEqual(ACCOUNTING_JOURNAL_TRANSITIONS.draft, ["posted"]);
+  assert.deepEqual(ACCOUNTING_JOURNAL_TRANSITIONS.posted, []);
 });
 
 test("Firestore-consuming modules share the configured Firebase database", () => {
@@ -205,7 +217,9 @@ test("transaction services enforce domain-specific lifecycle contracts", () => {
     "src/services/orderTransactions.js": ["ORDER_STATUSES", "ORDER_TRANSITIONS"],
     "src/services/financeTransactions.js": ["CASH_SHIFT_TRANSITIONS"],
     "src/services/workforceTransactions.js": ["ATTENDANCE_STATUS_BY_EVENT", "ATTENDANCE_TRANSITIONS", "PAYROLL_TRANSITIONS"],
-    "src/services/purchasingTransactions.js": ["RECEIVABLE_PURCHASE_ORDER_STATUSES", "BLOCKED_SUPPLIER_BILL_PAYMENT_STATUSES"]
+    "src/services/purchasingTransactions.js": ["RECEIVABLE_PURCHASE_ORDER_STATUSES", "BLOCKED_SUPPLIER_BILL_PAYMENT_STATUSES", "SUPPLIER_BILL_TRANSITIONS"],
+    "src/modules/ReservationsCommandCenter.jsx": ["RESERVATION_STATUSES", "RESERVATION_TRANSITIONS"],
+    "src/modules/AccountingTaxCommandCenter.jsx": ["ACCOUNTING_JOURNAL_STATUSES", "ACCOUNTING_JOURNAL_TRANSITIONS"]
   };
   for (const [file, contracts] of Object.entries(lifecycleServices)) {
     const source = readFileSync(join(process.cwd(), file), "utf8");

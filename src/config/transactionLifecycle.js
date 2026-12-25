@@ -28,3 +28,35 @@ export const CASH_SHIFT_TRANSITIONS = Object.freeze({
   open: Object.freeze(["closed"]),
   closed: Object.freeze([])
 });
+
+export const RESERVATION_STATUSES = Object.freeze([
+  "booked", "arrived", "seated", "completed", "cancelled", "no_show"
+]);
+export const RESERVATION_ACTIVE_STATUSES = Object.freeze([
+  "booked", "arrived", "seated"
+]);
+export const RESERVATION_TRANSITIONS = Object.freeze({
+  booked: Object.freeze(["arrived", "seated", "cancelled", "no_show"]),
+  arrived: Object.freeze(["seated", "cancelled", "no_show"]),
+  seated: Object.freeze(["completed"]),
+  completed: Object.freeze([]),
+  cancelled: Object.freeze([]),
+  no_show: Object.freeze([])
+});
+export const SUPPLIER_BILL_STATUSES = Object.freeze([
+  "draft", "pending_approval", "unpaid", "partially_paid", "scheduled", "paid", "disputed"
+]);
+export const SUPPLIER_BILL_TRANSITIONS = Object.freeze({
+  draft: Object.freeze(["pending_approval", "unpaid", "disputed"]),
+  pending_approval: Object.freeze(["unpaid", "disputed"]),
+  unpaid: Object.freeze(["partially_paid", "paid", "disputed", "scheduled"]),
+  partially_paid: Object.freeze(["paid", "disputed"]),
+  scheduled: Object.freeze(["partially_paid", "paid", "disputed"]),
+  paid: Object.freeze([]),
+  disputed: Object.freeze([])
+});
+export const ACCOUNTING_JOURNAL_STATUSES = Object.freeze(["draft", "posted"]);
+export const ACCOUNTING_JOURNAL_TRANSITIONS = Object.freeze({
+  draft: Object.freeze(["posted"]),
+  posted: Object.freeze([])
+});
