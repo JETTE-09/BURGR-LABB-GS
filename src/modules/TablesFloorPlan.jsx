@@ -100,7 +100,7 @@ export default function TablesFloorPlan(){
   if(!canManage)return setError("Supervisor permission is required.");
   if(status==="available")return markClean(table);
   if(checksFor(table).length||ticketsFor(table).some(k=>!cleanStates.includes(String(k.status||"").toLowerCase())))return setError("Open checks or unfinished kitchen tickets prevent changing this table status.");
-  await run(()=>updateDoc(doc(tablesRef(),table.id),{status,updatedAt:serverTimestamp(),updatedBy:auth.currentUser?.uid||""}),table.name+" status updated.");
+  await run(()=>updateDoc(doc(tablesRef(),table.id),{status,updatedAt:serverTimestamp(),updatedBy:auth.currentUser?.uid||"",actorUid:auth.currentUser?.uid||""}),table.name+" status updated.");
  }
  async function markClean(table){
   if(!canManage)return setError("Supervisor permission is required.");
@@ -114,13 +114,14 @@ export default function TablesFloorPlan(){
   const ok=await run(()=>runTransaction(db,async tx=>{
    const fromRef=doc(tablesRef(),selected.id),toRef=doc(tablesRef(),to.id);
    const [fromSnap,toSnap]=await Promise.all([tx.get(fromRef),tx.get(toRef)]);
+   const actorUid=auth.currentUser?.uid||"",now=serverTimestamp();
    if(!fromSnap.exists()||!toSnap.exists()||!["available","reserved"].includes(String(toSnap.data().status||"available")))throw Error("Destination table is no longer available.");
-   for(const order of selectedChecks)tx.update(doc(collection(db,"stores",STORE,"sales"),order.id),{tableId:to.id,tableNumber:to.name,table:to.name,updatedAt:serverTimestamp()});
+   for(const order of selectedChecks)tx.update(doc(collection(db,"stores",STORE,"sales"),order.id),{tableId:to.id,tableNumber:to.name,table:to.name,updatedAt:now,updatedBy:actorUid,actorUid});
    for(const ticket of selectedTickets)tx.update(doc(collection(db,"stores",STORE,"kitchen"),ticket.id),{tableId:to.id,tableNumber:to.name,table:to.name,updatedAt:serverTimestamp()});
    const data=fromSnap.data();
-   tx.update(toRef,{status:"occupied",currentGuestName:data.currentGuestName||null,currentGuestCount:data.currentGuestCount||0,seatedAt:data.seatedAt||serverTimestamp(),serverId:data.serverId||null,serverName:data.serverName||null,allergyNote:data.allergyNote||null,updatedAt:serverTimestamp()});
-   tx.update(fromRef,{status:"available",currentGuestName:null,currentGuestCount:0,seatedAt:null,serverId:null,serverName:null,allergyNote:null,updatedAt:serverTimestamp()});
-   tx.set(doc(collection(db,"stores",STORE,"auditLogs")),buildAuditRecord({action:"table_transfer",action_type:"table_transfer",entityType:"table",entityId:selected.id,from_table_id:selected.id,to_table_id:to.id,order_ids:selectedChecks.map(o=>o.id),actorUid:auth.currentUser?.uid||"",sourceModule:"guests",details:{fromTableId:selected.id,toTableId:to.id,orderIds:selectedChecks.map(o=>o.id)},createdAt:serverTimestamp()}));
+   tx.update(toRef,{status:"occupied",currentGuestName:data.currentGuestName||null,currentGuestCount:data.currentGuestCount||0,seatedAt:data.seatedAt||serverTimestamp(),serverId:data.serverId||null,serverName:data.serverName||null,allergyNote:data.allergyNote||null,updatedAt:now,updatedBy:actorUid,actorUid});
+   tx.update(fromRef,{status:"available",currentGuestName:null,currentGuestCount:0,seatedAt:null,serverId:null,serverName:null,allergyNote:null,updatedAt:now,updatedBy:actorUid,actorUid});
+   tx.set(doc(collection(db,"stores",STORE,"auditLogs")),buildAuditRecord({action:"table_transfer",action_type:"table_transfer",entityType:"table",entityId:selected.id,from_table_id:selected.id,to_table_id:to.id,order_ids:selectedChecks.map(o=>o.id),actorUid,sourceModule:"guests",details:{fromTableId:selected.id,toTableId:to.id,orderIds:selectedChecks.map(o=>o.id)},createdAt:now}));
   }),"Open checks and linked kitchen tickets transferred to "+to.name+".");
   if(!ok)return;setDestination("");
  }
