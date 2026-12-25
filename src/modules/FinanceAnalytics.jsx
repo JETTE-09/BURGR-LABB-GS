@@ -7,13 +7,14 @@ import {
   recordCashMovement, createXReading
 } from "../services/financeTransactions";
 import { auth, db } from "../firebase";
+import { STORE_ID, STORE_ROOT } from "../config/store";
 import FinanceReports from "./FinanceReports";
 import {
   Activity, ArrowDownRight, ArrowUpRight, CalendarDays,
   ClipboardList, FileText, Plus, Receipt, RefreshCw, Wallet
 } from "lucide-react";
 
-const STORE = "burgr-labb";
+const STORE = STORE_ID;
 const DENOMS = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
 const money = n => "₱" + Number(n || 0).toLocaleString("en-PH", {
   minimumFractionDigits: 2, maximumFractionDigits: 2
