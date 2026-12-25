@@ -79,9 +79,10 @@ jobs:
           VITE_FIREBASE_STORAGE_BUCKET: burgr-labb-gs.firebasestorage.app
           VITE_FIREBASE_MESSAGING_SENDER_ID: "614556938784"
           VITE_FIREBASE_APP_ID: "1:614556938784:web:08130edcab957eee6f0245"
+          VITE_CUSTOMER_PUSH_API_URL: ${{ secrets.VITE_CUSTOMER_PUSH_API_URL_BURGR_LABB_GS }}
 
       - name: Publish Section 1 integration progress
-        if: (github.ref == 'refs/heads/feature/core-system-integration' || github.ref == 'refs/heads/feature/section-2-pos-sales-kitchen-integration' || github.ref == 'refs/heads/feature/section-2-kds-live-feed-integration' || github.ref == 'refs/heads/feature/section-2-order-status-sync' || github.ref == 'refs/heads/feature/section-2-recipe-inventory-integrity' || github.ref == 'refs/heads/feature/section-3-menu-inventory-purchasing' || github.ref == 'refs/heads/feature/section-4-guest-experience-integration') && github.event_name != 'pull_request'
+        if: (github.ref == 'refs/heads/feature/core-system-integration' || github.ref == 'refs/heads/feature/section-2-pos-sales-kitchen-integration' || github.ref == 'refs/heads/feature/section-2-kds-live-feed-integration' || github.ref == 'refs/heads/feature/section-2-order-status-sync' || github.ref == 'refs/heads/feature/section-2-recipe-inventory-integrity' || github.ref == 'refs/heads/feature/section-3-menu-inventory-purchasing' || github.ref == 'refs/heads/feature/section-4-guest-experience-integration' || github.ref == 'refs/heads/feature/customer-push-notifications') && github.event_name != 'pull_request'
         run: |
           cat >> "$GITHUB_STEP_SUMMARY" <<'EOF'
           ## BURGR LABB — Integration progress
@@ -223,6 +224,7 @@ jobs:
           VITE_FIREBASE_STORAGE_BUCKET: burgr-labb-gs.firebasestorage.app
           VITE_FIREBASE_MESSAGING_SENDER_ID: "614556938784"
           VITE_FIREBASE_APP_ID: "1:614556938784:web:08130edcab957eee6f0245"
+          VITE_CUSTOMER_PUSH_API_URL: ${{ secrets.VITE_CUSTOMER_PUSH_API_URL_BURGR_LABB_GS }}
       - name: Deploy development
         run: firebase deploy --only hosting,firestore:rules --project burgr-labb-gs --non-interactive
       - name: Remove development credentials
