@@ -79,11 +79,12 @@ import {
 } from "../src/config/transactionLifecycle.js";
 
 test("domain lifecycle contracts preserve valid transitions and terminal states", () => {
-  assert.deepEqual(ORDER_STATUSES, ["new", "preparing", "ready", "completed", "cancelled"]);
-  assert.deepEqual(ORDER_TRANSITIONS.new, ["preparing", "cancelled"]);
-  assert.deepEqual(ORDER_TRANSITIONS.ready, ["completed", "cancelled"]);
+  assert.deepEqual(ORDER_STATUSES, ["new", "preparing", "ready", "completed", "cancelled", "rejected"]);
+  assert.deepEqual(ORDER_TRANSITIONS.new, ["preparing", "cancelled", "rejected"]);
+  assert.deepEqual(ORDER_TRANSITIONS.ready, ["completed", "cancelled", "preparing"]);
   assert.deepEqual(ORDER_TRANSITIONS.completed, []);
   assert.deepEqual(ORDER_TRANSITIONS.cancelled, []);
+  assert.deepEqual(ORDER_TRANSITIONS.rejected, []);
   assert.equal(ATTENDANCE_STATUS_BY_EVENT.clock_in, "working");
   assert.deepEqual(ATTENDANCE_TRANSITIONS.working, ["break_start", "clock_out"]);
   assert.deepEqual(PAYROLL_TRANSITIONS.Approved, ["Review Exceptions", "Paid"]);
