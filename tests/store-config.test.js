@@ -50,3 +50,19 @@ test("Firebase app and Firestore are initialized in one shared module", () => {
   assert.deepEqual(initializers, ["src/firebase.js"], "All modules must share the single Firebase app instance.");
   assert.deepEqual(firestoreInitializers, ["src/firebase.js"], "All modules must share the single Firestore instance.");
 });
+
+import { branchIdFor, normalizeBranchLabel, resolveBranchIdentity } from "../src/config/branch.js";
+
+test("branch identity is normalized consistently while preserving explicit IDs", () => {
+  assert.equal(normalizeBranchLabel("  Main   Branch  "), "Main Branch");
+  assert.equal(branchIdFor("Main Branch"), "main-branch");
+  assert.deepEqual(resolveBranchIdentity({ branchName: " Main Branch " }), {
+    branchId: "main-branch",
+    branchName: "Main Branch"
+  });
+  assert.deepEqual(resolveBranchIdentity({ branchId: "branch-001", branchName: "Renamed Main" }), {
+    branchId: "branch-001",
+    branchName: "Renamed Main"
+  });
+  assert.equal(resolveBranchIdentity({ branchName: "" }), null);
+});
