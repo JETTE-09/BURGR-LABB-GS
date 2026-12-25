@@ -286,6 +286,11 @@ export async function createPosOrderTransaction({
       items: itemSnapshots, promotions, selectedPromotionIds, channel,
       guestId: guest?.id || guestId || "", now: evaluationTime, taxConfig
     });
+    const appliedPromotionIds = new Set(promotionPricing.appliedPromotions.map(p => p.id));
+    const unappliedSelections = (selectedPromotionIds || []).filter(id => !appliedPromotionIds.has(id));
+    if (unappliedSelections.length) {
+      throw new Error("A selected promotion is no longer available or no longer meets its conditions. Review the cart and try again.");
+    }
     if (voucher) {
       const validation = validateVoucher(voucher, {
         subtotal: promotionPricing.netCustomerSubtotal,
