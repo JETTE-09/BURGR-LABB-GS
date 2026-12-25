@@ -278,7 +278,7 @@ test("cashier KDS item updates and order lifecycle stay synchronized across Sale
   const movements = await getDocs(collection(f.db, `${f.base}/inventory/${f.ingredientId}/movements`));
   assert.equal(movements.size, 1);
   assert.equal(movements.docs[0].id, `sale_${f.id}`);
-  assert.equal(movements.docs[0].data().productId, "bun");
+  assert.equal(movements.docs[0].data().productId, f.ingredientId);
 }, { timeout: 15000 });
 
 test("cashier can reject a new order with a synchronized terminal status", async () => {
