@@ -243,3 +243,19 @@ test("core operational modules subscribe to live Firestore updates", () => {
     assert.match(source, /\bonSnapshot\s*\(/, `${file} must subscribe to live Firestore changes.`);
   }
 });
+
+
+test("critical transaction services retain idempotency guards", () => {
+  const guards = [
+    ["src/services/orderTransactions.js", /currentStatus\s*===\s*["']completed["']/],
+    ["src/services/salesLedgerTransactions.js", /ledgerSnap\.exists\(\)/],
+    ["src/services/loyaltyTransaction.js", /ledgerSnap\.exists\(\)/],
+    ["src/services/purchasingTransactions.js", /receiptRef\)\)\.exists\(\)/],
+    ["src/services/purchasingTransactions.js", /if\(p\.exists\(\)\)return\s*\{duplicate:true\}/],
+    ["src/services/financeTransactions.js", /if\(existing\.exists\(\)\)\s*return/]
+  ];
+  for (const [file, pattern] of guards) {
+    const source = readFileSync(join(process.cwd(), file), "utf8");
+    assert.match(source, pattern, `${file} must protect against duplicate transaction writes.`);
+  }
+});
