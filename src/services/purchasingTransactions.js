@@ -41,13 +41,13 @@ export async function postGoodsReceipt({db,store,orderId=null,receiptId,lines,ac
       const accepted=l.acceptedBaseQty, oldCost=Number(item.costPrice??item.unitCost??(l.unitCost/l.purchaseToBase)), newCost=l.unitCost/l.purchaseToBase;
       const stock=before+accepted, wac=stock>0?(before*(Number.isFinite(oldCost)?oldCost:newCost)+accepted*newCost)/stock:newCost;
       if(accepted>0){
-        tx.update(refs[i],{stockOnHand:stock,costPrice:round(wac),unitCost:round(wac),...buildRecordMetadata({actorUid,timestamp:serverTimestamp(),existing:item})});
-        tx.set(moves[i],{type:"purchase_receipt",quantityBefore:before,quantityChange:accepted,quantityAfter:stock,baseUnit:item.baseUnit||item.unit||"unit",unitCost:round(newCost),totalCost:round(accepted*newCost),purchaseOrderId:orderId,receiptId,actorUid,...buildRecordMetadata({actorUid,timestamp:serverTimestamp()})});
+        tx.update(refs[i],{stockOnHand:stock,costPrice:round(wac),unitCost:round(wac),updatedAt:serverTimestamp(),updatedBy:actorUid});
+        tx.set(moves[i],{type:"purchase_receipt",quantityBefore:before,quantityChange:accepted,quantityAfter:stock,baseUnit:item.baseUnit||item.unit||"unit",unitCost:round(newCost),totalCost:round(accepted*newCost),purchaseOrderId:orderId,receiptId,actorUid,createdAt:serverTimestamp()});
       }
       acceptedTotal+=accepted*newCost;
       if(l.rejectedQty>0){
         const creditRef=doc(db,...root,"credits","records",receiptId+"_"+l.productId);
-        tx.set(creditRef,{supplierId,supplierName:order.supplierName||supplier?.name||"",purchaseOrderId:orderId,grnId:receiptId,productId:l.productId,productName:item.name||l.productName,rejectedQty:l.rejectedQty,rejectionReason:l.rejectionReason||"Quality rejection",unitCost:round(newCost),requestedCredit:round(l.rejectedQty*l.purchaseToBase*newCost),status:"pending",...buildRecordMetadata({actorUid,timestamp:serverTimestamp()})});
+        tx.set(creditRef,{supplierId,supplierName:order.supplierName||supplier?.name||"",purchaseOrderId:orderId,grnId:receiptId,productId:l.productId,productName:item.name||l.productName,rejectedQty:l.rejectedQty,rejectionReason:l.rejectionReason||"Quality rejection",unitCost:round(newCost),requestedCredit:round(l.rejectedQty*l.purchaseToBase*newCost),status:"pending",createdBy:actorUid,createdAt:serverTimestamp()});
       }
       receiptLines.push({...l,productName:item.name||l.productName,baseUnit:item.baseUnit||item.unit||"unit",quantityChange:accepted,quantityBefore:before,quantityAfter:stock,costPerBaseUnit:round(newCost),wacAfter:round(wac)});
     });
@@ -56,7 +56,7 @@ export async function postGoodsReceipt({db,store,orderId=null,receiptId,lines,ac
       const closed=poLines.every(l=>Number(l.receivedQty||0)+Number(l.rejectedQty||0)+Number(l.cancelledQty||0)>=Number(l.orderedQty));
       const partial=poLines.some(l=>Number(l.receivedQty||0)>0||Number(l.rejectedQty||0)>0);
       status=closed?(poLines.some(l=>Number(l.cancelledQty||0)>0)?"closed":"fully_received"):partial?"partially_received":order.status;
-      tx.update(orderRef,{lines:poLines,status,lastGrnId:receiptId,...buildRecordMetadata({actorUid,timestamp:serverTimestamp(),existing:order})});
+      tx.update(orderRef,{lines:poLines,status,updatedAt:serverTimestamp(),updatedBy:actorUid,lastGrnId:receiptId});
     }
     tx.set(receiptRef,{receiptId,grnNumber:receiptId,purchaseOrderId:orderId,supplierId,supplierName:supplier?.name||order.supplierName||"",direct,lines:receiptLines,acceptedTotal:round(acceptedTotal),invoiceNumber:invoice.number||"",invoiceDate:invoice.date||receivedAt.slice(0,10),invoiceAmount:Number(invoice.amount||acceptedTotal),paymentMode,receivedAt,notes,attachments,receivedBy:actorUid,...buildRecordMetadata({actorUid,timestamp:serverTimestamp()}),status:"confirmed"});
     const auditRef=doc(collection(db,"stores",store,"auditLogs"));
@@ -84,7 +84,7 @@ export async function recordSupplierPayment({db,store,billId,amount,paymentId,pa
     const bill=b.data(),total=Number(bill.amount),paid=Number(bill.paidAmount||0);
     if(BLOCKED_SUPPLIER_BILL_PAYMENT_STATUSES.includes(String(bill.status||"").toLowerCase()))throw new Error("A disputed, draft or unapproved bill cannot be paid.");
     if(!Number.isFinite(total)||total<=0||value>total-paid+0.000001)throw new Error("Payment exceeds the bill's outstanding balance.");
-    const next=paid+value;tx.update(billRef,{paidAmount:next,balance:Math.max(0,total-next),status:next>=total-0.000001?"paid":"partially_paid",...buildRecordMetadata({actorUid,timestamp:serverTimestamp(),existing:bill})});
+    const next=paid+value;tx.update(billRef,{paidAmount:next,balance:Math.max(0,total-next),status:next>=total-0.000001?"paid":"partially_paid",updatedAt:serverTimestamp(),updatedBy:actorUid});
     tx.set(paymentRef,{billId,supplierId:resolveEntityId("supplier", bill),supplierName:bill.supplierName||"",amount:value,paymentDate:paymentDate||null,method:method||"",reference:reference||"",actorUid,...buildRecordMetadata({actorUid,timestamp:serverTimestamp()})});
     const auditRef=doc(collection(db,"stores/"+store+"/auditLogs"));
     tx.set(auditRef,buildAuditRecord({entityType:"supplier_bill",entityId:billId,action:"supplier_bill_payment_recorded",actorUid,details:{paymentId,amount:value,method:method||""},sourceModule:"purchasing",createdAt:serverTimestamp()}));
@@ -141,11 +141,11 @@ export async function recordSupplierPaymentBatch({
     });
     entries.forEach((p,i)=>{
       const bill=billSnaps[i].data(),paid=Number(bill.paidAmount||0)+p.amount,balance=round(Math.max(0,Number(bill.amount||0)-paid));
-      tx.update(p.billRef,{paidAmount:round(paid),balance,status:balance<=0.009?"paid":"partially_paid",...buildRecordMetadata({actorUid,timestamp:serverTimestamp(),existing:bill})});
+      tx.update(p.billRef,{paidAmount:round(paid),balance,status:balance<=0.009?"paid":"partially_paid",updatedAt:serverTimestamp(),updatedBy:actorUid});
       tx.set(p.paymentRef,{billId:p.billId,supplierId:bill.supplierId||null,supplierName:bill.supplierName||"",amount:p.amount,paymentDate:paymentDate||null,method,reference:clean(reference),actorUid,paymentRunId:runId,...buildRecordMetadata({actorUid,timestamp:serverTimestamp()})});
     });
-    tx.set(safeRef,{balance:round(safeAmount-total),...buildRecordMetadata({actorUid,timestamp:serverTimestamp(),existing:safe.exists()?safe.data():null})},{merge:true});
-    tx.set(runRef,{runId,method,paymentDate:paymentDate||null,reference:clean(reference),billIds:entries.map(p=>p.billId),paymentIds:entries.map(p=>p.paymentId),total,status:"posted",actorUid,...buildRecordMetadata({actorUid,timestamp:serverTimestamp()})});
+    tx.set(safeRef,{balance:round(safeAmount-total),updatedAt:serverTimestamp(),updatedBy:actorUid},{merge:true});
+    tx.set(runRef,{runId,method,paymentDate:paymentDate||null,reference:clean(reference),billIds:entries.map(p=>p.billId),paymentIds:entries.map(p=>p.paymentId),total,status:"posted",actorUid,createdAt:serverTimestamp()});
     const auditRef=doc(collection(db,base+"/auditLogs"));
     tx.set(auditRef,buildAuditRecord({entityType:"supplier_payment_run",entityId:runId,action:"supplier_payment_batch_posted",actorUid,details:{billCount:entries.length,total,method},sourceModule:"purchasing",createdAt:serverTimestamp()}));
   });
