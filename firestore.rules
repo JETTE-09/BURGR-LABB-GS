@@ -173,7 +173,7 @@ service cloud.firestore {
       return cashierMember(storeId)
         && permitted(storeId, 'finance', 'write')
         && ((('paymentStatus' in resource.data) && resource.data.paymentStatus in ['paid', 'partially_refunded'])
-          || resource.data.ledgerRecordId == orderId)
+          || (('ledgerRecordId' in resource.data) && resource.data.ledgerRecordId == orderId))
         && (!('refundStatus' in resource.data) || (resource.data.refundStatus != 'refunded' && resource.data.refundStatus != 'voided'))
         && existsAfter(adjustmentPath)
         && refundAdjustmentValid(storeId, orderId, adjustmentId, due, priorRefunded)
