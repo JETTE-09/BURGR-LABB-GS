@@ -6,6 +6,7 @@ import { collection, doc, getDoc, getDocs, setDoc } from "firebase/firestore";
 import { approveStocktakeTransaction } from "../src/services/inventoryStocktakeTransactions.js";
 import { postInventoryAdjustmentTransaction, transferInventoryTransaction } from "../src/services/inventoryOperations.js";
 import { postWasteTransaction } from "../src/services/wasteTransactions.js";
+import { publishRecipeVersion } from "../src/services/recipeTransactions.js";
 
 const projectId = "burgr-labb-gs";
 const store = "burgr-labb";
@@ -229,4 +230,64 @@ test("waste posting rejects insufficient stock without partial records", async (
   assert.equal((await getDocs(collection(f.db, `${base}/inventory/${f.id}/movements`))).size, 0);
   assert.equal((await getDocs(collection(f.db, `${base}/inventory/waste/records`))).docs.some(row => row.data().costLines?.some(line => line.itemId === f.id)), false);
   assert.equal((await getDocs(collection(f.db, `${base}/auditLogs`))).docs.some(row => row.data().action === "inventory_waste_posted" && row.data().newValue?.itemId === f.id), false);
+});
+
+
+test("recipe publishing validates live ingredients and atomically versions BOM with audit", async () => {
+  const menuId = `menu-recipe-${++sequence}`;
+  const ingredientId = `recipe-ingredient-${sequence}`;
+  await env.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    await setDoc(doc(db, `${base}/inventory/${menuId}`), {
+      name: "Test menu item", isMenuItem: true, active: true, recipeVersionNumber: 0
+    });
+    await setDoc(doc(db, `${base}/inventory/${ingredientId}`), {
+      name: "Test bun", recordType: "raw_material", active: true,
+      unit: "piece", costPrice: 4
+    });
+  });
+  const db = env.authenticatedContext("stocktake-manager").firestore();
+  const result = await publishRecipeVersion({
+    db, store, itemId: menuId, actorUid: "stocktake-manager",
+    stockMode: "made_to_order", yieldUnit: "portion",
+    lines: [{ ingredientId, quantity: 1, role: "Core" }]
+  });
+  assert.equal(result.versionNumber, 1);
+  assert.equal(result.recipe[0].unitCost, 4);
+  const menu = (await getDoc(doc(db, `${base}/inventory/${menuId}`))).data();
+  assert.equal(menu.recipeVersionId, result.versionId);
+  assert.equal(menu.recipeVersionNumber, 1);
+  const version = (await getDoc(doc(db, `${base}/recipeVersions/${result.versionId}`))).data();
+  assert.equal(version.recipe[0].ingredientId, ingredientId);
+  const audit = await getDocs(collection(db, `${base}/auditLogs`));
+  assert.ok(audit.docs.some(row => row.data().action === "recipe_version_published" && row.data().entityId === menuId));
+});
+
+test("recipe publishing rejects duplicate, missing and inactive ingredients", async () => {
+  const menuId = `menu-invalid-${++sequence}`;
+  const inactiveId = `inactive-ingredient-${sequence}`;
+  await env.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    await setDoc(doc(db, `${base}/inventory/${menuId}`), {
+      name: "Test menu item", isMenuItem: true, recipeVersionNumber: 0
+    });
+    await setDoc(doc(db, `${base}/inventory/${inactiveId}`), {
+      name: "Inactive ingredient", recordType: "raw_material", active: false
+    });
+  });
+  const db = env.authenticatedContext("stocktake-manager").firestore();
+  await assert.rejects(() => publishRecipeVersion({
+    db, store, itemId: menuId, actorUid: "stocktake-manager",
+    lines: [{ ingredientId: inactiveId, quantity: 1 }, { ingredientId: inactiveId, quantity: 2 }]
+  }), /Duplicate recipe components/);
+  await assert.rejects(() => publishRecipeVersion({
+    db, store, itemId: menuId, actorUid: "stocktake-manager",
+    lines: [{ ingredientId: "missing-ingredient", quantity: 1 }]
+  }), /no longer exists/);
+  await assert.rejects(() => publishRecipeVersion({
+    db, store, itemId: menuId, actorUid: "stocktake-manager",
+    lines: [{ ingredientId: inactiveId, quantity: 1 }]
+  }), /missing or inactive/);
+  assert.equal((await getDoc(doc(db, `${base}/inventory/${menuId}`))).data().recipeVersionNumber, 0);
+  assert.equal((await getDocs(collection(db, `${base}/recipeVersions`))).docs.some(row => row.data().itemId === menuId), false);
 });
