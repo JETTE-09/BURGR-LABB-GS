@@ -358,6 +358,7 @@ export async function createPosOrderTransaction({
       status: "new",
       actorUid: actor,
       sourceModule: "pos",
+      schemaVersion: 1,
       ...metadata
     };
 
