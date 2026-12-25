@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { addDoc, collection, doc, getDoc, onSnapshot, serverTimestamp, updateDoc, writeBatch } from "firebase/firestore";
 import { auth, db } from "../firebase";
-import { STORE_ID } from "../config/store";
+import { STORE_ID, STORE_ROOT } from "../config/store";
 import { Search, Plus, Download, ShieldCheck, Ticket, AlertTriangle, Pause, Play, Copy, X, SlidersHorizontal, LockKeyhole } from "lucide-react";
 import "./promotions-command-center.css";
-const STORE = STORE_ID, ROOT = ["stores", STORE];
+const STORE = STORE_ID, ROOT = STORE_ROOT;
 const money=n=>"₱"+Number(n||0).toLocaleString("en-PH",{minimumFractionDigits:2,maximumFractionDigits:2});
 const stamp=v=>v?.toDate?v.toDate().getTime():v?new Date(v).getTime():0;
 const dateText=v=>v?.toDate?v.toDate().toLocaleString():v?new Date(v).toLocaleString():"—";
