@@ -1,0 +1,125 @@
+import { before, after, test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
+import { doc, getDoc, setDoc } from "firebase/firestore";
+import { createPosOrderTransaction } from "../src/services/posOrderTransactions.js";
+
+const projectId = "burgr-labb-gs";
+const store = "burgr-labb";
+let env;
+let sequence = 0;
+
+const cashierPermissions = Object.fromEntries(
+  ["sales", "kitchen", "inventory", "guests", "admin"]
+    .map(module => [module, { read: true, write: true, manage: false, auditRead: true }])
+);
+
+before(async () => {
+  env = await initializeTestEnvironment({
+    projectId,
+    firestore: {
+      host: "127.0.0.1",
+      port: 8080,
+      rules: fs.readFileSync("firestore.rules", "utf8")
+    }
+  });
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), `stores/${store}/members/cashier`), {
+      active: true,
+      role: "cashier",
+      permissions: cashierPermissions
+    });
+  });
+});
+
+after(async () => { await env?.cleanup(); });
+
+async function fixture({ price = 50, modifiers = [], addOns = [] } = {}) {
+  const productId = `pos-burger-${++sequence}`;
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), `stores/${store}/inventory/${productId}`), {
+      name: "Classic Burger",
+      isMenuItem: true,
+      active: true,
+      sellingPrice: price,
+      stockMode: "made_to_order",
+      recipe: [{ ingredientId: "bun", quantity: 1, unit: "piece" }],
+      modifierGroups: modifiers,
+      addOnGroups: addOns
+    });
+  });
+  return productId;
+}
+
+test("cashier creates a linked POS sales order and kitchen ticket with authoritative menu pricing", async () => {
+  const productId = await fixture({ price: 50 });
+  const db = env.authenticatedContext("cashier").firestore();
+  const result = await createPosOrderTransaction({
+    db, store, actorUid: "cashier", channel: "Dine-In", tableNumber: "T1",
+    customerName: "Walk-in",
+    cart: [{ id: productId, quantity: 2, unitPrice: 1, basePrice: 1 }]
+  });
+
+  const sales = (await getDoc(doc(db, `stores/${store}/sales/${result.orderId}`))).data();
+  const kitchen = (await getDoc(doc(db, `stores/${store}/kitchen/${result.orderId}`))).data();
+  assert.equal(result.total, 100);
+  assert.equal(sales.total, 100);
+  assert.equal(sales.subtotal, 100);
+  assert.equal(sales.items[0].price, 50);
+  assert.equal(sales.items[0].recipe[0].ingredientId, "bun");
+  assert.equal(sales.createdBy, "cashier");
+  assert.equal(sales.updatedBy, "cashier");
+  assert.equal(sales.actorUid, "cashier");
+  assert.equal(sales.storeId, store);
+  assert.equal(sales.schemaVersion, 1);
+  assert.equal(kitchen.salesOrderId, result.orderId);
+  assert.equal(kitchen.total, sales.total);
+  assert.deepEqual(kitchen.items, sales.items);
+});
+
+test("configured modifiers and add-ons are repriced from the live menu configuration", async () => {
+  const productId = await fixture({
+    price: 50,
+    modifiers: [{ id: "size", name: "Size", required: true, options: [{ name: "Large", priceDelta: 15 }] }],
+    addOns: [{ id: "extras", name: "Extras", options: [{ name: "Cheese", price: 10 }] }]
+  });
+  const db = env.authenticatedContext("cashier").firestore();
+  const result = await createPosOrderTransaction({
+    db, store, actorUid: "cashier", channel: "Takeout",
+    cart: [{
+      id: productId, quantity: 2,
+      choices: { size: { name: "Large", priceDelta: 999 } },
+      extras: { Cheese: { quantity: 1, price: 999 } }
+    }]
+  });
+  const sales = (await getDoc(doc(db, `stores/${store}/sales/${result.orderId}`))).data();
+  assert.equal(sales.total, 150);
+  assert.equal(sales.items[0].price, 75);
+  assert.equal(sales.items[0].modifiers[0].priceDelta, 15);
+  assert.equal(sales.items[0].addOns[0].price, 10);
+});
+
+test("cashier cannot submit unknown modifiers or add-ons", async () => {
+  const productId = await fixture({ price: 50 });
+  const db = env.authenticatedContext("cashier").firestore();
+  await assert.rejects(() => createPosOrderTransaction({
+    db, store, actorUid: "cashier", channel: "Takeout",
+    cart: [{ id: productId, quantity: 1, choices: { forged: { name: "Free" } } }]
+  }), /unknown modifier group/);
+  await assert.rejects(() => createPosOrderTransaction({
+    db, store, actorUid: "cashier", channel: "Takeout",
+    cart: [{ id: productId, quantity: 1, extras: { "Free Cheese": { quantity: 1, price: 0 } } }]
+  }), /no longer configured/);
+});
+
+test("dine-in order requires a table and missing menu items cannot be sold", async () => {
+  const db = env.authenticatedContext("cashier").firestore();
+  await assert.rejects(() => createPosOrderTransaction({
+    db, store, actorUid: "cashier", channel: "Dine-In", cart: [{ id: "missing", quantity: 1 }]
+  }), /Select a table/);
+  await assert.rejects(() => createPosOrderTransaction({
+    db, store, actorUid: "cashier", channel: "Takeout",
+    cart: [{ id: "missing", quantity: 1 }]
+  }), /no longer exists/);
+});
