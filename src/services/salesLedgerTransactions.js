@@ -116,7 +116,7 @@ export async function postSaleToLedger({
       ...(shiftRef ? [tx.get(shiftRef)] : [])
     ]);
     if (!saleSnap.exists()) throw new Error("The POS sale no longer exists.");
-    if (ledgerSnap.exists()) throw new Error("This sale already has a posted ledger transaction.");
+    if (ledgerSnap.exists() || saleSnap.data()?.paymentStatus === "paid" || saleSnap.data()?.ledgerRecordId) throw new Error("This sale already has a posted payment and ledger transaction.");
     const sale = saleSnap.data();
     if (["cancelled","voided"].includes(String(sale.status||"").toLowerCase()))
       throw new Error("A cancelled or voided order cannot be settled.");
@@ -164,7 +164,7 @@ export async function postSaleToLedger({
     const amountDue = round(netCustomerSubtotal + customerTaxAmount + delivery + charge + tip);
     const storedOrderTotal = Number(sale.amountDue ?? sale.total);
     if (Number.isFinite(storedOrderTotal) &&
-      Math.abs(storedOrderTotal - (netCustomerSubtotal + customerTaxAmount)) > 0.01)
+      Math.abs(storedOrderTotal - (netCustomerSubtotal + customerTaxAmount + delivery + charge + tip)) > 0.01)
       throw new Error("POS order total does not match its stored discount and tax breakdown.");
     if (tenderTotal + 0.01 < amountDue)
       throw new Error(`Tender is short by ${round(amountDue-tenderTotal).toFixed(2)}.`);
