@@ -398,3 +398,16 @@ test("Order Queue and KDS route status changes through the shared lifecycle cont
   assert.match(service, /kdsItemStates: states/);
   assert.match(service, /action: "order_status_changed"/);
 });
+
+
+test("POS snapshots validated menu BOM versions and completion resolves nested prep recipes", () => {
+  const pos = readFileSync(join(process.cwd(), "src/services/posOrderTransactions.js"), "utf8");
+  const orders = readFileSync(join(process.cwd(), "src/services/orderTransactions.js"), "utf8");
+  assert.match(pos, /flattenRecipe/);
+  assert.match(pos, /recipeComponents/);
+  assert.match(pos, /recipeVersionId/);
+  assert.match(pos, /recipeCostSnapshot/);
+  assert.match(orders, /collectRecipeNeeds/);
+  assert.match(orders, /component\.recordType === "raw_material"/);
+  assert.match(orders, /stockMode === "stocked"/);
+});
