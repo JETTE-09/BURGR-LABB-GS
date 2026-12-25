@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { auth, db } from "../firebase";
-import { STORE_ID } from "../config/store";
+import { STORE_ID, STORE_ROOT } from "../config/store";
 import { collection, doc, onSnapshot, serverTimestamp, writeBatch } from "firebase/firestore";
 import { Search, ShoppingBag, UserRound, Pause, Split, Printer, LockKeyhole, Plus, Minus, X, AlertTriangle, ChefHat } from "lucide-react";
 import "./point-of-sale.css";
