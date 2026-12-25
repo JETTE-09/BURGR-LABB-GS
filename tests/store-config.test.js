@@ -345,20 +345,28 @@ test("POS entry points share one transaction ID across sales and kitchen records
   }
 });
 
-test("KDS status changes update sales and kitchen records with the same actor metadata", () => {
+test("KDS status changes use the shared synchronized lifecycle service", () => {
   const source = readFileSync(join(process.cwd(), "src/modules/KitchenDisplay.jsx"), "utf8");
-  assert.match(source, /salesPayload=\{\.\.\.patch,updatedAt:now,updatedBy:actorUid,actorUid\}/);
-  assert.match(source, /tx\.update\(k,payload\);if\(ss\.exists\(\)\)tx\.update\(s,salesPayload\)/);
-  assert.match(source, /recalledAt:now,updatedAt:now,updatedBy:actorUid,actorUid/);
+  const service = readFileSync(join(process.cwd(), "src/services/orderTransactions.js"), "utf8");
+  assert.match(source, /updateOrderStatusTransaction/);
+  assert.match(source, /updateKitchenItemStateTransaction/);
+  assert.match(source, /recallKitchenItemsTransaction/);
+  assert.match(service, /tx\.update\(salesRef/);
+  assert.match(service, /tx\.update\(kitchenRef/);
+  assert.match(service, /actorUid/);
   const legacyPos = readFileSync(join(process.cwd(), "src/modules/SalesKitchen.jsx"), "utf8");
   assert.match(legacyPos, /const updates = \{ status, updatedAt: now, updatedBy: actorUid, actorUid \}/);
 });
 
 
-test("order queue writes share transaction and actor metadata across sales and kitchen", () => {
+test("Order Queue uses the shared order lifecycle transaction", () => {
   const source = readFileSync(join(process.cwd(), "src/modules/OrderQueueRequests.jsx"), "utf8");
-  assert.match(source, /const payload=\{transactionId:order\.id,status:next,updatedAt:now,updatedBy:actorUid,actorUid/);
-  assert.match(source, /sourceModule:s\.data\(\)\.sourceModule\|\|"order-queue",schemaVersion:s\.data\(\)\.schemaVersion\|\|1/);
+  const service = readFileSync(join(process.cwd(), "src/services/orderTransactions.js"), "utf8");
+  assert.match(source, /updateOrderStatusTransaction/);
+  const queueAction = source.slice(source.indexOf("async function setOrderStatus"), source.indexOf("async function accept"));
+  assert.doesNotMatch(queueAction, /tx\.update/);
+  assert.match(service, /const updates = \{ status, updatedAt: now, updatedBy: actorUid, actorUid \}/);
+  assert.match(service, /rejectedBy = actorUid/);
 });
 
 
