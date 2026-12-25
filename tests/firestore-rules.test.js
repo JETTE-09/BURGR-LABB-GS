@@ -6,7 +6,7 @@ import {
   assertSucceeds,
   assertFails
 } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, runTransaction, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, runTransaction, serverTimestamp, writeBatch } from 'firebase/firestore';
 
 const projectId = 'burgr-labb-gs';
 const store = 'burgr-labb';
@@ -289,4 +289,51 @@ test("POS tax configuration is readable by cashiers and writable only by the own
     priceTaxInclusive: true, percentageTaxRate: null,
     updatedBy: "cashier", updatedAt: serverTimestamp()
   }, { merge: true }));
+});
+
+test("cashier payment settlement updates Sales only with a matching ledger record in the same batch", async () => {
+  await env.withSecurityRulesDisabled(async ctx => {
+    const admin = ctx.firestore();
+    await setDoc(doc(admin, `stores/${store}/members/settler`), {
+      active: true, role: "cashier",
+      permissions: {
+        sales: { read: true, write: true, manage: false, auditRead: false },
+        finance: { read: true, write: true, manage: false, auditRead: false }
+      }
+    });
+    await setDoc(doc(admin, `stores/${store}/sales/payment-rule-test`), {
+      storeId: store, transactionId: "payment-rule-test", status: "new",
+      total: 100, amountDue: 100, paymentStatus: "unpaid",
+      amountPaid: 0, amountTendered: 0, changeGiven: 0, balanceDue: 100,
+      paymentMethod: null, paymentMethods: [], tenders: [],
+      ledgerRecordId: null, ledgerDocumentNumber: null, receiptNumber: null,
+      paidAt: null, paymentUpdatedAt: null, paymentUpdatedBy: null
+    });
+  });
+  const db = env.authenticatedContext("settler").firestore();
+  const ledgerRef = doc(db, `stores/${store}/finance/salesLedger/records/payment-rule-test`);
+  const saleRef = doc(db, `stores/${store}/sales/payment-rule-test`);
+  const tenders = [{ type: "cash", amount: 100, feeAmount: 0, netExpectedPayout: 100 }];
+  const batch = writeBatch(db);
+  batch.set(ledgerRef, {
+    transactionId: "payment-rule-test", sourceSaleId: "payment-rule-test",
+    ledgerDocumentNumber: "BL-00000009", documentSequence: 9,
+    status: "completed", amountDue: 100, tenderTotal: 100, changeGiven: 0,
+    paymentMethod: "cash", paymentMethods: ["cash"], tenders,
+    netSales: 100, lines: [], createdBy: "settler",
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+  });
+  batch.update(saleRef, {
+    paymentStatus: "paid", amountPaid: 100, amountTendered: 100,
+    changeGiven: 0, balanceDue: 0, paymentMethod: "cash",
+    paymentMethods: ["cash"], tenders, ledgerRecordId: "payment-rule-test",
+    ledgerDocumentNumber: "BL-00000009", receiptNumber: "BL-00000009",
+    paidAt: serverTimestamp(), paymentUpdatedAt: serverTimestamp(),
+    paymentUpdatedBy: "settler", updatedAt: serverTimestamp(), updatedBy: "settler"
+  });
+  await assertSucceeds(batch.commit());
+  const paidSale = (await assertSucceeds(getDoc(saleRef))).data();
+  assert.equal(paidSale.paymentStatus, "paid");
+  assert.equal(paidSale.balanceDue, 0);
+  assert.equal(paidSale.ledgerRecordId, "payment-rule-test");
 });
