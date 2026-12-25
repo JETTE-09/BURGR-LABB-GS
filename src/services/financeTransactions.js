@@ -76,7 +76,7 @@ export async function openCashDrawerTransaction({
       drawerName:name,cashierName:cashier,cashierUid:actorUid,terminalId,
       openingCounts:openingCounts||{},openingFloat:total,leftInDrawer:total,
       cashSales:0,cashRefunds:0,payIns:0,cashDrops:0,payouts:0,
-      businessDate,status:"open",startedAt:serverTimestamp(),startedBy:actorUid,
+      businessDate,branchName:clean(branchName)||"Main",status:"open",startedAt:serverTimestamp(),startedBy:actorUid,
       managerApprovalId:managerApprovalId||null,createdAt:serverTimestamp()
     });
     tx.set(lockRef,{active:true,sessionId:sessionRef.id,terminalId,drawerName:name,updatedAt:serverTimestamp(),updatedBy:actorUid});
