@@ -76,6 +76,8 @@ export async function recordSupplierPayment({db,store,billId,amount,paymentId,pa
     if(!Number.isFinite(total)||total<=0||value>total-paid+0.000001)throw new Error("Payment exceeds the bill's outstanding balance.");
     const next=paid+value;tx.update(billRef,{paidAmount:next,balance:Math.max(0,total-next),status:next>=total-0.000001?"paid":"partially_paid",updatedAt:serverTimestamp(),updatedBy:actorUid||null});
     tx.set(paymentRef,{billId,supplierId:bill.supplierId||null,supplierName:bill.supplierName||"",amount:value,paymentDate:paymentDate||null,method:method||"",reference:reference||"",actorUid:actorUid||null,createdAt:serverTimestamp()});
+    const auditRef=doc(collection(db,"stores/"+store+"/auditLogs"));
+    tx.set(auditRef,{entityType:"supplier_bill",entityId:billId,action:"supplier_bill_payment_recorded",actorUid:actorUid||null,details:{paymentId,amount:value,method:method||""},createdAt:serverTimestamp()});
     return {duplicate:false,balance:Math.max(0,total-next)};
   });
 }
