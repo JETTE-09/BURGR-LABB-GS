@@ -273,3 +273,29 @@ test("POS rejects missing, inactive, mismatched-unit and circular recipe links",
     db, store, actorUid: "cashier", channel: "Takeout", cart: [{ id: productId, quantity: 1 }]
   }), /circular/);
 });
+
+
+test("POS snapshots stocked sub-recipes as prep inventory components", async () => {
+  const productId = await fixture({ price: 90 });
+  await env.withSecurityRulesDisabled(async context => {
+    const admin = context.firestore();
+    await setDoc(doc(admin, `stores/${store}/inventory/prepared-patty`), {
+      name: "Prepared Patty", recordType: "sub_recipe", active: true,
+      stockMode: "stocked", unit: "portion", stockOnHand: 5
+    });
+    await setDoc(doc(admin, `stores/${store}/inventory/${productId}`), {
+      recipe: [{ ingredientId: "prepared-patty", quantity: 2, unit: "portion" }]
+    }, { merge: true });
+  });
+  const db = env.authenticatedContext("cashier").firestore();
+  const result = await createPosOrderTransaction({
+    db, store, actorUid: "cashier", channel: "Takeout",
+    cart: [{ id: productId, quantity: 1 }]
+  });
+  const sales = (await getDoc(doc(db, `stores/${store}/sales/${result.orderId}`))).data();
+  assert.equal(sales.items[0].recipe.length, 1);
+  assert.equal(sales.items[0].recipe[0].ingredientId, "prepared-patty");
+  assert.equal(sales.items[0].recipe[0].recordType, "sub_recipe");
+  assert.equal(sales.items[0].recipe[0].stockMode, "stocked");
+  assert.equal(sales.items[0].recipe[0].quantity, 2);
+});
