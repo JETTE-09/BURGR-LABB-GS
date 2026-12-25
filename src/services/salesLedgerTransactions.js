@@ -231,6 +231,16 @@ export async function postSaleToLedger({
     tx.set(ledgerRef, header);
     tx.update(saleRef, {
       paymentStatus: "paid",
+      refundStatus: "none",
+      amountRefunded: 0,
+      netPaid: amountDue,
+      lastRefundId: null,
+      lastRefundAmount: 0,
+      lastRefundMethod: null,
+      lastRefundReference: null,
+      lastRefundReason: null,
+      lastRefundAt: null,
+      lastRefundBy: null,
       amountPaid: amountDue,
       amountTendered: tenderTotal,
       changeGiven,
