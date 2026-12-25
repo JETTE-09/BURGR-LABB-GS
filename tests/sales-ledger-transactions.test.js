@@ -48,6 +48,10 @@ test("posts immutable split-tender sale with price and recipe-cost snapshots",as
   assert.equal(posted.documentNumber,"BL-00000001");
   const ledger=(await getDoc(doc(db,`stores/${store}/finance/salesLedger/records/sale-ledger-1`))).data();
   assert.equal(ledger.tenderTotal,100);
+  assert.equal(ledger.createdBy,"manager");
+  assert.equal(ledger.updatedBy,"manager");
+  assert.ok(ledger.createdAt);
+  assert.ok(ledger.updatedAt);
   assert.equal(ledger.lines[0].unitPrice,50);
   assert.equal(ledger.lines[0].unitCogs,18);
   assert.equal(ledger.totalCogs,36);
@@ -84,6 +88,10 @@ test("appends a linked correction without changing the original transaction",asy
   const original=(await getDoc(doc(db,`stores/${store}/finance/salesLedger/records/sale-ledger-1`))).data();
   assert.equal(correction.transactionId,"sale-ledger-1");
   assert.equal(correction.amount,25);
+  assert.equal(correction.createdBy,"manager");
+  assert.equal(correction.updatedBy,"manager");
+  assert.ok(correction.createdAt);
+  assert.ok(correction.updatedAt);
   assert.equal(original.netSales,100);
   await assert.rejects(()=>updateDoc(doc(db,`stores/${store}/finance/salesLedger/adjustments/${id}`),{amount:0}));
 });
