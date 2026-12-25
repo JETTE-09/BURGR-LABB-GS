@@ -1,11 +1,11 @@
 import React,{useEffect,useMemo,useState} from "react";
 import {addDoc,collection,doc,onSnapshot,serverTimestamp} from "firebase/firestore";
 import {auth,db} from "../firebase";
-import { STORE_ID } from "../config/store";
+import { STORE_ID, STORE_ROOT } from "../config/store";
 import {saveEmployeeProfileTransaction,setEmployeeActiveTransaction} from "../services/workforceTransactions";
 import {Search,UserPlus,Download,Users,Clock3,ShieldCheck,GraduationCap,UserRound,BriefcaseBusiness,History,MapPin,RefreshCw,ChevronRight,LockKeyhole,CalendarDays,PanelRightClose,PanelRightOpen,Plus,X,FileClock,ArrowUpRight} from "lucide-react";
 import "./staff-employees-command-center.css";
-const ROOT = ["stores", STORE_ID],stamp=v=>v?.toDate?v.toDate():v?new Date(v):null,fmt=v=>stamp(v)?.toLocaleString([],{dateStyle:"medium",timeStyle:"short"})||"—",today=()=>new Date().toLocaleDateString("en-CA");
+const ROOT = STORE_ROOT,stamp=v=>v?.toDate?v.toDate():v?new Date(v):null,fmt=v=>stamp(v)?.toLocaleString([],{dateStyle:"medium",timeStyle:"short"})||"—",today=()=>new Date().toLocaleDateString("en-CA");
 const STATIONS=["Grill","Fryer","Prep","POS","Packing / Expo","Delivery","Drinks / Shake Bar","Chicken","Catering / Events"];
 const ROLES=["owner","admin","manager","cashier","kitchen","staff","rider"];
 const permissionsFor=role=>role==="manager"?{sales:{read:true,write:true},kitchen:{read:true,write:true},guests:{read:true,write:true},inventory:{read:true,write:true},purchasing:{read:true,write:true},finance:{read:true,write:false},workforce:{read:true,write:true},admin:{auditRead:true}}:role==="cashier"?{sales:{read:true,write:true},kitchen:{read:true,write:false},guests:{read:true,write:true},inventory:{read:true,write:false},purchasing:{read:false,write:false},finance:{read:false,write:false},workforce:{read:false,write:false},admin:{auditRead:false}}:role==="kitchen"?{sales:{read:true,write:false},kitchen:{read:true,write:true},guests:{read:false,write:false},inventory:{read:true,write:false},purchasing:{read:false,write:false},finance:{read:false,write:false},workforce:{read:false,write:false},admin:{auditRead:false}}:{sales:{read:true,write:false},kitchen:{read:true,write:false},guests:{read:false,write:false},inventory:{read:false,write:false},purchasing:{read:false,write:false},finance:{read:false,write:false},workforce:{read:false,write:false},admin:{auditRead:false}};
