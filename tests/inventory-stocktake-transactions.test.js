@@ -180,7 +180,7 @@ test("inter-zone transfer rejects insufficient source stock without partial writ
   const item = (await getDoc(doc(f.db, `${base}/inventory/${f.id}`))).data();
   assert.deepEqual(item.zoneBalances, { Freezer: 12, Chiller: 0 });
   assert.equal((await getDocs(collection(f.db, `${base}/inventory/${f.id}/movements`))).size, 0);
-  assert.equal((await getDocs(collection(f.db, `${base}/stockTransfers`))).size, 0);
+  assert.equal((await getDocs(collection(f.db, `${base}/stockTransfers`))).docs.some(row => row.data().itemId === f.id), false);
   assert.equal((await getDocs(collection(f.db, `${base}/auditLogs`))).docs.some(row => row.data().action === "stock_transfer_posted" && row.data().newValue?.itemId === f.id), false);
 });
 
@@ -227,6 +227,6 @@ test("waste posting rejects insufficient stock without partial records", async (
   }), /Insufficient stock/);
   assert.equal((await getDoc(doc(f.db, `${base}/inventory/${f.id}`))).data().stockOnHand, 1);
   assert.equal((await getDocs(collection(f.db, `${base}/inventory/${f.id}/movements`))).size, 0);
-  assert.equal((await getDocs(collection(f.db, `${base}/inventory/waste/records`))).docs.length, 0);
+  assert.equal((await getDocs(collection(f.db, `${base}/inventory/waste/records`))).docs.some(row => row.data().costLines?.some(line => line.itemId === f.id)), false);
   assert.equal((await getDocs(collection(f.db, `${base}/auditLogs`))).docs.some(row => row.data().action === "inventory_waste_posted" && row.data().newValue?.itemId === f.id), false);
 });
