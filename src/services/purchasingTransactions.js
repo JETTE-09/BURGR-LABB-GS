@@ -58,7 +58,7 @@ export async function postGoodsReceipt({db,store,orderId=null,receiptId,lines,ac
     }
     tx.set(receiptRef,{receiptId,grnNumber:receiptId,purchaseOrderId:orderId,supplierId,supplierName:supplier?.name||order.supplierName||"",direct,lines:receiptLines,acceptedTotal:round(acceptedTotal),invoiceNumber:invoice.number||"",invoiceDate:invoice.date||receivedAt.slice(0,10),invoiceAmount:Number(invoice.amount||acceptedTotal),paymentMode,receivedAt,notes,attachments,receivedBy:actorUid,createdAt:serverTimestamp(),status:"confirmed"});
     const auditRef=doc(collection(db,"stores",store,"auditLogs"));
-    tx.set(auditRef,{entityType:"goods_receipt",entityId:receiptId,action:"grn_confirmed",actorUid:actorUid,oldValue:null,newValue:{purchaseOrderId:orderId,supplierId:supplier?.id||order.supplierId||null,acceptedTotal:round(acceptedTotal),direct},createdAt:serverTimestamp()});
+    tx.set(auditRef,{entityType:"goods_receipt",entityId:receiptId,action:"grn_confirmed",actorUid:actorUid,oldValue:null,newValue:{purchaseOrderId:orderId,supplierId,acceptedTotal:round(acceptedTotal),direct},createdAt:serverTimestamp()});
     if(invoice.number&&paymentMode!=="COD"&&paymentMode!=="Petty Cash"){
       const billId=invoice.id||receiptId,billRef=doc(db,...root,"bills","records",billId),days=Number(invoice.termsDays||0),due=new Date((invoice.date||receivedAt.slice(0,10))+"T12:00:00");
       due.setDate(due.getDate()+days);
