@@ -1,9 +1,10 @@
 import React,{useEffect,useMemo,useState} from "react";
 import {auth,db} from "../firebase";
+import { STORE_ID } from "../config/store";
 import {collection,doc,onSnapshot,runTransaction,serverTimestamp} from "firebase/firestore";
 import {ClipboardList,Download,FilePlus2,Printer,Search,ShieldCheck,Package} from "lucide-react";
 import "./waste-spoilage-command-center.css";
-const STORE="burgr-labb",ROOT=["stores",STORE],money=v=>"₱"+Number(v||0).toLocaleString("en-PH",{minimumFractionDigits:2,maximumFractionDigits:2}),stamp=v=>v?.toDate?v.toDate().toLocaleString("en-PH"):"—",day=v=>v?.toDate?v.toDate().toLocaleDateString("en-CA"):"";
+const STORE=STORE_ID,ROOT=["stores",STORE],money=v=>"₱"+Number(v||0).toLocaleString("en-PH",{minimumFractionDigits:2,maximumFractionDigits:2}),stamp=v=>v?.toDate?v.toDate().toLocaleString("en-PH"):"—",day=v=>v?.toDate?v.toDate().toLocaleDateString("en-CA"):"";
 const REASONS=[["burned_overcooked","Burned / overcooked","Kitchen Error","cogs_waste"],["dropped_contaminated","Dropped / contaminated","Dropped / Damaged","cogs_waste"],["wrong_build_modifier","Wrong build / modifier","Kitchen Error","cogs_waste"],["prep_loss","Preparation loss","Over-Prep","cogs_waste"],["expired_shelf_life","Expired / past shelf-life","Expired / FEFO","cogs_waste"],["cold_chain_failure","Cold-chain / temperature excursion","Spoilage / Temp Excursion","cogs_waste"],["delivery_damage","Damaged delivery / receiving","Spoilage / Temp Excursion","supplier_claim"],["staff_meal","Staff meal","Staff Meal","staff_meals"],["rd_tasting","R&D / tasting / quality control","Other","product_development"],["customer_return","Customer return / comp","Unclaimed / Delivery Return","cogs_waste"]];
 const RM=Object.fromEntries(REASONS.map(x=>[x[0],{label:x[1],group:x[2],account:x[3]}])),STATIONS=["Grill","Fryer","Assembly / Expo","Drinks","Chiller","Freezer","Prep","Receiving","Front Counter","Other"],source=r=>r.sourceLabel||r.source||(r.orderId?"Linked order":"Manual Log"),kind=r=>r.recordType||(r.mode==="finished"?"Finished item":"Raw ingredient");
 export default function WasteSpoilageCommandCenter(){
