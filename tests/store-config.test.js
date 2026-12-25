@@ -341,7 +341,7 @@ test("POS entry points share one transaction ID across sales and kitchen records
   for (const source of [posService]) {
     assert.match(source, /schemaVersion:\s*1/);
     assert.match(source, /sourceModule:\s*"pos"/);
-    assert.match(source, /updatedBy/);
+    assert.match(source, /buildRecordMetadata/);
     assert.match(source, /actorUid: actor/);
   }
 });
