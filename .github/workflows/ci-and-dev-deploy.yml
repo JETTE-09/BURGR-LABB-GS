@@ -59,6 +59,40 @@ jobs:
           VITE_FIREBASE_MESSAGING_SENDER_ID: "614556938784"
           VITE_FIREBASE_APP_ID: "1:614556938784:web:08130edcab957eee6f0245"
 
+      - name: Publish Section 1 integration progress
+        if: github.ref == 'refs/heads/feature/core-system-integration' && github.event_name != 'pull_request'
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<'EOF'
+          ## BURGR LABB — Integration progress
+
+          **Section 1: Core system integration**  
+          **Verified: 0 / 10 requirements**  
+          **Overall tracker: 0 / 109 requirements**
+
+          | Requirement | Verification status |
+          |---|---|
+          | Shared Firebase project and Firestore database | Not yet verified |
+          | Consistent store and branch identifiers | In audit |
+          | Standardized shared data structures | Not yet verified |
+          | Common customer, employee, product, supplier, and transaction IDs | Not yet verified |
+          | Consistent timestamps and audit fields | Not yet verified |
+          | Shared transaction status definitions | Not yet verified |
+          | Real-time synchronization across modules | Not yet verified |
+          | Duplicate or conflicting record prevention | Not yet verified |
+          | Consistent error handling and data validation | Not yet verified |
+          | Persistence after logout, refresh, and device restart | Not yet verified |
+
+          **Current implementation focus:** canonical store identity, branch identity, shared record metadata, and cross-module Firestore path consistency. A requirement is counted only after implementation and direct verification; passing CI alone does not complete a requirement.
+
+          **Build checks:** this workflow's test suites and development build must pass. The separate development deployment job must also succeed before the development release is considered deployed. Production deployment remains gated to the main branch and is not part of this integration branch.
+
+          - [Open this workflow run](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
+          - [Open the integration branch](https://github.com/${{ github.repository }}/tree/feature/core-system-integration)
+          - [Open the development PWA](https://burgr-labb-gs.web.app)
+
+          EOF
+
+
   deploy-development:
     if: github.event_name == 'push' && (github.ref == 'refs/heads/feature/cash-management-upgrade' || github.ref == 'refs/heads/feature/audit-log-upgrade' || github.ref == 'refs/heads/feature/pos-fast-order-controls' || github.ref == 'refs/heads/feature/order-queue-requests' || github.ref == 'refs/heads/feature/kds-station-routing' || github.ref == 'refs/heads/feature/prep-batch-lists' || github.ref == 'refs/heads/feature/recent-orders-receipts' || github.ref == 'refs/heads/feature/executive-dashboard-upgrade' || github.ref == 'refs/heads/feature/pos-three-column-redesign' || github.ref == 'refs/heads/feature/remove-pos-module' || github.ref == 'refs/heads/feature/new-pos-two-column-modal' || github.ref == 'refs/heads/feature/order-queue-command-center' || github.ref == 'refs/heads/feature/kds-kitchen-command-center' || github.ref == 'refs/heads/feature/prep-batch-command-center' || github.ref == 'refs/heads/feature/recent-orders-command-center' || github.ref == 'refs/heads/feature/reservations-command-center' || github.ref == 'refs/heads/feature/customers-command-center' || github.ref == 'refs/heads/feature/loyalty-command-center' || github.ref == 'refs/heads/feature/promotions-discounts-command-center' || github.ref == 'refs/heads/feature/products-menu-catalog-command-center' || github.ref == 'refs/heads/feature/recipes-costing-command-center' || github.ref == 'refs/heads/feature/inventory-stocktakes-command-center' || github.ref == 'refs/heads/feature/waste-spoilage-command-center' || github.ref == 'refs/heads/feature/suppliers-command-center' || github.ref == 'refs/heads/feature/purchasing-grn-command-center' || github.ref == 'refs/heads/feature/cash-management-command-center' || github.ref == 'refs/heads/feature/transactions-sales-ledger-command-center' || github.ref == 'refs/heads/feature/expenses-payables-command-center' || github.ref == 'refs/heads/feature/accounting-tax-command-center' || github.ref == 'refs/heads/feature/business-report-performance-workbench' || github.ref == 'refs/heads/feature/audit-forensics-workbench' || github.ref == 'refs/heads/feature/global-design-system' || github.ref == 'refs/heads/feature/tables-floor-command-center-refresh' || github.ref == 'refs/heads/feature/global-module-consistency' || github.ref == 'refs/heads/feature/core-system-integration')
     needs: verify
