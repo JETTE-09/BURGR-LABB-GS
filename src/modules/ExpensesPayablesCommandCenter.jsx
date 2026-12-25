@@ -1,11 +1,12 @@
 import React,{useEffect,useMemo,useState} from "react";
 import {addDoc,collection,doc,onSnapshot,serverTimestamp,Timestamp,updateDoc} from "firebase/firestore";
 import {auth,db} from "../firebase";
+import { STORE_ID } from "../config/store";
 import {recordSupplierPayment,recordSupplierPaymentBatch} from "../services/purchasingTransactions";
 import {Activity,AlertTriangle,ArrowDownToLine,ArrowUpRight,CalendarDays,CheckCircle2,ChevronLeft,ChevronRight,Clock3,Download,FileText,Filter,LockKeyhole,Plus,Receipt,RefreshCw,Search,ShieldAlert,Wallet,X} from "lucide-react";
 import "./expenses-payables-command-center.css";
 
-const STORE="burgr-labb";
+const STORE = STORE_ID;
 const MODES=[["all","All Bills & Expenses"],["ap","Accounts Payable"],["aging","Aging & Due Schedule"],["opex","Operating Expenses"],["recurring","Recurring & Fixed Bills"],["paid","Paid & Settled History"]];
 const COSTS=["Unassigned / Review","Kitchen / COGS","Front-of-House","Delivery / Logistics","Rent & Utilities","Admin / Compliance","Marketing"];
 const STATUSES=["Draft","Pending Approval","Unpaid","Partially Paid","Overdue","Scheduled","Disputed","Paid"];
