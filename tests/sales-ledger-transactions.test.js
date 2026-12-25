@@ -59,6 +59,9 @@ test("posts immutable split-tender sale with price and recipe-cost snapshots",as
   assert.equal(ledger.netExpectedPayout,99);
   const sale=(await getDoc(doc(db,`stores/${store}/sales/sale-ledger-1`))).data();
   assert.equal(sale.paymentStatus,"paid");
+  assert.equal(sale.refundStatus,"none");
+  assert.equal(sale.amountRefunded,0);
+  assert.equal(sale.netPaid,100);
   assert.equal(sale.amountPaid,100);
   assert.equal(sale.amountTendered,100);
   assert.equal(sale.balanceDue,0);
