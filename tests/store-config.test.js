@@ -146,6 +146,9 @@ test("audit records share required actor, entity, details and timestamp fields",
   assert.throws(() => buildAuditRecord({
     action: "record_created", entityType: "customer", entityId: "customer-1", createdAt
   }), /actor UID/);
+  assert.throws(() => buildAuditRecord({
+    action: "record_created", entityType: "customer", entityId: "customer-1", actorUid: "employee-1", createdAt
+  }), /source module/);
 });
 
 
