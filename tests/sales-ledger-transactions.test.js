@@ -1,7 +1,7 @@
 import { before, after, test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
+import { initializeTestEnvironment, assertFails, assertSucceeds } from "@firebase/rules-unit-testing";
 import { collection, doc, getDoc, setDoc, updateDoc } from "firebase/firestore";
 import { postSaleToLedger, appendLedgerCorrection } from "../src/services/salesLedgerTransactions.js";
 
@@ -84,4 +84,20 @@ test("appends a linked correction without changing the original transaction",asy
   assert.equal(correction.amount,25);
   assert.equal(original.netSales,100);
   await assert.rejects(()=>updateDoc(doc(db,`stores/${store}/finance/salesLedger/adjustments/${id}`),{amount:0}));
+});
+
+test("payout batches and discrepancy notes use valid append-only collections",async()=>{
+  const payout=doc(db,`stores/${store}/finance/salesLedger/payoutBatches/payout-1`);
+  await assertSucceeds(setDoc(payout,{
+    provider:"GrabFood",batchReference:"GF-2026-001",grossAmount:100,
+    feeAmount:5,netAmount:95,matchedTenderAmount:100,variance:0,
+    transactionIds:["sale-ledger-1"],status:"review_pending",actorUid:"manager"
+  }));
+  const note=doc(db,`stores/${store}/finance/salesLedger/discrepancies/note-1`);
+  await assertSucceeds(setDoc(note,{
+    transactionId:"sale-ledger-1",note:"Investigating payout difference",
+    status:"open",actorUid:"manager"
+  }));
+  await assertFails(updateDoc(payout,{status:"settled"}));
+  await assertFails(updateDoc(note,{status:"closed"}));
 });
