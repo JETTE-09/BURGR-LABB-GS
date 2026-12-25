@@ -355,6 +355,7 @@ export async function postSaleRefundTransaction({
       correctionId: correctionRef.id, transactionId, sourceSaleId: transactionId,
       type, amount: value, reason: text(reason), referenceNumber: reference || null,
       refundMethod: method, cashRefund: method === "cash" ? value : 0,
+      cashMovementId: movementRef?.id || null,
       shiftId: method === "cash" ? shiftId : null, terminalId: method === "cash" ? terminal : null,
       netSalesReversal, outputVatReversal, customerTaxReversal, grossSalesReversal,
       discountReversal, cogsReversal, grossProfitReversal,
