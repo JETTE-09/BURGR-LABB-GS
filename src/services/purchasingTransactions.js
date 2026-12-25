@@ -1,10 +1,11 @@
 import { collection, doc, runTransaction, serverTimestamp } from "firebase/firestore";
 import { RECEIVABLE_PURCHASE_ORDER_STATUSES, BLOCKED_SUPPLIER_BILL_PAYMENT_STATUSES } from "../config/transactionLifecycle.js";
+import { assertStoreId } from "../config/store.js";
 const round = n => Number(Number(n || 0).toFixed(4));
 const clean = value => String(value || "").trim();
 
 export async function postGoodsReceipt({db,store,orderId=null,receiptId,lines,actorUid,supplier,direct=false,invoice={},paymentMode="terms",receivedAt=new Date().toISOString(),notes="",attachments=[]}) {
-  if(!receiptId||!actorUid||!Array.isArray(lines)||!lines.length) throw new Error("Receipt details are incomplete.");
+  assertStoreId(store);\n  if(!receiptId||!actorUid||!Array.isArray(lines)||!lines.length) throw new Error("Receipt details are incomplete.");
   const root=["stores",store,"purchasing"], receiptRef=doc(db,...root,"receipts","records",receiptId);
   const orderRef=orderId?doc(db,...root,"orders","records",orderId):null;
   const normalized=lines.map(l=>{
@@ -96,7 +97,7 @@ export async function recordSupplierPaymentBatch({
   db,store,payments,runId,method="Cash (Back-office Safe)",
   paymentDate,reference="",actorUid
 }) {
-  if(!clean(actorUid)||!clean(runId)||!Array.isArray(payments)||!payments.length) {
+  assertStoreId(store);\n  if(!clean(actorUid)||!clean(runId)||!Array.isArray(payments)||!payments.length) {
     throw new Error("A signed-in actor, payment run ID and at least one bill are required.");
   }
   if(method!=="Cash (Back-office Safe)") {
