@@ -40,7 +40,7 @@ function CountFields({value, onChange, prefix}) {
 }
 const countTotal = counts => DENOMS.reduce((sum,d) => sum + d * Math.max(0,Number(counts[d]) || 0),0);
 
-export default function FinanceAnalytics({initialTab = "cash"}) {
+export default function FinanceAnalytics({initialTab = "ledger"}) {
   const [tab,setTab] = useState(initialTab);
   useEffect(() => { setTab(initialTab); }, [initialTab]);
   const [sales,setSales] = useState([]);
@@ -322,55 +322,6 @@ export default function FinanceAnalytics({initialTab = "cash"}) {
     {message && <div className="fa-alert success">{message}</div>}
     {loading && <p className="fa-empty">Loading finance records…</p>}
 
-    {tab==="cash" && <div className="fa-grid">
-      <section className="fa-panel">
-        <div className="fa-panel-title"><div><h2><Wallet size={18}/> {activeSession?"Active drawer session":"Open a drawer session"}</h2>
-          <p>{activeSession ? activeSession.drawerName+" · "+activeSession.cashierName : "Record the opening cash float before a shift."}</p></div></div>
-        <label>Drawer name</label><input value={drawerName} onChange={e=>setDrawerName(e.target.value)} required/>
-        {activeSession ? <div className="fa-session-summary">
-          <strong>Opening float: {money(activeSession.openingFloat)}</strong>
-          <small>Started {dateLabel(activeSession.startedAt)} · Terminal {activeSession.terminalId||"default"}</small>
-          <div className="fa-metrics">
-            <article className="fa-metric"><span>Cash sales</span><strong>{money(activeSession.cashSales)}</strong></article>
-            <article className="fa-metric"><span>Pay-ins</span><strong>{money(activeSession.payIns)}</strong></article>
-            <article className="fa-metric"><span>Safe drops</span><strong>{money(activeSession.cashDrops)}</strong></article>
-            <article className="fa-metric"><span>Payouts</span><strong>{money(activeSession.payouts)}</strong></article>
-          </div>
-          <button type="button" className="fa-secondary" onClick={makeXReading} disabled={busy||!financeAccess.write}>Create X-Reading</button>
-          <form className="fa-form" onSubmit={recordMovement}>
-            <h3>Drawer movement</h3>
-            <label>Movement type</label><select value={movementType} onChange={e=>setMovementType(e.target.value)}>
-              <option value="pay_in">Pay-in</option><option value="safe_drop">Safe drop</option><option value="payout">Payout</option><option value="no_sale">No-sale drawer open</option>
-            </select>
-            <label>Amount (₱)</label><input type="number" min="0" step="0.01" value={movementAmount} onChange={e=>setMovementAmount(e.target.value)} placeholder="0.00"/>
-            {movementType==="payout" && <><label>Payout category / account</label><input value={movementCategory} onChange={e=>setMovementCategory(e.target.value)} placeholder="Petty cash category"/></>}
-            <label>Reason</label><input value={movementReason} onChange={e=>setMovementReason(e.target.value)} required maxLength={180}/>
-            {movementType==="payout" && <><label>Receipt image URL</label><input value={movementReceipt} onChange={e=>setMovementReceipt(e.target.value)} placeholder="Receipt upload integration pending"/></>}
-            <button className="fa-primary" disabled={busy||!financeAccess.write}>{busy?"Saving…":"Record movement"}</button>
-          </form>
-          <form className="fa-form" onSubmit={closeDrawer}>
-            <h3>Blind shift close</h3><p>Count the drawer before expected cash and variance are disclosed.</p>
-            <label>Closing bill and coin count</label><CountFields value={closingCounts} onChange={setClosingCounts}/>
-            <strong>Counted cash: {money(countTotal(closingCounts))}</strong>
-            <button className="fa-primary" disabled={busy||!financeAccess.write}>{busy?"Saving…":"Submit count and close shift"}</button>
-          </form>
-        </div> : <form className="fa-form" onSubmit={openDrawer}>
-          <label>Cashier name</label><input value={cashierName} onChange={e=>setCashierName(e.target.value)} required/>
-          <label>Opening bill and coin count</label><CountFields value={openingCounts} onChange={setOpeningCounts}/>
-          <strong>Opening float: {money(countTotal(openingCounts))}</strong>
-          <button className="fa-primary" disabled={busy||!financeAccess.write}>{busy?"Saving…":"Open cashier shift"}</button>
-        </form>}
-      </section>
-      <section className="fa-panel">
-        <div className="fa-panel-title"><div><h2><ClipboardList size={18}/> Cash controls & history</h2><p>Recorded shift, movement and reading history.</p></div></div>
-        <div className="fa-session-summary"><strong>Safe balance: {money(safeBalance)}</strong><small>Cash retained in safe until bank deposit is recorded.</small></div>
-        {!sessions.length?<p className="fa-empty">No drawer sessions recorded yet.</p>:<div className="fa-record-list">{[...sessions].sort((a,b)=>(asDate(b.startedAt)?.getTime()||0)-(asDate(a.startedAt)?.getTime()||0)).slice(0,12).map(s=><div className="fa-record" key={s.id}><div><strong>{s.drawerName||"Drawer"} · {s.cashierName||"Cashier"}</strong><small>{s.status==="open"?"Open":"Closed"} · {dateLabel(s.startedAt)}{s.cashVariance!==undefined?" · Variance "+money(s.cashVariance):""}</small></div><b>{money(s.openingFloat)}{s.status==="closed"?" / "+money(s.actualCash):""}</b></div>)}</div>}
-        <h3>Recent movements</h3>{!movements.length?<p className="fa-empty">No cash movements recorded.</p>:<div className="fa-record-list">{[...movements].sort((a,b)=>(asDate(b.createdAt)?.getTime()||0)-(asDate(a.createdAt)?.getTime()||0)).slice(0,10).map(m=><div className="fa-record" key={m.id}><div><strong>{String(m.type||"movement").replaceAll("_"," ")}</strong><small>{m.reason||m.category||"—"} · {dateLabel(m.createdAt)}</small></div><b>{money(m.amount||m.cashTendered)}</b></div>)}</div>}
-        <h3>Recent X / Z readings</h3>{!readings.length?<p className="fa-empty">No readings recorded.</p>:<div className="fa-record-list">{[...readings].sort((a,b)=>(asDate(b.createdAt)?.getTime()||0)-(asDate(a.createdAt)?.getTime()||0)).slice(0,8).map(r=><div className="fa-record" key={r.id}><div><strong>{r.zLabel||r.readingType+"-Reading"}</strong><small>{r.businessDate||"Business date unavailable"} · {dateLabel(r.createdAt)}</small></div><b>{r.expectedDrawerCash!==undefined?money(r.expectedDrawerCash):"Z issued"}</b></div>)}</div>}
-      </section>
-      <p className="fa-disclaimer">Manager PIN verification, receipt file upload, drawer threshold alerts, deposit-slip capture and full Z-reading reconciliation remain in progress. Payouts ≥ ₱500 and no-sale events require manager approval.</p>
-    </div>}
-    
     {tab==="ledger" && <>
       <div className="fa-toolbar"><label>Reporting period</label><select value={range} onChange={e=>setRange(e.target.value)}>
         <option value="today">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="all">All recorded dates</option>
