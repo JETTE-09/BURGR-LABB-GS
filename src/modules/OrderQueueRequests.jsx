@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { auth, db } from "../firebase";
-import { STORE_ID } from "../config/store";
+import { STORE_ID, STORE_ROOT } from "../config/store";
 import { collection, doc, onSnapshot, runTransaction, serverTimestamp, updateDoc } from "firebase/firestore";
 import {
   Activity, AlertTriangle, Bell, Check, CheckCircle2, ChefHat, Clock3, Eye,
@@ -10,7 +10,7 @@ import {
 import "./order-queue.css";
 
 const STORE = STORE_ID;
-const root = ["stores", STORE];
+const root = STORE_ROOT;
 const ms = value => value?.toMillis?.() || (value instanceof Date ? value.getTime() : 0);
 const time = value => value?.toDate ? value.toDate().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}) : "—";
 const money = value => "₱" + Number(value || 0).toFixed(2);
