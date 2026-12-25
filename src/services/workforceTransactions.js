@@ -4,6 +4,7 @@ import {
 import { resolveBranchIdentity } from "../config/branch.js";
 import { assertStoreId } from "../config/store.js";
 import { buildAuditRecord } from "./auditRecords.js";
+import { buildRecordMetadata } from "./recordMetadata.js";
 import { ATTENDANCE_STATUS_BY_EVENT, ATTENDANCE_TRANSITIONS, PAYROLL_TRANSITIONS } from "../config/transactionLifecycle.js";
 
 // Preserve the legacy export consumed by the People & Workforce UI.
@@ -126,10 +127,7 @@ export async function saveEmployeeProfileTransaction({
       ...profile,
       ...(branch ? { branchId: branch.branchId, branchName: branch.branchName, branch: branch.branchName } : {}),
       active: existing ? existing.active === true : !["Resigned", "Terminated"].includes(profile.employmentStatus),
-      createdAt: existing?.createdAt || now,
-      createdBy: existing?.createdBy || actorUid,
-      updatedAt: now,
-      updatedBy: actorUid
+      ...buildRecordMetadata({ actorUid, timestamp: now, existing })
     };
 
     tx.set(ref, data, { merge: true });
