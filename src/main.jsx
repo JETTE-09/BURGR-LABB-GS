@@ -200,8 +200,10 @@ function App() {
     if (!q) return sections;
     return sections.map(section => ({
       ...section,
-      groups: section.groups.filter(group => group.join(" ").toLowerCase().includes(q))
-    })).filter(section => section.groups.length || section.title.toLowerCase().includes(q));
+      groups: section.title.toLowerCase().includes(q)
+        ? section.groups
+        : section.groups.filter(group => group.join(" ").toLowerCase().includes(q))
+    })).filter(section => section.groups.length);
   }, [query]);
 
   const submenuConfig = {
@@ -232,7 +234,7 @@ function App() {
       ["Inventory & Stocktakes", "stock"],
       ["Waste & Spoilage Log", "waste"],
       ["Suppliers", "suppliers"],
-      ["Purchasing & Receiving", "purchasing"]
+      ["Purchasing (PO & GRN)", "purchasing"]
     ],
     people: [
       ["Staff / Employees", "staff"],
