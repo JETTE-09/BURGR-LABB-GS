@@ -682,6 +682,25 @@ service cloud.firestore {
         && request.resource.data.taxRegime in ['vat_registered', 'non_vat', 'bmbe'];
       allow delete: if false;
     }
+
+    match /stores/{storeId}/posSettings/{settingId} {
+      allow read: if settingId == 'tax'
+        && (owner(storeId) || permitted(storeId, 'sales', 'read') || permitted(storeId, 'sales', 'write'));
+      allow create, update: if owner(storeId)
+        && settingId == 'tax'
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.taxRegime in ['vat_registered', 'non_vat', 'bmbe']
+        && request.resource.data.vatRate is number
+        && request.resource.data.vatRate >= 0
+        && request.resource.data.vatRate <= 1
+        && request.resource.data.priceTaxInclusive is bool
+        && (request.resource.data.percentageTaxRate == null
+          || (request.resource.data.percentageTaxRate is number
+            && request.resource.data.percentageTaxRate >= 0
+            && request.resource.data.percentageTaxRate <= 1));
+      allow delete: if false;
+    }
     function accountingApprover(storeId) {
       return activeMember(storeId)
         && get(memberPath(storeId)).data.role in ['owner', 'manager', 'admin'];
