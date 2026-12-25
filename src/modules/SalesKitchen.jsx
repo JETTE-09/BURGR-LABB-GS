@@ -336,7 +336,8 @@ export default function SalesKitchen({ initialView = 'pos' }) {
         let voucher = null;
         let voucherDiscount = 0;
         if (voucherRef) {
-          const voucherSnap = reads[reads.length - 1];
+          const voucherIndex = menuRefs.length + (guestRef ? 1 : 0) + promotionRefs.length;
+          const voucherSnap = reads[voucherIndex];
           if (!voucherSnap.exists()) throw new Error("Promo code was not found.");
           voucher = { id: voucherSnap.id, ...voucherSnap.data() };
           const validation = validateVoucher(voucher, {
