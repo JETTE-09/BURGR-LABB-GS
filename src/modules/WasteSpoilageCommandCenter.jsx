@@ -14,7 +14,7 @@ export default function WasteSpoilageCommandCenter(){
  const manager=["owner","manager"].includes(role);
  useEffect(()=>onSnapshot(collection(db,...ROOT,"inventory"),s=>{let rows=s.docs.map(d=>({id:d.id,...d.data()}));setItems(rows);setItemId(v=>v&&rows.some(x=>x.id===v)?v:(rows.find(x=>x.recordType==="raw_material")?.id||""));},e=>setError("Inventory read failed: "+e.message)),[]);
  useEffect(()=>onSnapshot(collection(db,...ROOT,"inventory","waste","records"),s=>{let rows=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));setRecords(rows);setSelectedId(v=>v&&rows.some(x=>x.id===v)?v:(rows[0]?.id||""));},e=>setError("Waste ledger access failed: "+e.message)),[]);
- useEffect(()=>onSnapshot(doc(db,...ROOT,"members",auth.currentUser?.uid||"_"),s=>setRole(s.exists()?s.data().role||"":"",e=>setError("Staff access failed: "+e.message)),[]);
+ useEffect(()=>onSnapshot(doc(db,...ROOT,"members",auth.currentUser?.uid||"_"),s=>setRole(s.exists()?s.data().role||"":""),e=>setError("Staff access failed: "+e.message)),[]);
  useEffect(()=>onSnapshot(collection(db,...ROOT,"members"),s=>setMembers(s.docs.map(d=>({id:d.id,...d.data()})).filter(x=>x.active!==false)),e=>setError("Staff directory access failed: "+e.message)),[]);
  useEffect(()=>onSnapshot(collection(db,...ROOT,"sales"),s=>setSales(s.docs.map(d=>({id:d.id,...d.data()}))),e=>setError("Sales history access failed: "+e.message)),[]);
  const selectedItem=items.find(x=>x.id===itemId),finishedItems=items.filter(x=>x.isMenuItem===true&&x.active!==false&&Array.isArray(x.recipe)&&x.recipe.length),finished=finishedItems.find(x=>x.id===itemId);
