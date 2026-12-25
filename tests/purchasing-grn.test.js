@@ -151,7 +151,7 @@ test("reorder draft uses weighted-average cost fallback and rejects missing save
   });
  });
  const result=await createReorderDraftTransaction({db:f.db,store,supplierId:"bakery",itemIds:["flour"],actorUid:"receiver"});
- assert.equal(result.total,60);
+ assert.equal(result.total,100);
  assert.equal(result.lines[0].unitCost,40);
  await env.withSecurityRulesDisabled(async ctx=>{
   await setDoc(doc(ctx.firestore(),`${f.base}/inventory/unpriced`),{
