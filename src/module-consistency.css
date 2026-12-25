@@ -1,0 +1,215 @@
+/* BURGR LABB — enforced cross-module component system.
+   Loaded after every module stylesheet so local legacy values cannot drift. */
+:root {
+  --module-font: var(--font-sans);
+  --module-page-title: 24px;
+  --module-section-title: 17px;
+  --module-card-title: 14px;
+  --module-body: 13px;
+  --module-secondary: 11px;
+  --module-label: 10px;
+  --module-card-padding: 12px;
+  --module-panel-padding: 12px;
+  --module-section-gap: 16px;
+  --module-card-gap: 9px;
+  --module-button-height: 36px;
+  --module-control-height: 36px;
+  --module-filter-height: 30px;
+  --module-icon-control: 34px;
+  --module-control-radius: 8px;
+  --module-card-radius: 12px;
+  --module-table-cell-y: 9px;
+  --module-table-cell-x: 10px;
+}
+
+/* Every module uses the same font metrics and type scale. */
+.content :where(*, *::before, *::after) { font-family: var(--module-font); }
+.content :where(h1, .page-title, .module-title, .command-title) {
+  font-size: var(--module-page-title) !important;
+  line-height: 1.2 !important;
+  font-weight: 750 !important;
+  letter-spacing: -.45px !important;
+}
+.content :where(h2, .section-title, .panel-title, .module-heading-title) {
+  font-size: var(--module-section-title) !important;
+  line-height: 1.3 !important;
+  font-weight: 700 !important;
+  letter-spacing: -.2px !important;
+}
+.content :where(h3, .card-title, .metric-title, .subsection-title) {
+  font-size: var(--module-card-title) !important;
+  line-height: 1.35 !important;
+  font-weight: 700 !important;
+}
+.content :where(p, li, td, dd) { font-size: var(--module-body); }
+.content :where(small, .helper-text, .supporting-text, .secondary-text, .muted) {
+  font-size: var(--module-secondary);
+}
+.content :where(label, th, .eyebrow, .field-label, .table-label) {
+  font-size: var(--module-label);
+  font-weight: 700;
+}
+
+/* Standard card/panel geometry, regardless of module prefix. */
+.content :where(
+  [class*="card"], [class*="panel"], [class*="tile"],
+  [class*="kpi"], [class*="metric"], [class*="inspector"],
+  [class*="drawer"], [class*="widget"]
+) {
+  border-radius: var(--module-card-radius);
+}
+.content :where(
+  [class*="card"], [class*="tile"], [class*="kpi"],
+  [class*="metric"], [class*="widget"]
+) {
+  padding: var(--module-card-padding);
+  border-color: var(--line);
+  background-color: var(--panel);
+}
+.content :where([class*="panel"], [class*="inspector"], [class*="drawer"]) {
+  border-color: var(--line);
+}
+.content :where([class*="card"], [class*="panel"], [class*="tile"], [class*="kpi"], [class*="metric"], [class*="widget"]) {
+  box-shadow: var(--shadow);
+}
+.content :where([class*="card"], [class*="tile"], [class*="kpi"], [class*="metric"], [class*="widget"]) :where(h2,h3) {
+  font-size: var(--module-card-title) !important;
+}
+
+/* One standard button size; compact filters/tabs and icon-only controls are intentional variants. */
+.content button:not([class*="icon"]):not([class*="product"]):not([class*="table"]):not([class*="node"]) {
+  min-height: var(--module-button-height);
+  padding: 8px 12px;
+  border-radius: var(--module-control-radius);
+  font-size: var(--module-secondary);
+  line-height: 1.2;
+  font-weight: 650;
+}
+.content :where(
+  button[class*="filter"], button[class*="tab"], button[class*="chip"],
+  button[class*="pill"], button[class*="segment"], button[class*="toggle"]
+) {
+  min-height: var(--module-filter-height) !important;
+  padding: 5px 9px !important;
+  border-radius: 7px !important;
+  font-size: var(--module-label) !important;
+}
+.content :where(button[class*="icon"], .icon-button, .btn-icon, .icon-btn) {
+  width: var(--module-icon-control);
+  min-width: var(--module-icon-control);
+  height: var(--module-icon-control);
+  min-height: var(--module-icon-control);
+  padding: 0;
+  border-radius: var(--module-control-radius);
+}
+.content :where(button[class*="primary"], .primary-button, .btn-primary, [data-variant="primary"]) {
+  background: var(--primary-bg);
+  border-color: var(--primary-bg);
+  color: var(--primary-text);
+}
+.content :where(button[class*="secondary"], .secondary-button, .btn-secondary) {
+  background: var(--control-bg);
+  border-color: var(--control-border);
+  color: var(--control-text);
+}
+.content button:focus-visible,
+.content :where(input,select,textarea):focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+/* Form controls, search fields, selectors and text areas. */
+.content :where(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  select, textarea
+) {
+  min-height: var(--module-control-height);
+  padding: 8px 10px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--module-control-radius);
+  background-color: var(--control-bg);
+  color: var(--control-text);
+  font-size: var(--text-md);
+  line-height: 1.25;
+}
+.content :where(input[type="checkbox"], input[type="radio"]) { accent-color: var(--gold); }
+.content :where(input::placeholder, textarea::placeholder) { color: var(--muted); opacity: .85; }
+
+/* Shared filter, tab, toolbar and segmented-control rhythm. */
+.content :where(
+  [class*="filter-bar"], [class*="filterbar"], [class*="filters"],
+  [class*="tab-bar"], [class*="tabs"], [class*="toolbar"],
+  [class*="segmented"], [class*="chip-group"]
+) { gap: 6px; }
+.content :where([class*="filter"], [class*="tab"], [class*="chip"], [class*="pill"]) {
+  border-radius: 7px;
+}
+.content :where([class*="filter"].active, [class*="tab"].active, [class*="chip"].active,
+  [class*="filter"].is-active, [class*="tab"].is-active, [class*="chip"].is-active,
+  [aria-selected="true"]) {
+  background-color: var(--goldwash);
+  border-color: var(--gold);
+  color: var(--gold2);
+}
+
+/* Badges and status labels use a shared compact type scale. */
+.content :where(
+  [class*="badge"], [class*="status"], [class*="tag"],
+  [class*="pill"], [class*="chip"], .badge
+) {
+  font-size: var(--module-label);
+  line-height: 1.25;
+  border-radius: 6px;
+}
+
+/* Dense data surfaces and tables. */
+.content table { border-color: var(--line); border-collapse: separate; border-spacing: 0; }
+.content table :where(th,td) {
+  padding: var(--module-table-cell-y) var(--module-table-cell-x);
+  border-color: var(--line);
+  font-size: var(--module-secondary);
+  line-height: 1.35;
+}
+.content table th {
+  color: var(--muted);
+  font-size: var(--module-label);
+  font-weight: 750;
+  letter-spacing: .35px;
+}
+.content :where([class*="list-row"], [class*="table-row"], [class*="ledger-row"]) {
+  border-color: var(--line);
+}
+
+/* Shared spacing rhythm without changing each module's information architecture. */
+.content :where([class*="section"], [class*="workspace-section"]) { scroll-margin-top: 14px; }
+.content :where([class*="grid"], [class*="cards"]) { row-gap: var(--module-card-gap); }
+.content :where([class*="empty-state"], [class*="empty"]) { color: var(--muted); }
+.content :where(hr, [class*="divider"], [class*="separator"]) { border-color: var(--line); }
+
+/* Preserve POS product tiles and table-map nodes as purpose-built touch surfaces. */
+.content :where(.np-product, .fp-table, [class*="product-card"], [class*="table-node"]) {
+  font-family: var(--module-font);
+}
+.content :where(.np-product, .fp-table) { min-height: revert; }
+
+/* Tablet and compact layouts share predictable gutters and retain touch targets. */
+@media (max-width: 1050px) {
+  :root {
+    --module-card-padding: 11px;
+    --module-panel-padding: 11px;
+    --module-card-gap: 8px;
+  }
+}
+@media (max-width: 720px) {
+  :root {
+    --module-page-title: 21px;
+    --module-section-title: 16px;
+    --module-card-padding: 10px;
+    --module-panel-padding: 10px;
+    --module-button-height: 38px;
+    --module-control-height: 38px;
+  }
+}
+@media (max-width: 420px) {
+  :root { --module-card-padding: 9px; --module-panel-padding: 9px; }
+}
