@@ -319,22 +319,6 @@ service cloud.firestore {
         && request.resource.data.paidAt == null
         && request.resource.data.paymentUpdatedAt == null
         && request.resource.data.paymentUpdatedBy == null
-        && request.resource.data.paymentStatus == 'unpaid'
-        && request.resource.data.amountPaid == 0
-        && request.resource.data.amountTendered == 0
-        && request.resource.data.changeGiven == 0
-        && request.resource.data.balanceDue == request.resource.data.total
-        && request.resource.data.paymentMethod == null
-        && request.resource.data.paymentMethods is list
-        && request.resource.data.paymentMethods.size() == 0
-        && request.resource.data.tenders is list
-        && request.resource.data.tenders.size() == 0
-        && request.resource.data.ledgerRecordId == null
-        && request.resource.data.ledgerDocumentNumber == null
-        && request.resource.data.receiptNumber == null
-        && request.resource.data.paidAt == null
-        && request.resource.data.paymentUpdatedAt == null
-        && request.resource.data.paymentUpdatedBy == null
         && (!('transactionId' in request.resource.data) || request.resource.data.transactionId == orderId)
         && request.resource.data.salesOrderId == orderId
         && getAfter(salesPath).data.diff(request.resource.data)
