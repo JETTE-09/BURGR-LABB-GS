@@ -17,6 +17,7 @@
     "test:loyalty": "firebase emulators:exec --only firestore \"node --test tests/loyalty-transaction.test.js\" --project burgr-labb-gs",
     "test:loyalty-rules": "node --test tests/loyalty-rules.test.js",
     "test:promotions-discounts": "node --test tests/promotions-discounts-engine.test.js tests/phase7-promotion-engine.test.js",
+    "test:order-pricing": "node --test tests/order-pricing.test.js",
     "test:cash-management": "firebase emulators:exec --only firestore \"node --test tests/cash-management-transactions.test.js\" --project burgr-labb-gs",
     "test:sales-ledger": "firebase emulators:exec --only firestore \"node --test tests/sales-ledger-transactions.test.js\" --project burgr-labb-gs",
     "test:expenses-payables": "firebase emulators:exec --only firestore \"node --test tests/expenses-payables.test.js tests/purchasing-grn.test.js\" --project burgr-labb-gs",
