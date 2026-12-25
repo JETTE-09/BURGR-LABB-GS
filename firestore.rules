@@ -205,29 +205,74 @@ service cloud.firestore {
     function cashierOrderStatusUpdate(storeId, orderId) {
       let salesPath = /databases/$(database)/documents/stores/$(storeId)/sales/$(orderId);
       let kitchenPath = /databases/$(database)/documents/stores/$(storeId)/kitchen/$(orderId);
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let statusChanged = changed.hasAny(['status']);
+      let kdsChanged = changed.hasAny(['kdsItemStates']);
+      let priorityChanged = changed.hasAny(['priority', 'isReFire', 'rushAt']);
       return cashierMember(storeId)
-        && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['status', 'updatedAt', 'completedAt', 'completedBy'])
-        && (
-          (resource.data.status == 'new'
-            && request.resource.data.status in ['preparing', 'cancelled'])
-          || (resource.data.status == 'preparing'
-            && request.resource.data.status in ['ready', 'cancelled'])
-          || (resource.data.status == 'ready'
-            && request.resource.data.status in ['completed', 'cancelled'])
-        )
-        && getAfter(salesPath).data.status == request.resource.data.status
-        && getAfter(kitchenPath).data.status == request.resource.data.status
+        && changed.hasOnly([
+          'status', 'updatedAt', 'updatedBy', 'actorUid', 'completedAt', 'completedBy',
+          'acceptedAt', 'acceptedBy', 'preparingAt', 'readyAt', 'rejectedAt', 'rejectedBy',
+          'rejectionReason', 'cancelledAt', 'cancelledBy', 'cancellationReason',
+          'collectedAt', 'expoBumpedAt', 'recalledAt', 'kdsItemStates',
+          'priority', 'isReFire', 'rushAt',
+          'createdAt', 'createdBy', 'schemaVersion', 'storeId'
+        ])
+        && validRecordMetadataUpdate(storeId)
+        && request.resource.data.actorUid == request.auth.uid
+        && getAfter(salesPath).data.status == getAfter(kitchenPath).data.status
         && getAfter(salesPath).data.items == getAfter(kitchenPath).data.items
         && getAfter(salesPath).data.total == getAfter(kitchenPath).data.total
         && getAfter(salesPath).data.createdBy == getAfter(kitchenPath).data.createdBy
+        && (!kdsChanged || (
+          request.resource.data.kdsItemStates is map
+          && request.resource.data.kdsItemStates.size() <= request.resource.data.items.size()
+        ))
         && (
-          request.resource.data.status != 'completed'
-          || (
-            request.resource.data.completedBy == request.auth.uid
-            && getAfter(salesPath).data.completedBy == request.auth.uid
-            && getAfter(kitchenPath).data.completedBy == request.auth.uid
+          (statusChanged
+            && (
+              (resource.data.status == 'new'
+                && request.resource.data.status in ['preparing', 'cancelled', 'rejected'])
+              || (resource.data.status == 'preparing'
+                && request.resource.data.status in ['ready', 'cancelled'])
+              || (resource.data.status == 'ready'
+                && (
+                  request.resource.data.status in ['completed', 'cancelled']
+                  || (request.resource.data.status == 'preparing'
+                    && request.resource.data.recalledAt == request.time)
+                ))
+            )
+            && (
+              request.resource.data.status != 'preparing'
+              || request.resource.data.acceptedBy == request.auth.uid
+              || request.resource.data.recalledAt == request.time
+            )
+            && (
+              request.resource.data.status != 'completed'
+              || (
+                request.resource.data.completedBy == request.auth.uid
+                && request.resource.data.completedAt == request.time
+                && getAfter(salesPath).data.completedBy == request.auth.uid
+                && getAfter(kitchenPath).data.completedBy == request.auth.uid
+              )
+            )
+            && (
+              request.resource.data.status != 'rejected'
+              || request.resource.data.rejectedBy == request.auth.uid
+            )
+            && (
+              request.resource.data.status != 'cancelled'
+              || request.resource.data.cancelledBy == request.auth.uid
+            )
           )
+          || (!statusChanged && kdsChanged
+            && request.resource.data.status == resource.data.status
+            && getAfter(salesPath).data.status == resource.data.status
+            && getAfter(kitchenPath).data.status == resource.data.status)
+          || (!statusChanged && !kdsChanged && priorityChanged
+            && request.resource.data.status == resource.data.status
+            && getAfter(salesPath).data.priority == getAfter(kitchenPath).data.priority
+            && getAfter(salesPath).data.isReFire == getAfter(kitchenPath).data.isReFire)
         );
     }
 
