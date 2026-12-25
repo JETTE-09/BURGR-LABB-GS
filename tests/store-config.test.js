@@ -213,3 +213,33 @@ test("transaction services enforce domain-specific lifecycle contracts", () => {
     }
   }
 });
+
+
+test("core operational modules subscribe to live Firestore updates", () => {
+  const realtimeModules = [
+    "src/modules/PointOfSale.jsx",
+    "src/modules/KitchenDisplay.jsx",
+    "src/modules/OrderQueueRequests.jsx",
+    "src/modules/RecentOrdersReceipts.jsx",
+    "src/modules/CustomersCommandCenter.jsx",
+    "src/modules/ProductsMenuCommandCenter.jsx",
+    "src/modules/InventoryStocktakesCommandCenter.jsx",
+    "src/modules/WasteSpoilageCommandCenter.jsx",
+    "src/modules/RecipesCostingCommandCenter.jsx",
+    "src/modules/PurchasingCommandCenter.jsx",
+    "src/modules/SuppliersCommandCenter.jsx",
+    "src/modules/CashManagementCommandCenter.jsx",
+    "src/modules/PeopleWorkforce.jsx",
+    "src/modules/AccountingTaxCommandCenter.jsx",
+    "src/modules/ExpensesPayablesCommandCenter.jsx",
+    "src/modules/RBACCommandCenter.jsx",
+    "src/modules/SettingsHardwareWorkbench.jsx",
+    "src/modules/AdminSecurity.jsx",
+    "src/modules/AuditLogForensics.jsx",
+    "src/modules/TransactionsSalesLedgerCommandCenter.jsx"
+  ];
+  for (const file of realtimeModules) {
+    const source = readFileSync(join(process.cwd(), file), "utf8");
+    assert.match(source, /\bonSnapshot\s*\(/, `${file} must subscribe to live Firestore changes.`);
+  }
+});
