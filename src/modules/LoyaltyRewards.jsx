@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { addDoc, collection, doc, onSnapshot, serverTimestamp, setDoc } from "firebase/firestore";
 import { auth, db } from "../firebase";
+import { STORE_ID } from "../config/store";
 import { Award, Gift, Users, Activity, Search, Plus, Download, RefreshCw, ShieldAlert, ArrowUpRight, X } from "lucide-react";
 import "./loyalty-command-center.css";
 
-const STORE = "burgr-labb";
+const STORE = STORE_ID;
 const ROOT = ["stores", STORE];
 const money = n => "₱" + Number(n || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const dateText = v => v?.toDate ? v.toDate().toLocaleString() : v ? new Date(v).toLocaleString() : "—";
