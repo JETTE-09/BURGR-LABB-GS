@@ -31,6 +31,7 @@ import StaffEmployeesCommandCenter from "./modules/StaffEmployeesCommandCenter";
 import AttendanceTimekeepingCommandCenter from "./modules/AttendanceTimekeepingCommandCenter";
 import HRPayrollCommandCenter from "./modules/HRPayrollCommandCenter";
 import AdminSecurity from "./modules/AdminSecurity";
+import RBACCommandCenter from "./modules/RBACCommandCenter";
 import SettingsHardware from "./modules/SettingsHardware";
 import DataManagement from "./modules/DataManagement";
 import ExecutiveDashboard from "./modules/ExecutiveDashboard";
@@ -331,7 +332,7 @@ function App() {
                 "Staff / Employees":"staff",
                 "Attendance & Timekeeping":"attendance",
                 "HR & Payroll":"payroll"
-              })[activeModule] || "staff"} />) : activeSection === "admin" && activeModule === "Settings & Hardware" ? <SettingsHardware /> : activeSection === "admin" && activeModule === "Data Management" ? <DataManagement /> : activeSection === "admin" ? <AdminSecurity initialTab={({ "Roles & Permissions (RBAC)":"roles", "Audit Log":"audit", "Settings & Hardware":"settings", "Data Management":"data" })[activeModule] || "roles"} /> : <>
+              })[activeModule] || "staff"} />) : activeSection === "admin" && activeModule === "Settings & Hardware" ? <SettingsHardware /> : activeSection === "admin" && activeModule === "Data Management" ? <DataManagement /> : activeSection === "admin" && activeModule === "Roles & Permissions (RBAC)" ? <RBACCommandCenter /> : activeSection === "admin" ? <AdminSecurity initialTab={({ "Audit Log":"audit", "Settings & Hardware":"settings", "Data Management":"data" })[activeModule] || "audit"} /> : <>
               <div className="module-heading">
                 <div className="eyebrow">{current?.subtitle.toUpperCase()}</div>
                 <h1>{current?.title}</h1>
