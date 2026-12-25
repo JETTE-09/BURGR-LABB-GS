@@ -95,6 +95,34 @@ const sections = [
 
 const quickIcons = [Utensils, ClipboardList, ChefHat, Package, Wallet, Settings];
 
+class ModuleErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null, componentStack: "" };
+  }
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+  componentDidCatch(error, info) {
+    this.setState({ componentStack: info?.componentStack || "" });
+    console.error("[BURGR MODULE RENDER ERROR]", this.props.label, error, info?.componentStack);
+  }
+  render() {
+    if (this.state.error) {
+      return (
+        <section style={{ margin: 24, padding: 24, border: "1px solid #b45309", borderRadius: 12, background: "#fff8ed", color: "#251b12" }}>
+          <h2 style={{ marginTop: 0 }}>Module failed to render</h2>
+          <p><strong>Module:</strong> {this.props.label}</p>
+          <p>The app shell is running, but this module raised a render error. Please send this diagnostic to support.</p>
+          <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", padding: 12, background: "#241f1a", color: "#fff", borderRadius: 8, fontSize: 12 }}>{String(this.state.error?.stack || this.state.error)}{"\\n\\n"}{this.state.componentStack}</pre>
+          <button onClick={() => this.setState({ error: null, componentStack: "" })}>Retry module</button>
+        </section>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 function readSavedNavigation() {
   const params = new URLSearchParams(window.location.search);
   const saved = (() => {
@@ -280,6 +308,7 @@ function App() {
       {!sidebarOpen && <button className="mobile-sidebar-reopen" type="button" onClick={() => setSidebarOpen(true)} aria-label="Open navigation menu"><Menu size={19} /><span>Menu</span></button>}
       <main className="main-area">
 <div className="content">
+          <ModuleErrorBoundary label={`${activeSection} / ${activeModule}`}>
           {activeSection === "overview" ? (
             <ExecutiveDashboard onNavigate={(id, module) => { const section = sections.find(x => x.id === id); if (section) chooseModule(section, module || section.groups[0][0]); }} />
           ) : (
@@ -308,6 +337,7 @@ function App() {
               </>}
             </>
           )}
+          </ModuleErrorBoundary>
           <footer className="footer"><span>BURGR LABB · BUSINESS OPERATIONS</span><span>FOUNDATION BUILD · 0.1.0</span></footer>
         </div>
       </main>
