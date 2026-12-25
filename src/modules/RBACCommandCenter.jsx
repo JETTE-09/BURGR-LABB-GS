@@ -1,11 +1,11 @@
 import React,{useEffect,useMemo,useState} from "react";
 import {collection,doc,getDoc,onSnapshot,serverTimestamp,setDoc} from "firebase/firestore";
 import {auth,db} from "../firebase";
-import { STORE_ID } from "../config/store";
+import { STORE_ID, STORE_ROOT } from "../config/store";
 import {Search,ShieldCheck,Users,KeyRound,LockKeyhole,Save,RefreshCw,ChevronRight,FileText,GitCompare,Plus,Download,AlertTriangle,Eye,EyeOff,Settings2} from "lucide-react";
 import "./rbac-command-center.css";
 
-const ROOT = ["stores", STORE_ID];
+const ROOT = STORE_ROOT;
 const TABS=["Roles & Matrix","Manager PIN & Approval Rules","User-Specific Overrides","Field-Level Visibility","Session & Device Locks"];
 const GROUPS=[
  ["OPERATIONS",["Point of Sale (POS)","Order Queue & Requests","Kitchen Display (KDS)","Prep & Batch Lists","Recent Orders & Receipts","Tables & Floor Plan","Reservations"]],
