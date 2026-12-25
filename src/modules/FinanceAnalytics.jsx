@@ -8,7 +8,6 @@ import {
 } from "../services/financeTransactions";
 import { auth, db } from "../firebase";
 import FinanceReports from "./FinanceReports";
-import AccountingTax from "./AccountingTax";
 import {
   Activity, ArrowDownRight, ArrowUpRight, CalendarDays,
   ClipboardList, FileText, Plus, Receipt, RefreshCw, Wallet
@@ -39,7 +38,7 @@ function CountFields({value, onChange, prefix}) {
 }
 const countTotal = counts => DENOMS.reduce((sum,d) => sum + d * Math.max(0,Number(counts[d]) || 0),0);
 
-export default function FinanceAnalytics({initialTab = "accounting"}) {
+export default function FinanceAnalytics({initialTab = "business"}) {
   const [tab,setTab] = useState(initialTab);
   useEffect(() => { setTab(initialTab); }, [initialTab]);
   const [sales,setSales] = useState([]);
@@ -320,13 +319,6 @@ export default function FinanceAnalytics({initialTab = "accounting"}) {
     {error && <div className="fa-alert error">{error}</div>}
     {message && <div className="fa-alert success">{message}</div>}
     {loading && <p className="fa-empty">Loading finance records…</p>}
-
-    {tab==="accounting" && <AccountingTax
-      ledgerTransactions={ledgerTransactions} ledgerAdjustments={ledgerAdjustments}
-      expenses={expenses} bills={bills} inventory={inventory}
-      sessions={sessions} movements={movements} safeBalance={safeBalance}
-      financeAccess={financeAccess}
-    />}
 
     {tab==="business" && <>
       <div className="fa-toolbar"><label>Reporting period</label><select value={range} onChange={e=>setRange(e.target.value)}><option value="today">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="all">All recorded dates</option></select><span>{period}</span></div>
