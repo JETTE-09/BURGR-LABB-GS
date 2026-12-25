@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
 import { doc, getDoc, setDoc, collection, getDocs, onSnapshot } from "firebase/firestore";
-import { updateOrderStatusTransaction } from "../src/services/orderTransactions.js";
+import { updateOrderStatusTransaction, updateKitchenItemStateTransaction } from "../src/services/orderTransactions.js";
 
 const projectId = "burgr-labb-gs";
 const store = "burgr-labb";
@@ -24,6 +24,15 @@ before(async () => {
       permissions: Object.fromEntries(
         ["sales","kitchen","guests","inventory","purchasing","finance","workforce","admin"]
           .map(x => [x, { read: true, write: true, manage: true, auditRead: true }])
+      )
+    });
+  });
+  await env.withSecurityRulesDisabled(async ctx => {
+    await setDoc(doc(ctx.firestore(), `stores/${store}/members/cashier`), {
+      active: true, role: "cashier",
+      permissions: Object.fromEntries(
+        ["sales", "kitchen", "inventory", "guests", "admin"]
+          .map(x => [x, { read: true, write: true, manage: false, auditRead: true }])
       )
     });
   });
@@ -61,6 +70,39 @@ async function fixture({ mode = "made_to_order", recipe = [{ ingredientId: "bun"
     await setDoc(doc(admin, `${base}/kitchen/${id}`), { status });
   });
   return { db, id, base, ingredientId };
+}
+
+
+
+async function cashierFixture({ status = "new", quantity = 1 } = {}) {
+  const f = await fixture({ status, quantity, stock: 10 });
+  const createdAt = new Date("2026-12-25T00:00:00.000Z");
+  const metadata = {
+    createdAt, createdBy: "cashier", updatedAt: createdAt, updatedBy: "cashier",
+    actorUid: "cashier", sourceModule: "pos", schemaVersion: 1, storeId: store
+  };
+  await env.withSecurityRulesDisabled(async ctx => {
+    const admin = ctx.firestore();
+    const salesRef = doc(admin, `${f.base}/sales/${f.id}`);
+    const kitchenRef = doc(admin, `${f.base}/kitchen/${f.id}`);
+    const menuRef = doc(admin, `${f.base}/inventory/burger`);
+    const ingredientRef = doc(admin, `${f.base}/inventory/${f.ingredientId}`);
+    const items = [{
+      id: "burger", productId: "burger", name: "Classic Burger", quantity,
+      stockMode: "made_to_order",
+      recipe: [{ ingredientId: f.ingredientId, quantity: 1, unit: "piece" }]
+    }];
+    await setDoc(salesRef, {
+      orderNumber: f.id, status, items, total: 50 * quantity, ...metadata
+    }, { merge: true });
+    await setDoc(kitchenRef, {
+      orderNumber: f.id, salesOrderId: f.id, status, items,
+      total: 50 * quantity, ...metadata
+    }, { merge: true });
+    await setDoc(menuRef, { ...metadata }, { merge: true });
+    await setDoc(ingredientRef, { ...metadata }, { merge: true });
+  });
+  return { ...f, db: env.authenticatedContext("cashier").firestore() };
 }
 
 async function complete(f) {
@@ -199,3 +241,57 @@ test("sales and kitchen listeners receive the same committed order lifecycle upd
   assert.equal(kitchen.updatedBy, "manager");
   assert.equal(sales.actorUid, kitchen.actorUid);
 }, { timeout: 15000 });
+
+
+test("cashier KDS item updates and order lifecycle stay synchronized across Sales and Kitchen", async () => {
+  const f = await cashierFixture({ status: "new", quantity: 1 });
+  await updateOrderStatusTransaction({
+    db: f.db, store, orderId: f.id, status: "preparing", actorUid: "cashier"
+  });
+  const cooking = await updateKitchenItemStateTransaction({
+    db: f.db, store, orderId: f.id, index: 0, status: "cooking",
+    actorUid: "cashier", station: "Grill"
+  });
+  assert.equal(cooking.status, "preparing");
+  const done = await updateKitchenItemStateTransaction({
+    db: f.db, store, orderId: f.id, index: 0, status: "done",
+    actorUid: "cashier", station: "Grill"
+  });
+  assert.equal(done.status, "ready");
+
+  const sales = await read(f, `sales/${f.id}`);
+  const kitchen = await read(f, `kitchen/${f.id}`);
+  assert.equal(sales.status, "ready");
+  assert.equal(kitchen.status, "ready");
+  assert.equal(kitchen.kdsItemStates["0"].status, "done");
+  assert.equal(kitchen.kdsItemStates["0"].station, "Grill");
+  assert.equal(sales.updatedBy, "cashier");
+  assert.equal(kitchen.updatedBy, "cashier");
+  assert.deepEqual(sales.items, kitchen.items);
+
+  await updateOrderStatusTransaction({
+    db: f.db, store, orderId: f.id, status: "completed", actorUid: "cashier"
+  });
+  assert.equal((await read(f, `sales/${f.id}`)).status, "completed");
+  assert.equal((await read(f, `kitchen/${f.id}`)).status, "completed");
+  assert.equal((await read(f, `inventory/${f.ingredientId}`)).stockOnHand, 9);
+  const movements = await getDocs(collection(f.db, `${f.base}/inventory/${f.ingredientId}/movements`));
+  assert.equal(movements.size, 1);
+  assert.equal(movements.docs[0].id, `sale_${f.id}`);
+  assert.equal(movements.docs[0].data().productId, "bun");
+}, { timeout: 15000 });
+
+test("cashier can reject a new order with a synchronized terminal status", async () => {
+  const f = await cashierFixture({ status: "new", quantity: 1 });
+  await updateOrderStatusTransaction({
+    db: f.db, store, orderId: f.id, status: "rejected", actorUid: "cashier",
+    extraFields: { rejectionReason: "Kitchen overloaded" }
+  });
+  const sales = await read(f, `sales/${f.id}`);
+  const kitchen = await read(f, `kitchen/${f.id}`);
+  assert.equal(sales.status, "rejected");
+  assert.equal(kitchen.status, "rejected");
+  assert.equal(sales.rejectedBy, "cashier");
+  assert.equal(sales.rejectionReason, "Kitchen overloaded");
+  assert.equal((await read(f, `inventory/${f.ingredientId}`)).stockOnHand, 10);
+});
