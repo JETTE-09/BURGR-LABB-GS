@@ -2,26 +2,7 @@ import {
   collection, doc, runTransaction, serverTimestamp
 } from "firebase/firestore";
 import { resolveBranchIdentity } from "../config/branch.js";
-
-const attendanceStatus = {
-  clock_in: "working",
-  break_start: "break",
-  break_end: "working",
-  clock_out: "out"
-};
-
-const attendanceTransitions = {
-  out: ["clock_in"],
-  working: ["break_start", "clock_out"],
-  break: ["break_end"]
-};
-
-export const payrollTransitions = {
-  "Draft": ["Review Exceptions", "Approved"],
-  "Review Exceptions": ["Draft", "Approved"],
-  "Approved": ["Review Exceptions", "Paid"],
-  "Paid": []
-};
+import { ATTENDANCE_STATUS_BY_EVENT, ATTENDANCE_TRANSITIONS, PAYROLL_TRANSITIONS } from "../config/transactionLifecycle.js";
 
 export async function recordAttendanceTransaction({
   db, store, employeeUid, employeeName, type, note = "", actorUid
@@ -29,7 +10,7 @@ export async function recordAttendanceTransaction({
   if (!employeeUid || !actorUid || employeeUid !== actorUid) {
     throw new Error("Attendance can only be recorded by the signed-in employee.");
   }
-  if (!Object.hasOwn(attendanceStatus, type)) {
+  if (!Object.hasOwn(ATTENDANCE_STATUS_BY_EVENT, type)) {
     throw new Error("Invalid attendance event.");
   }
 
@@ -43,11 +24,11 @@ export async function recordAttendanceTransaction({
     const stateSnap = await tx.get(stateRef);
     const current = stateSnap.exists() ? stateSnap.data().status : "out";
 
-    if (!attendanceTransitions[current]?.includes(type)) {
+    if (!ATTENDANCE_TRANSITIONS[current]?.includes(type)) {
       throw new Error(`Cannot record ${type.replaceAll("_", " ")} while status is ${current}.`);
     }
 
-    const next = attendanceStatus[type];
+    const next = ATTENDANCE_STATUS_BY_EVENT[type];
     tx.set(eventRef, {
       employeeUid, employeeName: employeeName || employeeUid,
       type, note: String(note).trim(),
@@ -69,7 +50,7 @@ export async function recordAttendanceTransaction({
 export async function updatePayrollStatusTransaction({
   db, store, runId, status, actorUid
 }) {
-  if (!runId || !actorUid || !Object.hasOwn(payrollTransitions, status)) {
+  if (!runId || !actorUid || !Object.hasOwn(PAYROLL_TRANSITIONS, status)) {
     throw new Error("Invalid payroll status request.");
   }
 
@@ -81,7 +62,7 @@ export async function updatePayrollStatusTransaction({
 
     const current = snap.data().status || "Draft";
     if (current === status) return "unchanged";
-    if (!payrollTransitions[current]?.includes(status)) {
+    if (!PAYROLL_TRANSITIONS[current]?.includes(status)) {
       throw new Error(`Payroll cannot move from ${current} to ${status}.`);
     }
 
