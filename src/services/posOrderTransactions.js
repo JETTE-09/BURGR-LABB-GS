@@ -203,6 +203,7 @@ export async function createPosOrderTransaction({
       guest = guestSnapshot.data();
     }
 
+    const evaluationTime = new Date();
     const now = serverTimestamp();
     const itemSnapshots = [];
     for (const line of cart) {
@@ -283,13 +284,13 @@ export async function createPosOrderTransaction({
       ? { ...DEFAULT_TAX_CONFIG, ...taxSnapshot.data() } : DEFAULT_TAX_CONFIG;
     const promotionPricing = calculateOrderPricing({
       items: itemSnapshots, promotions, selectedPromotionIds, channel,
-      guestId: guest?.id || guestId || "", now, taxConfig
+      guestId: guest?.id || guestId || "", now: evaluationTime, taxConfig
     });
     if (voucher) {
       const validation = validateVoucher(voucher, {
         subtotal: promotionPricing.netCustomerSubtotal,
         guestId: guest?.id || guestId || null,
-        now: new Date()
+        now: evaluationTime
       });
       if (!validation.valid) throw new Error(validation.reason);
       if (promotionPricing.appliedPromotions.length &&
@@ -298,7 +299,7 @@ export async function createPosOrderTransaction({
       }
       if (calculateOrderPricing({
         items: itemSnapshots, promotions, selectedPromotionIds, voucher,
-        channel, guestId: guest?.id || guestId || "", now, taxConfig
+        channel, guestId: guest?.id || guestId || "", now: evaluationTime, taxConfig
       }).voucherDiscount <= 0) {
         throw new Error("Promo code does not provide a valid discount.");
       }
@@ -312,7 +313,7 @@ export async function createPosOrderTransaction({
     }
     const pricing = calculateOrderPricing({
       items: itemSnapshots, promotions, selectedPromotionIds, voucher,
-      channel, guestId: guest?.id || guestId || "", now, taxConfig
+      channel, guestId: guest?.id || guestId || "", now: evaluationTime, taxConfig
     });
     const orderNumber = "BL-" + salesRef.id.slice(-8).toUpperCase();
     const metadata = buildRecordMetadata({ actorUid: actor, timestamp: now });
