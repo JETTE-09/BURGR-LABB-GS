@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import "./sales-kitchen-layout.css";
 import { auth, db } from "../firebase";
+import { STORE_ID } from "../config/store";
 import {
   collection, doc, onSnapshot, writeBatch, serverTimestamp, runTransaction, updateDoc
 } from "firebase/firestore";
@@ -12,7 +13,7 @@ import {
   RefreshCw, ClipboardList, Search
 } from "lucide-react";
 
-const STORE = "burgr-labb";
+const STORE = STORE_ID;
 const money = n => "₱" + Number(n || 0).toFixed(2);
 const timeOf = value => value?.toDate
   ? value.toDate().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
