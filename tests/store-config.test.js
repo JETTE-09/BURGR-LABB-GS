@@ -434,6 +434,11 @@ test("Recent Orders settles payments against the Sales record instead of inferri
   const recent = readFileSync(join(process.cwd(), "src/modules/RecentOrdersReceipts.jsx"), "utf8");
   const ledger = readFileSync(join(process.cwd(), "src/services/salesLedgerTransactions.js"), "utf8");
   assert.match(recent, /postSaleToLedger/);
+  assert.match(recent, /postSaleRefundTransaction/);
+  assert.match(recent, /paymentStatusLabel/);
+  assert.match(ledger, /postSaleRefundTransaction/);
+  assert.match(ledger, /cash_refund/);
+  assert.match(ledger, /cashRefunds/);
   assert.match(recent, /paymentStatus/);
   assert.match(recent, /const settled=o=>\["paid","settled"\]/);
   assert.match(recent, /amountDue\?\?o\?\.total/);
