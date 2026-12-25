@@ -428,3 +428,16 @@ test("SalesKitchen uses shared POS pricing, recipe and order lifecycle services"
   assert.match(ledger, /customerTaxAmount/);
   assert.match(ledger, /netRevenue/);
 });
+
+
+test("Recent Orders settles payments against the Sales record instead of inferring payment from kitchen completion", () => {
+  const recent = readFileSync(join(process.cwd(), "src/modules/RecentOrdersReceipts.jsx"), "utf8");
+  const ledger = readFileSync(join(process.cwd(), "src/services/salesLedgerTransactions.js"), "utf8");
+  assert.match(recent, /postSaleToLedger/);
+  assert.match(recent, /paymentStatus/);
+  assert.match(recent, /const settled=o=>\["paid","settled"\]/);
+  assert.match(recent, /amountDue\?\?o\?\.total/);
+  assert.match(ledger, /paymentStatus: "paid"/);
+  assert.match(ledger, /tx\.update\(saleRef/);
+  assert.match(ledger, /changeGiven/);
+});
