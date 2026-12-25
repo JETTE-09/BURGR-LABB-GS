@@ -3,7 +3,7 @@ name: BURGR LABB CI and Environment Deploy
 
 on:
   push:
-    branches: [main, feature/cash-management-upgrade, feature/audit-log-upgrade, feature/pos-fast-order-controls, feature/order-queue-requests, feature/kds-station-routing, feature/prep-batch-lists, feature/recent-orders-receipts, feature/executive-dashboard-upgrade, feature/pos-three-column-redesign, feature/remove-pos-module, feature/new-pos-two-column-modal, feature/order-queue-command-center, feature/kds-kitchen-command-center, feature/prep-batch-command-center, feature/recent-orders-command-center, feature/reservations-command-center, feature/customers-command-center, feature/loyalty-command-center, feature/promotions-discounts-command-center, feature/products-menu-catalog-command-center, feature/recipes-costing-command-center, feature/inventory-stocktakes-command-center, feature/waste-spoilage-command-center, feature/suppliers-command-center, feature/purchasing-grn-command-center, feature/cash-management-command-center, feature/transactions-sales-ledger-command-center, feature/expenses-payables-command-center, feature/accounting-tax-command-center, feature/business-report-performance-workbench, feature/audit-forensics-workbench, feature/global-design-system, feature/tables-floor-command-center-refresh, feature/global-module-consistency, feature/core-system-integration, feature/section-2-pos-sales-kitchen-integration, feature/section-2-kds-live-feed-integration, feature/section-2-order-status-sync, feature/section-2-recipe-inventory-integrity]
+    branches: [main, feature/cash-management-upgrade, feature/audit-log-upgrade, feature/pos-fast-order-controls, feature/order-queue-requests, feature/kds-station-routing, feature/prep-batch-lists, feature/recent-orders-receipts, feature/executive-dashboard-upgrade, feature/pos-three-column-redesign, feature/remove-pos-module, feature/new-pos-two-column-modal, feature/order-queue-command-center, feature/kds-kitchen-command-center, feature/prep-batch-command-center, feature/recent-orders-command-center, feature/reservations-command-center, feature/customers-command-center, feature/loyalty-command-center, feature/promotions-discounts-command-center, feature/products-menu-catalog-command-center, feature/recipes-costing-command-center, feature/inventory-stocktakes-command-center, feature/waste-spoilage-command-center, feature/suppliers-command-center, feature/purchasing-grn-command-center, feature/cash-management-command-center, feature/transactions-sales-ledger-command-center, feature/expenses-payables-command-center, feature/accounting-tax-command-center, feature/business-report-performance-workbench, feature/audit-forensics-workbench, feature/global-design-system, feature/tables-floor-command-center-refresh, feature/global-module-consistency, feature/core-system-integration, feature/section-2-pos-sales-kitchen-integration, feature/section-2-kds-live-feed-integration, feature/section-2-order-status-sync, feature/section-2-recipe-inventory-integrity, feature/section-3-menu-inventory-purchasing]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -38,6 +38,8 @@ jobs:
         run: npm run test:rules:emulator
       - name: Workforce transaction and audit tests
         run: npm run test:workforce
+      - name: Inventory stocktake transaction and audit tests
+        run: npm run test:inventory-stocktakes
       - name: Loyalty tests
         run: npm run test:loyalty
       - name: Loyalty rule unit tests
@@ -66,7 +68,7 @@ jobs:
           VITE_FIREBASE_APP_ID: "1:614556938784:web:08130edcab957eee6f0245"
 
       - name: Publish Section 1 integration progress
-        if: (github.ref == 'refs/heads/feature/core-system-integration' || github.ref == 'refs/heads/feature/section-2-pos-sales-kitchen-integration' || github.ref == 'refs/heads/feature/section-2-kds-live-feed-integration' || github.ref == 'refs/heads/feature/section-2-order-status-sync' || github.ref == 'refs/heads/feature/section-2-recipe-inventory-integrity') && github.event_name != 'pull_request'
+        if: (github.ref == 'refs/heads/feature/core-system-integration' || github.ref == 'refs/heads/feature/section-2-pos-sales-kitchen-integration' || github.ref == 'refs/heads/feature/section-2-kds-live-feed-integration' || github.ref == 'refs/heads/feature/section-2-order-status-sync' || github.ref == 'refs/heads/feature/section-2-recipe-inventory-integrity' || github.ref == 'refs/heads/feature/section-3-menu-inventory-purchasing') && github.event_name != 'pull_request'
         run: |
           cat >> "$GITHUB_STEP_SUMMARY" <<'EOF'
           ## BURGR LABB — Integration progress
@@ -118,6 +120,23 @@ jobs:
 
           EOF
 
+
+      - name: Publish Section 3 integration progress
+        if: github.ref == 'refs/heads/feature/section-3-menu-inventory-purchasing' && github.event_name != 'pull_request'
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<'EOF'
+          ## BURGR LABB — Master Integration Progress Tracker
+
+          **Section 3: Menu, Inventory & Purchasing**  
+          **Verified: 0 / 10 requirements**  
+          **Overall tracker: 19 / 109 requirements**
+
+          Stocktake approval transaction, stale-count protection, unit/conversion validation, inventory movement posting and immutable audit-event emulator tests are included in this verification run. The remaining menu/recipe, reorder-to-purchasing, PO-to-supplier, GRN-to-stock, waste-to-ledger and valuation checks remain pending until end-to-end evidence is available.
+
+          - [Open this workflow run](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
+          - [Open Section 3 pull request](https://github.com/${{ github.repository }}/pull/58)
+          - [Open development PWA](https://burgr-labb-gs.web.app)
+          EOF
 
   deploy-development:
     if: github.event_name == 'push' && (github.ref == 'refs/heads/feature/cash-management-upgrade' || github.ref == 'refs/heads/feature/audit-log-upgrade' || github.ref == 'refs/heads/feature/pos-fast-order-controls' || github.ref == 'refs/heads/feature/order-queue-requests' || github.ref == 'refs/heads/feature/kds-station-routing' || github.ref == 'refs/heads/feature/prep-batch-lists' || github.ref == 'refs/heads/feature/recent-orders-receipts' || github.ref == 'refs/heads/feature/executive-dashboard-upgrade' || github.ref == 'refs/heads/feature/pos-three-column-redesign' || github.ref == 'refs/heads/feature/remove-pos-module' || github.ref == 'refs/heads/feature/new-pos-two-column-modal' || github.ref == 'refs/heads/feature/order-queue-command-center' || github.ref == 'refs/heads/feature/kds-kitchen-command-center' || github.ref == 'refs/heads/feature/prep-batch-command-center' || github.ref == 'refs/heads/feature/recent-orders-command-center' || github.ref == 'refs/heads/feature/reservations-command-center' || github.ref == 'refs/heads/feature/customers-command-center' || github.ref == 'refs/heads/feature/loyalty-command-center' || github.ref == 'refs/heads/feature/promotions-discounts-command-center' || github.ref == 'refs/heads/feature/products-menu-catalog-command-center' || github.ref == 'refs/heads/feature/recipes-costing-command-center' || github.ref == 'refs/heads/feature/inventory-stocktakes-command-center' || github.ref == 'refs/heads/feature/waste-spoilage-command-center' || github.ref == 'refs/heads/feature/suppliers-command-center' || github.ref == 'refs/heads/feature/purchasing-grn-command-center' || github.ref == 'refs/heads/feature/cash-management-command-center' || github.ref == 'refs/heads/feature/transactions-sales-ledger-command-center' || github.ref == 'refs/heads/feature/expenses-payables-command-center' || github.ref == 'refs/heads/feature/accounting-tax-command-center' || github.ref == 'refs/heads/feature/business-report-performance-workbench' || github.ref == 'refs/heads/feature/audit-forensics-workbench' || github.ref == 'refs/heads/feature/global-design-system' || github.ref == 'refs/heads/feature/tables-floor-command-center-refresh' || github.ref == 'refs/heads/feature/global-module-consistency' || github.ref == 'refs/heads/feature/core-system-integration' || github.ref == 'refs/heads/feature/section-2-pos-sales-kitchen-integration' || github.ref == 'refs/heads/feature/section-2-kds-live-feed-integration' || github.ref == 'refs/heads/feature/section-2-order-status-sync' || github.ref == 'refs/heads/feature/section-2-recipe-inventory-integrity')
