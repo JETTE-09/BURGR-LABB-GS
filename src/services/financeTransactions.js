@@ -1,7 +1,7 @@
 import {
   collection, doc, getDocs, runTransaction, serverTimestamp
 } from "firebase/firestore";
-import { resolveBranchIdentity } from "../config/branch";
+import { resolveBranchIdentity } from "../config/branch.js";
 
 const round = value => Number(Number(value || 0).toFixed(2));
 const clean = value => String(value || "").trim();
