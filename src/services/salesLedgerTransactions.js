@@ -313,7 +313,7 @@ export async function postSaleRefundTransaction({
     if (original.status !== "completed") throw new Error("Only a completed, posted sale can be refunded or voided.");
     if (!(sale.paymentStatus === "paid" || sale.paymentStatus === "partially_refunded" || sale.ledgerRecordId))
       throw new Error("Only a paid sale can be refunded or voided.");
-    if (["refunded", "voided"].includes(String(sale.paymentStatus || sale.refundStatus || "").toLowerCase()))
+    if (["refunded", "voided"].includes(String(sale.refundStatus || sale.paymentStatus || "").toLowerCase()))
       throw new Error("This sale has already been fully refunded or voided.");
 
     const due = money(sale.amountDue ?? original.amountDue ?? sale.total ?? original.total, "Original amount due");
@@ -329,7 +329,7 @@ export async function postSaleRefundTransaction({
     const ratioBefore = priorRefunded / due, ratioAfter = newRefunded / due;
     const reversal = base => round(round(Number(base || 0) * ratioAfter) - round(Number(base || 0) * ratioBefore));
     const netSalesReversal = reversal(original.netSales ?? original.netRevenue);
-    const outputVatReversal = reversal(original.outputVat ?? original.taxBreakdown?.outputVat ?? original.taxBreakdown?.vatAmount);
+    const outputVatReversal = reversal(original.outputVat ?? original.taxBreakdown?.outputVat ?? original.taxBreakdown?.outputVAT ?? original.taxBreakdown?.vatAmount);
     const customerTaxReversal = reversal(original.customerTaxAmount);
     const grossSalesReversal = reversal(original.grossSales);
     const discountReversal = reversal(original.discountAmount);
