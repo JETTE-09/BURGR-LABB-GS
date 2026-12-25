@@ -1,5 +1,6 @@
 import { assertStoreId } from "../config/store.js";
 import { resolveEntityId } from "../config/recordIdentity.js";
+import { buildAuditRecord } from "./auditRecords.js";
 import {
   collection, doc, runTransaction, serverTimestamp
 } from "firebase/firestore";
@@ -149,12 +150,12 @@ export async function postSaleToLedger({
       updatedAt: serverTimestamp()
     });
     const auditRef = doc(collection(db, `stores/${store}/auditLogs`));
-    tx.set(auditRef, {
+    tx.set(auditRef, buildAuditRecord({
       action:"sale_posted_to_immutable_ledger", entityType:"sales_transaction",
       entityId:id, actorUid, terminalId, shiftId:shiftId||null,
       details:{documentNumber:header.ledgerDocumentNumber, grossSales, netSales, tenderTotal},
       createdAt:serverTimestamp()
-    });
+    }));
     result = {id, documentNumber:header.ledgerDocumentNumber, documentSequence:documentNumber};
   });
   return result;
@@ -186,11 +187,11 @@ export async function appendLedgerCorrection({
       createdBy:actorUid, createdAt:serverTimestamp(), schemaVersion:1
     });
     const auditRef = doc(collection(db, `stores/${store}/auditLogs`));
-    tx.set(auditRef, {
+    tx.set(auditRef, buildAuditRecord({
       action:`sales_ledger_${type}`, entityType:"sales_ledger_adjustment",
       entityId:correctionRef.id, actorUid, details:{transactionId,amount:value,reason:text(reason)},
       createdAt:serverTimestamp()
-    });
+    }));
   });
   return correctionRef.id;
 }
