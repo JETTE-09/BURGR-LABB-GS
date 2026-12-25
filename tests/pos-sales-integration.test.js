@@ -25,10 +25,15 @@ before(async () => {
     }
   });
   await env.withSecurityRulesDisabled(async context => {
-    await setDoc(doc(context.firestore(), `stores/${store}/members/cashier`), {
+    const admin = context.firestore();
+    await setDoc(doc(admin, `stores/${store}/members/cashier`), {
       active: true,
       role: "cashier",
       permissions: cashierPermissions
+    });
+    await setDoc(doc(admin, `stores/${store}/inventory/bun`), {
+      name: "Bun", recordType: "raw_material", active: true,
+      unit: "piece", costPrice: 5, stockOnHand: 100
     });
   });
 });
@@ -175,3 +180,122 @@ test("new POS orders appear on the live Kitchen Display Firestore feed", async (
   assert.equal(ticket.data.items[0].addOns[0].quantity, 2);
   assert.deepEqual(ticket.data.items[0].removals, ["Onions"]);
 }, { timeout: 15000 });
+
+
+test("POS snapshots a validated flattened BOM from nested sub-recipes", async () => {
+  const productId = await fixture({ price: 80 });
+  await env.withSecurityRulesDisabled(async context => {
+    const admin = context.firestore();
+    await setDoc(doc(admin, `stores/${store}/inventory/sauce-base`), {
+      name: "Sauce Base", recordType: "raw_material", active: true,
+      unit: "ml", costPrice: 0.5, stockOnHand: 100
+    });
+    await setDoc(doc(admin, `stores/${store}/inventory/sauce-prep`), {
+      name: "Sauce Prep", recordType: "sub_recipe", active: true,
+      stockMode: "made_to_order", unit: "portion",
+      recipe: [{ ingredientId: "sauce-base", quantity: 2, unit: "ml", role: "Core" }],
+      recipeVersionId: "sauce-v3", recipeVersionNumber: 3
+    });
+    await setDoc(doc(admin, `stores/${store}/inventory/${productId}`), {
+      recipe: [
+        { ingredientId: "bun", quantity: 1, unit: "piece", role: "Core" },
+        { ingredientId: "sauce-prep", quantity: 1, unit: "portion", role: "Sauce" }
+      ],
+      recipeVersionId: "burger-v4", recipeVersionNumber: 4, recipeYieldUnit: "portion"
+    }, { merge: true });
+  });
+  const db = env.authenticatedContext("cashier").firestore();
+  const result = await createPosOrderTransaction({
+    db, store, actorUid: "cashier", channel: "Takeout",
+    cart: [{ id: productId, quantity: 1 }]
+  });
+  const sales = (await getDoc(doc(db, `stores/${store}/sales/${result.orderId}`))).data();
+  const recipe = sales.items[0].recipe;
+  assert.deepEqual(recipe.map(line => line.ingredientId).sort(), ["bun", "sauce-base"]);
+  assert.equal(recipe.find(line => line.ingredientId === "sauce-base").quantity, 2);
+  assert.equal(sales.items[0].recipeComponents.some(line => line.ingredientId === "sauce-prep"), true);
+  assert.equal(sales.items[0].recipeVersionId, "burger-v4");
+  assert.equal(sales.items[0].recipeVersionNumber, 4);
+  assert.equal(sales.items[0].recipeCostSnapshot, 6);
+});
+
+test("POS rejects missing, inactive, mismatched-unit and circular recipe links", async () => {
+  const productId = await fixture({ price: 50 });
+  const db = env.authenticatedContext("cashier").firestore();
+  await env.withSecurityRulesDisabled(async context => {
+    const admin = context.firestore();
+    await setDoc(doc(admin, `stores/${store}/inventory/${productId}`), {
+      recipe: [{ ingredientId: "missing-component", quantity: 1, unit: "piece" }]
+    }, { merge: true });
+  });
+  await assert.rejects(() => createPosOrderTransaction({
+    db, store, actorUid: "cashier", channel: "Takeout", cart: [{ id: productId, quantity: 1 }]
+  }), /no longer exists/);
+
+  await env.withSecurityRulesDisabled(async context => {
+    const admin = context.firestore();
+    await setDoc(doc(admin, `stores/${store}/inventory/inactive-bun`), {
+      name: "Inactive Bun", recordType: "raw_material", active: false, unit: "piece", stockOnHand: 10
+    });
+    await setDoc(doc(admin, `stores/${store}/inventory/${productId}`), {
+      recipe: [{ ingredientId: "inactive-bun", quantity: 1, unit: "piece" }]
+    }, { merge: true });
+  });
+  await assert.rejects(() => createPosOrderTransaction({
+    db, store, actorUid: "cashier", channel: "Takeout", cart: [{ id: productId, quantity: 1 }]
+  }), /inactive/);
+
+  await env.withSecurityRulesDisabled(async context => {
+    const admin = context.firestore();
+    await setDoc(doc(admin, `stores/${store}/inventory/${productId}`), {
+      recipe: [{ ingredientId: "bun", quantity: 1, unit: "kg" }]
+    }, { merge: true });
+  });
+  await assert.rejects(() => createPosOrderTransaction({
+    db, store, actorUid: "cashier", channel: "Takeout", cart: [{ id: productId, quantity: 1 }]
+  }), /unit/);
+
+  await env.withSecurityRulesDisabled(async context => {
+    const admin = context.firestore();
+    await setDoc(doc(admin, `stores/${store}/inventory/sub-a`), {
+      name: "Sub A", recordType: "sub_recipe", active: true, stockMode: "made_to_order",
+      unit: "portion", recipe: [{ ingredientId: "sub-b", quantity: 1, unit: "portion" }]
+    });
+    await setDoc(doc(admin, `stores/${store}/inventory/sub-b`), {
+      name: "Sub B", recordType: "sub_recipe", active: true, stockMode: "made_to_order",
+      unit: "portion", recipe: [{ ingredientId: "sub-a", quantity: 1, unit: "portion" }]
+    });
+    await setDoc(doc(admin, `stores/${store}/inventory/${productId}`), {
+      recipe: [{ ingredientId: "sub-a", quantity: 1, unit: "portion" }]
+    }, { merge: true });
+  });
+  await assert.rejects(() => createPosOrderTransaction({
+    db, store, actorUid: "cashier", channel: "Takeout", cart: [{ id: productId, quantity: 1 }]
+  }), /circular/);
+});
+
+
+test("POS snapshots stocked sub-recipes as prep inventory components", async () => {
+  const productId = await fixture({ price: 90 });
+  await env.withSecurityRulesDisabled(async context => {
+    const admin = context.firestore();
+    await setDoc(doc(admin, `stores/${store}/inventory/prepared-patty`), {
+      name: "Prepared Patty", recordType: "sub_recipe", active: true,
+      stockMode: "stocked", unit: "portion", stockOnHand: 5
+    });
+    await setDoc(doc(admin, `stores/${store}/inventory/${productId}`), {
+      recipe: [{ ingredientId: "prepared-patty", quantity: 2, unit: "portion" }]
+    }, { merge: true });
+  });
+  const db = env.authenticatedContext("cashier").firestore();
+  const result = await createPosOrderTransaction({
+    db, store, actorUid: "cashier", channel: "Takeout",
+    cart: [{ id: productId, quantity: 1 }]
+  });
+  const sales = (await getDoc(doc(db, `stores/${store}/sales/${result.orderId}`))).data();
+  assert.equal(sales.items[0].recipe.length, 1);
+  assert.equal(sales.items[0].recipe[0].ingredientId, "prepared-patty");
+  assert.equal(sales.items[0].recipe[0].recordType, "sub_recipe");
+  assert.equal(sales.items[0].recipe[0].stockMode, "stocked");
+  assert.equal(sales.items[0].recipe[0].quantity, 2);
+});

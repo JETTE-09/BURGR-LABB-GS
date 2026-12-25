@@ -108,6 +108,66 @@ function roundMoney(value) {
   return Number(value.toFixed(2));
 }
 
+async function flattenRecipe(transaction, db, store, recipe, cache, path = [], multiplier = 1) {
+  if (!Array.isArray(recipe) || recipe.length === 0) {
+    throw new Error("A made-to-order item needs a published recipe.");
+  }
+  const flattened = [];
+  for (const line of recipe) {
+    const ingredientId = String(line?.ingredientId || "").trim();
+    const quantity = Number(line?.quantity);
+    if (!ingredientId || !Number.isFinite(quantity) || quantity <= 0) {
+      throw new Error("A recipe contains an invalid component or quantity.");
+    }
+    if (path.includes(ingredientId) || path.length >= 12) {
+      throw new Error("A circular or excessively deep sub-recipe was detected.");
+    }
+    let snapshot = cache.get(ingredientId);
+    if (!snapshot) {
+      snapshot = await transaction.get(doc(db, "stores", store, "inventory", ingredientId));
+      cache.set(ingredientId, snapshot);
+    }
+    if (!snapshot.exists()) throw new Error(`Recipe component no longer exists (${ingredientId}).`);
+    const component = snapshot.data();
+    if (component.active === false || !["raw_material", "sub_recipe"].includes(component.recordType)) {
+      throw new Error(`${component.name || ingredientId} is inactive or is not a valid recipe component.`);
+    }
+    const componentUnit = String(component.unit || "").trim();
+    const lineUnit = String(line.unit || "").trim();
+    if (!componentUnit || (lineUnit && lineUnit !== componentUnit)) {
+      throw new Error(`The recipe unit for ${component.name || ingredientId} does not match its inventory unit.`);
+    }
+    const rawCost = component.costPrice ?? component.unitCost ?? component.costPerUnit;
+    const unitCost = rawCost === null || rawCost === undefined || rawCost === ""
+      ? null : Number(rawCost);
+    if (unitCost !== null && (!Number.isFinite(unitCost) || unitCost < 0)) {
+      throw new Error(`The unit cost for ${component.name || ingredientId} is invalid.`);
+    }
+    const requiredQuantity = Number((multiplier * quantity).toFixed(6));
+    if (component.recordType === "raw_material" || component.stockMode === "stocked") {
+      flattened.push({
+        ingredientId,
+        ingredientName: component.name || line.ingredientName || ingredientId,
+        quantity: requiredQuantity,
+        unit: componentUnit,
+        unitCost,
+        role: line.role || "Core",
+        recordType: component.recordType,
+        ...(component.recordType === "sub_recipe" ? { stockMode: "stocked" } : {}),
+        sourceRecipePath: [...path, ingredientId]
+      });
+      continue;
+    }
+    if (!Array.isArray(component.recipe) || component.recipe.length === 0) {
+      throw new Error(`Sub-recipe ${component.name || ingredientId} has no published recipe.`);
+    }
+    flattened.push(...await flattenRecipe(
+      transaction, db, store, component.recipe, cache, [...path, ingredientId], requiredQuantity
+    ));
+  }
+  return flattened;
+}
+
 export async function createPosOrderTransaction({
   db, store, actorUid, cart, channel, customerName = "", guestId = "",
   tableNumber = "", queueReference = ""
@@ -142,7 +202,8 @@ export async function createPosOrderTransaction({
     }
 
     const now = serverTimestamp();
-    const itemSnapshots = cart.map(line => {
+    const itemSnapshots = [];
+    for (const line of cart) {
       const productId = String(line.id).trim();
       const quantity = Number(line.quantity);
       if (!Number.isInteger(quantity) || quantity <= 0) {
@@ -161,20 +222,23 @@ export async function createPosOrderTransaction({
       const unitPrice = roundMoney(basePrice + selections.modifierDelta + selections.addOnTotal);
       if (unitPrice < 0) throw new Error(`${name} has an invalid final price.`);
       const stockMode = product.stockMode === "stocked" ? "stocked" : "made_to_order";
-      const recipe = Array.isArray(product.recipe) ? product.recipe.map(row => ({
+      const recipeComponents = Array.isArray(product.recipe) ? product.recipe.map(row => ({
         ingredientId: row.ingredientId,
         ingredientName: row.ingredientName || "",
         quantity: Number(row.quantity),
         unit: row.unit || "",
-        unitCost: row.unitCost ?? null
+        unitCost: row.unitCost ?? null,
+        role: row.role || "Core"
       })) : [];
-      if (stockMode === "made_to_order" && (
-        recipe.length === 0 || recipe.some(row =>
-          !row.ingredientId || !Number.isFinite(row.quantity) || row.quantity <= 0
-        )
-      )) throw new Error(`${name} needs a valid recipe before it can be ordered.`);
+      const componentCache = new Map(products);
+      const recipe = stockMode === "made_to_order"
+        ? await flattenRecipe(transaction, db, store, recipeComponents, componentCache, [productId])
+        : [];
+      const recipeCostSnapshot = recipe.length && recipe.every(row => row.unitCost !== null)
+        ? roundMoney(recipe.reduce((sum, row) => sum + row.quantity * row.unitCost, 0))
+        : null;
 
-      return {
+      itemSnapshots.push({
         productId,
         id: productId,
         name,
@@ -185,6 +249,11 @@ export async function createPosOrderTransaction({
         lineTotal: roundMoney(unitPrice * quantity),
         stockMode,
         recipe,
+        recipeComponents,
+        recipeVersionId: product.recipeVersionId || "",
+        recipeVersionNumber: Number(product.recipeVersionNumber || 0),
+        recipeYieldUnit: product.recipeYieldUnit || "portion",
+        recipeCostSnapshot,
         modifiers: selections.modifierRows,
         addOns: selections.addOnRows,
         removals: selections.removals,
@@ -192,8 +261,8 @@ export async function createPosOrderTransaction({
         allergy: selections.allergy,
         station: product.kitchenStation || product.station || "Assembly / Expo",
         status: "new"
-      };
-    });
+      });
+    }
 
     const subtotal = roundMoney(itemSnapshots.reduce((sum, item) => sum + item.lineTotal, 0));
     const orderNumber = "BL-" + salesRef.id.slice(-8).toUpperCase();

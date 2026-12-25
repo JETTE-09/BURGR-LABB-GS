@@ -8,6 +8,55 @@ import { buildAuditRecord } from "./auditRecords.js";
 import { buildRecordMetadata } from "./recordMetadata.js";
 import { requireActorUid, requireText } from "./recordValidation.js";
 
+async function collectRecipeNeeds(
+  tx, db, store, recipe, multiplier, rawNeeds, stockedNeeds, componentCache, path = []
+) {
+  if (!Array.isArray(recipe) || recipe.length === 0) {
+    throw new Error("A made-to-order recipe has no published components.");
+  }
+  for (const line of recipe) {
+    const id = String(line?.ingredientId || "").trim();
+    const quantity = Number(line?.quantity);
+    if (!id || !Number.isFinite(quantity) || quantity <= 0)
+      throw new Error("A recipe contains an invalid component or quantity.");
+    if (path.includes(id) || path.length >= 12)
+      throw new Error("A circular or excessively deep sub-recipe was detected.");
+    let snap = componentCache.get(id);
+    if (!snap) {
+      snap = await tx.get(doc(db, "stores", store, "inventory", id));
+      componentCache.set(id, snap);
+    }
+    if (!snap.exists()) throw new Error(`Recipe component no longer exists (${id}).`);
+    const component = snap.data();
+    if (component.active === false || !["raw_material", "sub_recipe"].includes(component.recordType))
+      throw new Error(`${component.name || id} is inactive or is not a valid recipe component.`);
+    if (line.recordType && line.recordType !== component.recordType)
+      throw new Error(`Recipe component type changed for ${component.name || id}.`);
+    const lineUnit = String(line.unit || "").trim();
+    const componentUnit = String(component.unit || "").trim();
+    if (lineUnit && componentUnit && lineUnit !== componentUnit)
+      throw new Error(`Recipe unit changed for ${component.name || id}.`);
+    const required = multiplier * quantity;
+    if (component.recordType === "raw_material") {
+      rawNeeds.set(id, (rawNeeds.get(id) || 0) + required);
+      continue;
+    }
+    const stocked = line.stockMode === "stocked" ||
+      (!line.stockMode && component.stockMode === "stocked");
+    if (stocked) {
+      const previous = stockedNeeds.get(id) || { quantity: 0, name: component.name || id };
+      previous.quantity += required;
+      stockedNeeds.set(id, previous);
+      continue;
+    }
+    await collectRecipeNeeds(
+      tx, db, store, component.recipe, required, rawNeeds, stockedNeeds,
+      componentCache, [...path, id]
+    );
+  }
+}
+
+
 export async function updateOrderStatusTransaction({
   db, store, orderId, status, actorUid = null, extraFields = {}
 }) {
@@ -115,53 +164,35 @@ export async function updateOrderStatusTransaction({
       if (!products.size) throw new Error("This order has no valid items.");
 
       const entries = [...products.entries()];
-      const menuRefs = entries.map(([id]) =>
-        doc(db, "stores", store, "inventory", id)
-      );
+      const menuRefs = entries.map(([id]) => doc(db, "stores", store, "inventory", id));
       const menuSnaps = await Promise.all(menuRefs.map(ref => tx.get(ref)));
+      const componentCache = new Map(entries.map(([id], index) => [id, menuSnaps[index]]));
       const ingredientNeeds = new Map();
-      const stockedNeeds = [];
+      const stockedNeeds = new Map();
 
-      menuSnaps.forEach((snap, index) => {
+      for (let index = 0; index < menuSnaps.length; index++) {
+        const snap = menuSnaps[index];
         const [id, saved] = entries[index];
         if (!snap.exists()) throw new Error(`Menu product no longer exists (${id}).`);
         const menu = snap.data();
-        const mode = saved.mode || (
-          menu.stockMode === "stocked" ? "stocked" : "made_to_order"
-        );
+        const mode = saved.mode || (menu.stockMode === "stocked" ? "stocked" : "made_to_order");
         const recipe = saved.recipe || menu.recipe || [];
-
         if (mode === "stocked") {
-          stockedNeeds.push({
-            id, quantity: saved.quantity, name: saved.name || menu.name || id
-          });
+          const previous = stockedNeeds.get(id) || { quantity: 0, name: saved.name || menu.name || id };
+          previous.quantity += saved.quantity;
+          stockedNeeds.set(id, previous);
         } else {
-          if (!Array.isArray(recipe) || !recipe.length)
-            throw new Error(`${menu.name || id} has no recipe.`);
-          for (const line of recipe) {
-            const ingredientId = line.ingredientId;
-            const amount = Number(line.quantity);
-            if (!ingredientId || !Number.isFinite(amount) || amount <= 0)
-              throw new Error(`The recipe for ${menu.name || id} is invalid.`);
-            ingredientNeeds.set(
-              ingredientId,
-              (ingredientNeeds.get(ingredientId) || 0) + amount * saved.quantity
-            );
-          }
+          await collectRecipeNeeds(
+            tx, db, store, recipe, saved.quantity, ingredientNeeds, stockedNeeds,
+            componentCache, [id]
+          );
         }
-      });
-
-      const ingredientEntries = [...ingredientNeeds.entries()];
-      const ingredientRefs = ingredientEntries.map(([id]) =>
-        doc(db, "stores", store, "inventory", id)
-      );
-      const ingredientSnaps = ingredientRefs.length
-        ? await Promise.all(ingredientRefs.map(ref => tx.get(ref))) : [];
+      }
 
       const deductions = [];
-      ingredientSnaps.forEach((snap, index) => {
-        const [id, amount] = ingredientEntries[index];
-        if (!snap.exists()) throw new Error(`Recipe ingredient no longer exists (${id}).`);
+      for (const [id, amount] of ingredientNeeds.entries()) {
+        const snap = componentCache.get(id);
+        if (!snap?.exists()) throw new Error(`Recipe ingredient no longer exists (${id}).`);
         const material = snap.data();
         if (material.recordType !== "raw_material")
           throw new Error(`${material.name || id} is not a raw material.`);
@@ -171,26 +202,28 @@ export async function updateOrderStatusTransaction({
         if (stock < amount)
           throw new Error(`Insufficient ${material.name || id}. Available: ${stock}; required: ${amount}.`);
         deductions.push({
-          ref: ingredientRefs[index], id, name: material.name || id, existing: material,
+          ref: doc(db, "stores", store, "inventory", id), id,
+          name: material.name || id, existing: material,
           before: stock, amount, after: stock - amount,
           unit: material.unit || "", type: "recipe_sale"
         });
-      });
+      }
 
-      stockedNeeds.forEach(item => {
-        const index = entries.findIndex(([id]) => id === item.id);
-        const snap = menuSnaps[index];
+      for (const [id, item] of stockedNeeds.entries()) {
+        const snap = componentCache.get(id);
+        if (!snap?.exists()) throw new Error(`Stocked item no longer exists (${id}).`);
         const stock = snap.data().stockOnHand;
         if (typeof stock !== "number" || !Number.isFinite(stock))
           throw new Error(`Stock has not been counted for ${item.name}.`);
         if (stock < item.quantity)
           throw new Error(`Insufficient stock for ${item.name}. Available: ${stock}; required: ${item.quantity}.`);
         deductions.push({
-          ref: menuRefs[index], id: item.id, name: item.name, existing: snap.data(),
+          ref: doc(db, "stores", store, "inventory", id), id,
+          name: item.name || snap.data().name || id, existing: snap.data(),
           before: stock, amount: item.quantity, after: stock - item.quantity,
-          unit: "", type: "sale"
+          unit: snap.data().unit || "", type: "sale"
         });
-      });
+      }
 
       for (const item of deductions) {
         const movementRef = doc(
