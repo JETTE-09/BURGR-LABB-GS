@@ -75,6 +75,7 @@ export async function postSaleToLedger({
   tips = 0, discountBreakdown = {}, taxBreakdown = {}, customerId = null,
   businessDate = new Date().toISOString().slice(0,10), invoicePrefix = "BL"
 }) {
+  assertStoreId(store);
   if (!text(actorUid) || !text(saleId) || !text(terminalId)) throw new Error("Sale, terminal and signed-in cashier are required.");
   if (!Array.isArray(tenders) || !tenders.length) throw new Error("At least one tender is required.");
   const tenderLines = tenders.map(tenderSnapshot);
@@ -163,6 +164,7 @@ export async function appendLedgerCorrection({
   db, store, transactionId, type, amount, reason, actorUid, lines = [],
   referenceNumber = null
 }) {
+  assertStoreId(store);
   const allowed = ["void","refund","credit_memo","chargeback","dispute"];
   if (!allowed.includes(type)) throw new Error("Unsupported correction type.");
   const value = money(amount, "Correction amount");
