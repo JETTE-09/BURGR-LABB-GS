@@ -126,27 +126,36 @@ service cloud.firestore {
     function cashierSaleRefundUpdate(storeId, orderId) {
       let adjustmentId = request.resource.data.lastRefundId;
       let adjustmentPath = /databases/$(database)/documents/stores/$(storeId)/finance/salesLedger/adjustments/$(adjustmentId);
+      let ledgerPath = /databases/$(database)/documents/stores/$(storeId)/finance/salesLedger/records/$(orderId);
+      let adjustmentExists = existsAfter(adjustmentPath);
+      let ledgerExists = existsAfter(ledgerPath);
+      let adjustment = adjustmentExists ? getAfter(adjustmentPath).data : {};
+      let ledger = ledgerExists ? getAfter(ledgerPath).data : {};
       let due = ('amountDue' in resource.data) ? resource.data.amountDue : resource.data.total;
       let priorRefunded = ('amountRefunded' in resource.data) ? resource.data.amountRefunded : 0;
-      let newRefunded = priorRefunded + getAfter(adjustmentPath).data.amount;
-      let nextStatus = getAfter(adjustmentPath).data.type == 'void'
+      let newRefunded = priorRefunded + (adjustmentExists ? adjustment.amount : 0);
+      let nextStatus = adjustmentExists && adjustment.type == 'void'
         ? 'voided'
         : (newRefunded >= due ? 'refunded' : 'partially_refunded');
       return cashierMember(storeId)
         && permitted(storeId, 'finance', 'write')
-        && resource.data.paymentStatus in ['paid', 'partially_refunded']
+        && (resource.data.paymentStatus in ['paid', 'partially_refunded']
+          || (ledgerExists && ledger.status == 'completed'))
         && (!('refundStatus' in resource.data) || (resource.data.refundStatus != 'refunded' && resource.data.refundStatus != 'voided'))
-        && existsAfter(adjustmentPath)
-        && getAfter(adjustmentPath).data.correctionId == adjustmentId
-        && getAfter(adjustmentPath).data.transactionId == orderId
-        && getAfter(adjustmentPath).data.sourceSaleId == orderId
-        && getAfter(adjustmentPath).data.type in ['refund', 'void']
-        && getAfter(adjustmentPath).data.status == 'posted'
-        && getAfter(adjustmentPath).data.createdBy == request.auth.uid
-        && getAfter(adjustmentPath).data.amount is number
-        && getAfter(adjustmentPath).data.amount > 0
-        && getAfter(adjustmentPath).data.amount <= due - priorRefunded
-        && getAfter(adjustmentPath).data.originalDocumentNumber == resource.data.ledgerDocumentNumber
+        && adjustmentExists
+        && ledgerExists
+        && adjustment.correctionId == adjustmentId
+        && adjustment.transactionId == orderId
+        && adjustment.sourceSaleId == orderId
+        && adjustment.type in ['refund', 'void']
+        && adjustment.status == 'posted'
+        && adjustment.createdBy == request.auth.uid
+        && adjustment.amount is number
+        && adjustment.amount > 0
+        && adjustment.amount <= due - priorRefunded
+        && adjustment.originalDocumentNumber == ledger.ledgerDocumentNumber
+        && ledger.transactionId == orderId
+        && ledger.status == 'completed'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'paymentStatus', 'refundStatus', 'amountRefunded', 'netPaid',
           'lastRefundId', 'lastRefundAmount', 'lastRefundMethod', 'lastRefundReference',
@@ -158,16 +167,15 @@ service cloud.firestore {
         && request.resource.data.refundStatus == nextStatus
         && request.resource.data.paymentStatus == nextStatus
         && request.resource.data.lastRefundId == adjustmentId
-        && request.resource.data.lastRefundAmount == getAfter(adjustmentPath).data.amount
-        && request.resource.data.lastRefundMethod == getAfter(adjustmentPath).data.refundMethod
-        && request.resource.data.lastRefundReference == getAfter(adjustmentPath).data.referenceNumber
-        && request.resource.data.lastRefundReason == getAfter(adjustmentPath).data.reason
+        && request.resource.data.lastRefundAmount == adjustment.amount
+        && request.resource.data.lastRefundMethod == adjustment.refundMethod
+        && request.resource.data.lastRefundReference == adjustment.referenceNumber
+        && request.resource.data.lastRefundReason == adjustment.reason
         && request.resource.data.lastRefundBy == request.auth.uid
         && request.resource.data.lastRefundAt == request.time
         && request.resource.data.updatedBy == request.auth.uid
         && request.resource.data.updatedAt == request.time
-        && (getAfter(adjustmentPath).data.type != 'void'
-          || getAfter(adjustmentPath).data.amount == due - priorRefunded);
+        && (adjustment.type != 'void' || adjustment.amount == due - priorRefunded);
     }
 
     match /stores/{storeId}/sales/{orderId} {
