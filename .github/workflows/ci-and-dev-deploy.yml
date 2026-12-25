@@ -70,14 +70,14 @@ jobs:
           ## BURGR LABB — Integration progress
 
           **Section 1: Core system integration**  
-          **Verified: 3 / 10 requirements**  
-          **Overall tracker: 3 / 109 requirements**
+          **Verified: 4 / 10 requirements**  
+          **Overall tracker: 4 / 109 requirements**
 
           | Requirement | Verification status |
           |---|---|
           | Shared Firebase project and Firestore database | Verified |
           | Consistent store and branch identifiers | Verified |
-          | Standardized shared data structures | In progress |
+          | Standardized shared data structures | Verified |
           | Common customer, employee, product, supplier, and transaction IDs | Verified |
           | Consistent timestamps and audit fields | In progress |
           | Shared transaction status definitions | In progress |
@@ -86,7 +86,7 @@ jobs:
           | Consistent error handling and data validation | In progress |
           | Persistence after logout, refresh, and device restart | In progress |
 
-          **Current implementation focus:** canonical store and branch identity, common audit and order-record metadata, shared transaction IDs between POS and KDS, duplicate-write protection, live Firestore listeners, and recoverable session persistence. Firestore emulator session-recreation coverage is in place; a physical tablet restart check remains outstanding. A requirement is counted only after implementation and direct verification; passing CI alone does not complete a requirement.
+          **Current implementation focus:** consistent timestamps and audit fields across operational records, shared transaction status definitions, duplicate-write protection, live Firestore listeners, and recoverable session persistence. Firestore emulator session-recreation coverage is in place; a physical tablet restart check remains outstanding. A requirement is counted only after implementation and direct verification; passing CI alone does not complete a requirement.
 
           **Build checks:** this workflow's test suites and development build must pass. The separate development deployment job must also succeed before the development release is considered deployed. Production deployment remains gated to the main branch and is not part of this integration branch.
 

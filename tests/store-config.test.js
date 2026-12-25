@@ -141,7 +141,7 @@ test("audit records share required actor, entity, details and timestamp fields",
     actorUid: "employee-1", createdAt, details: { source: "POS" }, sourceModule: "sales", exportFormat: "CSV", exportedEventCount: 4
   }), {
     action: "record_created", entityType: "customer", entityId: "customer-1",
-    actorUid: "employee-1", createdAt, details: { source: "POS" }, schemaVersion: 1, storeId: "burgr-labb", sourceModule: "sales", exportFormat: "CSV", exportedEventCount: 4
+    actorUid: "employee-1", createdBy: "employee-1", createdAt, details: { source: "POS" }, schemaVersion: 1, storeId: "burgr-labb", sourceModule: "sales", exportFormat: "CSV", exportedEventCount: 4
   });
   assert.throws(() => buildAuditRecord({
     action: "record_created", entityType: "customer", entityId: "customer-1", createdAt

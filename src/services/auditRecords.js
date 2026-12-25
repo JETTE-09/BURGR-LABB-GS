@@ -21,6 +21,7 @@ export function buildAuditRecord({
     entityType: entityType.trim(),
     entityId: entityId.trim(),
     actorUid: actorUid.trim(),
+    createdBy: actorUid.trim(),
     sourceModule: sourceModule.trim(),
     details: details && typeof details === "object" ? details : {},
     createdAt

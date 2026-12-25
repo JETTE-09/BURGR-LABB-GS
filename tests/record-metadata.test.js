@@ -61,6 +61,8 @@ test("audit records share the same versioned store and branch scope", () => {
   });
   assert.equal(record.schemaVersion, 1);
   assert.equal(record.storeId, "burgr-labb");
+  assert.equal(record.actorUid, "employee-1");
+  assert.equal(record.createdBy, "employee-1");
   assert.equal(record.branchId, "main-branch");
   assert.equal(record.branchName, "Main Branch");
 });
