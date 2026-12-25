@@ -112,7 +112,7 @@ test("reorder draft rejects inactive suppliers and changed supplier mappings wit
   await setDoc(doc(db,`${f.base}/purchasing/suppliers/records/bakery`),{name:"Bakery",status:"active",active:true});
   await setDoc(doc(db,`${f.base}/purchasing/suppliers/records/inactive`),{name:"Inactive",status:"inactive",active:false});
   await setDoc(doc(db,`${f.base}/inventory/oil`),{
-   name:"Oil",recordType:"raw_material",active:true,primarySupplierId:"bakery",
+   name:"Oil",recordType:"raw_material",active:true,primarySupplierId:"other-supplier",
    stockOnHand:1,unit:"L",purchaseToBase:1,reorderPoint:5,costPrice:10
   });
  });
