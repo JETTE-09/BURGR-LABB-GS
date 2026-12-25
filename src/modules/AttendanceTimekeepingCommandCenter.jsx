@@ -1,10 +1,11 @@
 import React,{useEffect,useMemo,useState} from "react";
 import {collection,doc,onSnapshot,query,where} from "firebase/firestore";
 import {auth,db} from "../firebase";
+import { STORE_ID } from "../config/store";
 import {Search,CalendarDays,Clock3,Users,AlertTriangle,Download,RefreshCw,ChevronRight,ShieldCheck,LockKeyhole,ArrowRightLeft,FileClock,PanelRight,Timer,MapPin,ClipboardCheck} from "lucide-react";
 import "./attendance-timekeeping-command-center.css";
 
-const STORE="burgr-labb";
+const STORE = STORE_ID;
 const root=["stores",STORE];
 const ref=(...p)=>collection(db,...root,...p);
 const dateKey=d=>{const x=new Date(d);return `${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,"0")}-${String(x.getDate()).padStart(2,"0")}`;};
