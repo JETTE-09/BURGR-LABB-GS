@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { addDoc, collection, doc, getDoc, limit, onSnapshot, orderBy, query, serverTimestamp } from "firebase/firestore";
 import { auth, db } from "../firebase";
-import { STORE_ID } from "../config/store";
+import { STORE_ID, STORE_ROOT } from "../config/store";
 import "./audit-forensics.css";
 import {
   Activity, AlertTriangle, ArrowUpRight, CalendarDays, CheckCircle2, ClipboardCopy,
@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 
 const STORE = STORE_ID;
-const ROOT = ["stores", STORE_ID];
+const ROOT = STORE_ROOT;
 const CATEGORIES = [
   ["all", "All Events"],
   ["sales", "Sales, Voids & Refunds"],
