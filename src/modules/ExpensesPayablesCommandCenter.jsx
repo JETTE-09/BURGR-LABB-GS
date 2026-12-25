@@ -36,7 +36,7 @@ export default function ExpensesPayablesCommandCenter(){
   let stops=[];
   const stop=onSnapshot(doc(db,"stores",STORE,"members",user.uid),snap=>{
    stops.forEach(fn=>fn());stops=[];
-   const m=snap.exists()?snap.data():{},active=m.active===true,owner=active&&m.role==="owner",manager=active&&["owner","admin","manager"].includes(m.role),p=m.permissions||{};
+   const m=snap.exists()?snap.data():{},active=m.active===true,owner=active&&m.role==="owner",manager=active&&["owner","manager"].includes(m.role),p=m.permissions||{};
    const financeRead=owner||(active&&p.finance?.read===true),financeWrite=owner||(active&&p.finance?.write===true),purchasingRead=owner||(active&&p.purchasing?.read===true),purchasingWrite=owner||(active&&p.purchasing?.write===true);
    const auditRead=owner||(active&&p.admin?.auditRead===true);
    setAccess({ready:true,financeRead,financeWrite,purchasingRead,purchasingWrite,manager,owner,auditRead});
@@ -105,14 +105,14 @@ export default function ExpensesPayablesCommandCenter(){
   try{
    if(createType==="bill"){
     const approved=access.manager;
-    await addDoc(collection(db,"stores",STORE,"purchasing","bills","records"),{
+    const billRef=await addDoc(collection(db,"stores",STORE,"purchasing","bills","records"),{
      supplierId:supplier.id,supplierName:supplier.name,description:form.description.trim(),invoiceReference:form.reference.trim(),amount:value,paidAmount:0,balance:value,
      status:approved?"unpaid":"pending_approval",approvalStatus:approved?"approved":"pending",approvedBy:approved?auth.currentUser.uid:null,approvedAt:approved?serverTimestamp():null,
      billDate:Timestamp.fromDate(new Date(form.billDate+"T12:00:00")),dueDate:form.dueDate||null,category:form.category,costCenter:form.costCenter,branchName:form.branchName||null,
      source:form.source,poId:form.poId||null,grnId:form.grnId||null,taxStatus:form.taxStatus||null,inputVat:form.inputVat===""?null:Number(form.inputVat),ewtRate:form.ewtRate===""?null:Number(form.ewtRate),ewtAmount:form.ewtAmount===""?0:Number(form.ewtAmount),
      recurringTemplate:form.recurring,receiptUrl:form.receiptUrl.trim()||null,createdAt:serverTimestamp(),createdBy:auth.currentUser.uid,updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid
     });
-    await addDoc(collection(db,"stores",STORE,"auditLogs"),{entityType:"supplier_bill",entityId:supplier.id,action:"supplier_bill_created",actorUid:auth.currentUser.uid,newValue:{supplierId:supplier.id,amount:value,status:approved?"unpaid":"pending_approval"},createdAt:serverTimestamp()});
+    await addDoc(collection(db,"stores",STORE,"auditLogs"),{entityType:"supplier_bill",entityId:billRef.id,action:"supplier_bill_created",actorUid:auth.currentUser.uid,newValue:{supplierId:supplier.id,amount:value,status:approved?"unpaid":"pending_approval"},createdAt:serverTimestamp()});
     setMessage(approved?"Supplier bill recorded.":"Supplier bill submitted for manager approval.");
    }else{
     const owner=access.owner;
@@ -130,7 +130,7 @@ export default function ExpensesPayablesCommandCenter(){
   }catch(err){setError("Could not save record: "+err.message);}finally{setBusy(false);}
  }
  async function approveBill(b){
-  if(!access.manager)return setError("Manager, Admin or Owner permission is required to approve bills.");
+  if(!access.manager)return setError("Manager or Owner permission is required to approve bills.");
   setBusy(true);setError("");try{await updateDoc(doc(db,"stores",STORE,"purchasing","bills","records",b.id),{status:"unpaid",approvalStatus:"approved",approvedBy:auth.currentUser.uid,approvedAt:serverTimestamp(),updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid});await addDoc(collection(db,"stores",STORE,"auditLogs"),{entityType:"supplier_bill",entityId:b.id,action:"supplier_bill_approved",actorUid:auth.currentUser.uid,createdAt:serverTimestamp()});setMessage("Bill approved. Its original invoice amount remains unchanged.");}catch(e){setError(e.message);}finally{setBusy(false);}
  }
  async function recordPayment(b){
@@ -207,7 +207,7 @@ export default function ExpensesPayablesCommandCenter(){
      <div className="epc-actions">
       {selectedRow.kind==="bill"&&selectedRow.status==="Pending Approval"&&access.manager&&<button onClick={()=>approveBill(selectedRow.raw)} disabled={busy}><CheckCircle2 size={12}/> Approve Bill</button>}
       {selectedRow.kind==="bill"&&selectedRow.balance>0&&selectedRow.status!=="Pending Approval"&&selectedRow.status!=="Disputed"&&access.purchasingWrite&&<button onClick={()=>setInspectorTab("payments")}><Wallet size={12}/> Pay / Schedule</button>}
-      {selectedRow.kind==="bill"&&access.manager&&<button onClick={()=>setDisputeOpen(true)}><ShieldAlert size={12}/> Flag Dispute</button>}
+      {selectedRow.kind==="bill"&&access.manager&&selectedRow.status!=="Pending Approval"&&selectedRow.status!=="Paid"&&<button onClick={()=>setDisputeOpen(true)}><ShieldAlert size={12}/> Flag Dispute</button>}
       {selectedRow.raw.receiptUrl&&<button onClick={()=>window.open(selectedRow.raw.receiptUrl,"_blank","noopener,noreferrer")}><Receipt size={12}/> View Proof</button>}
      </div>
      <nav className="epc-tabs">{[["lines","Lines & Cost"],["tax","Tax / EWT & Match"],["payments","Payments"],["audit","Audit Trail"]].map(([id,label])=><button key={id} className={inspectorTab===id?"active":""} onClick={()=>setInspectorTab(id)}>{label}</button>)}</nav>
