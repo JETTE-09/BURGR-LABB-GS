@@ -4,11 +4,15 @@ import {
 import { ORDER_STATUSES, ORDER_TRANSITIONS } from "../config/transactionLifecycle.js";
 import { assertStoreId } from "../config/store.js";
 import { resolveEntityId } from "../config/recordIdentity.js";
+import { buildAuditRecord } from "./auditRecords.js";
 
 export async function updateOrderStatusTransaction({
   db, store, orderId, status, actorUid = null
 }) {
   assertStoreId(store);
+  if (typeof actorUid !== "string" || !actorUid.trim()) {
+    throw new Error("A signed-in employee is required to update an order.");
+  }
   const transactionId = resolveEntityId("transaction", { orderId });
   if (!transactionId) throw new Error("A valid order transaction ID is required.");
   const salesRef = doc(db, "stores", store, "sales", transactionId);
@@ -47,7 +51,8 @@ export async function updateOrderStatusTransaction({
       throw new Error(`Cannot change an order from ${currentStatus} to ${status}.`);
 
     const now = serverTimestamp();
-    const updates = { status, updatedAt: now };
+    const updates = { status, updatedAt: now, updatedBy: actorUid, actorUid };
+    if (status === "completed") updates.completedBy = actorUid;
 
     if (status === "completed") {
       const products = new Map();
@@ -178,6 +183,12 @@ export async function updateOrderStatusTransaction({
 
     tx.update(salesRef, updates);
     tx.update(kitchenRef, updates);
+    const auditRef = doc(collection(db, "stores", store, "auditLogs"));
+    tx.set(auditRef, buildAuditRecord({
+      action: "order_status_changed", entityType: "sales_order", entityId: transactionId,
+      actorUid, sourceModule: "sales-kitchen", oldValue: currentStatus, newValue: status,
+      details: { orderNumber: current.orderNumber || transactionId }, createdAt: now
+    }));
     return status;
   });
 }
