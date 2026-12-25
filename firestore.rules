@@ -131,6 +131,10 @@ service cloud.firestore {
       let ledgerExists = existsAfter(ledgerPath);
       let adjustment = adjustmentExists ? getAfter(adjustmentPath).data : {};
       let ledger = ledgerExists ? getAfter(ledgerPath).data : {};
+      let movementId = (adjustmentExists && ('cashMovementId' in adjustment) && adjustment.cashMovementId is string) ? adjustment.cashMovementId : '';
+      let movementPath = /databases/$(database)/documents/stores/$(storeId)/finance/cashMovements/records/$(movementId);
+      let movementExists = movementId != '' && existsAfter(movementPath);
+      let movement = movementExists ? getAfter(movementPath).data : {};
       let due = ('amountDue' in resource.data) ? resource.data.amountDue : resource.data.total;
       let priorRefunded = ('amountRefunded' in resource.data) ? resource.data.amountRefunded : 0;
       let newRefunded = priorRefunded + (adjustmentExists ? adjustment.amount : 0);
@@ -157,6 +161,13 @@ service cloud.firestore {
         && ledger.transactionId == orderId
         && ledger.status == 'completed'
         && ledger.amountDue == due
+        && (adjustment.refundMethod != 'cash' || (movementExists
+          && movement.type == 'cash_refund'
+          && movement.amount == adjustment.amount
+          && movement.cashRefund == adjustment.amount
+          && movement.correctionId == adjustmentId
+          && movement.shiftId == adjustment.shiftId
+          && movement.actorUid == request.auth.uid))
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'paymentStatus', 'refundStatus', 'amountRefunded', 'netPaid',
           'lastRefundId', 'lastRefundAmount', 'lastRefundMethod', 'lastRefundReference',
