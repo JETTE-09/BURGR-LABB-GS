@@ -2,6 +2,7 @@ import { collection, doc, getDocs, query, runTransaction, serverTimestamp, where
 import { assertStoreId } from "../config/store.js";
 import { buildAuditRecord } from "./auditRecords.js";
 import { buildRecordMetadata } from "./recordMetadata.js";
+import { resolveInventoryUnitCost } from "./inventoryCosting.js";
 import { requireActorUid, requirePositiveAmount, requireText } from "./recordValidation.js";
 
 const round = value => Number(Number(value).toFixed(4));
@@ -84,9 +85,9 @@ export async function createReorderDraftTransaction({
         throw new Error("The reorder requirement has already been covered for " + (item.name || itemId) + ".");
       }
       const factor = requirePositiveAmount(item.purchaseToBase ?? item.countToBase ?? 1, "Purchase conversion");
-      const baseCost = Number(item.costPrice ?? item.unitCost ?? item.costPerUnit ?? 0);
-      if (!Number.isFinite(baseCost) || baseCost < 0) {
-        throw new Error("Invalid current unit cost for " + (item.name || itemId) + ".");
+      const baseCost = resolveInventoryUnitCost(item);
+      if (baseCost === null) {
+        throw new Error("A saved unit cost is missing for " + (item.name || itemId) + ". Update the inventory cost before creating a reorder draft.");
       }
       const orderedQty = round(suggestedBase / factor);
       const unitCost = round(baseCost * factor);
