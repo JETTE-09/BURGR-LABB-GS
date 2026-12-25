@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import "./styles.css";
 import "./compact-bento.css";
+import "./global-design-system.css";
 import AuthGate from "./auth/AuthGate";
 import PointOfSale from "./modules/PointOfSale";
 import OrderQueueRequests from "./modules/OrderQueueRequests";
