@@ -66,7 +66,7 @@ export default function RecentOrdersReceipts(){
  const pageRows=filtered.slice(0,page*PAGE_SIZE);
  const selected=filtered.find(o=>o.id===selectedId)||pageRows[0]||null;
  const ticket=selected?ledger.find(x=>x.orderId===selected.id||x.transactionId===selected.id||x.receiptId===selected.id)||null:null;
- const memberRole=String(member?.role||"").toLowerCase(),manager=member?.active===true&&["owner","manager"].includes(memberRole);
+
  const reprintCount=Number(control.reprintCount||0);
  useEffect(()=>{
   if(!selected){setEvents([]);setControl({reprintCount:0});return;}
