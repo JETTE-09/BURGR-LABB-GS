@@ -75,7 +75,7 @@ jobs:
 
           **Section 1: Core system integration**  
           **Verified: 10 / 10 requirements**  
-          **Overall tracker: 15 / 109 requirements**
+          **Overall tracker: 16 / 109 requirements**
 
           | Requirement | Verification status |
           |---|---|
@@ -94,8 +94,8 @@ jobs:
 
           ## Section 2 — POS, Sales & Kitchen Integration
 
-          **Verified: 5 / 10 requirements**  
-          **Overall tracker: 15 / 109 requirements**
+          **Verified: 6 / 10 requirements**  
+          **Overall tracker: 16 / 109 requirements**
 
           | Requirement | Verification status |
           |---|---|
@@ -104,7 +104,7 @@ jobs:
           | Order status synchronizes across modules | Verified — shared lifecycle and synchronized Sales/Kitchen emulator coverage |
           | Menu items connect to inventory recipes | Verified — live BOM validation, nested sub-recipe expansion and stocked prep deduction tests |
           | Totals, discounts and taxes calculate consistently | Verified — shared POS pricing/tax engine, Sales Ledger reconciliation, receipt snapshots and owner-controlled tax settings |
-          | Payments synchronize with Sales records | Pending |
+          | Payments synchronize with Sales records | Verified — split-tender settlement, cash change and shift reconciliation, atomic Sales/ledger update, receipt status and Firestore payment-link rules |
           | Refunds and voids update financial records | Pending |
           | All order channels synchronize | Pending |
           | Completed orders trigger correct inventory deductions | Pending |
