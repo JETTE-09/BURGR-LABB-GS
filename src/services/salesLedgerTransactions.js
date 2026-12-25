@@ -1,6 +1,7 @@
 import { assertStoreId } from "../config/store.js";
 import { resolveEntityId } from "../config/recordIdentity.js";
 import { buildAuditRecord } from "./auditRecords.js";
+import { buildRecordMetadata } from "./recordMetadata.js";
 import {
   collection, doc, runTransaction, serverTimestamp
 } from "firebase/firestore";
@@ -142,7 +143,7 @@ export async function postSaleToLedger({
       grossTender: tenderTotal,
       merchantFees: round(tenderLines.reduce((s,t)=>s+t.feeAmount,0)),
       netExpectedPayout: round(tenderLines.reduce((s,t)=>s+t.netExpectedPayout,0)),
-      businessDate, createdBy: actorUid, createdAt: serverTimestamp(),
+      businessDate, ...buildRecordMetadata({actorUid,timestamp:serverTimestamp()}),
       correctionOf: null, schemaVersion: 1
     };
     tx.set(ledgerRef, header);
@@ -186,7 +187,7 @@ export async function appendLedgerCorrection({
       reason:text(reason), referenceNumber:text(referenceNumber)||null,
       lines, status:type==="chargeback"||type==="dispute"?"disputed":"posted",
       originalDocumentNumber:data.ledgerDocumentNumber || null,
-      createdBy:actorUid, createdAt:serverTimestamp(), schemaVersion:1
+      ...buildRecordMetadata({actorUid,timestamp:serverTimestamp()}), schemaVersion:1
     });
     const auditRef = doc(collection(db, `stores/${store}/auditLogs`));
     tx.set(auditRef, buildAuditRecord({
