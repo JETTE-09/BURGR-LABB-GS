@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { auth, db } from "../firebase";
 import { STORE_ID } from "../config/store";
-import { collection, doc, onSnapshot, runTransaction, serverTimestamp, updateDoc } from "firebase/firestore";
+import { collection, doc, onSnapshot, updateDoc } from "firebase/firestore";
 import { ArrowDownUp, Boxes, ClipboardCheck, Download, Filter, Package, RefreshCw, Search, ShieldCheck, SlidersHorizontal, Truck, Warehouse } from "lucide-react";
 import { getInventoryAlerts } from "../services/inventoryAlerts";
-import { buildAuditRecord } from "../services/auditRecords.js";
+import { postInventoryAdjustmentTransaction, transferInventoryTransaction } from "../services/inventoryOperations.js";
 import { approveStocktakeTransaction } from "../services/inventoryStocktakeTransactions.js";
 import "./inventory-stocktakes-command-center.css";
 
@@ -111,23 +111,15 @@ export default function InventoryStocktakesCommandCenter() {
   async function postAdjustment(e) {
     e.preventDefault();
     if (!manager) return setError("Manager or owner access is required for stock adjustments.");
-    const amount = Number(adjustment.quantity);
-    if (!selected || !Number.isFinite(amount) || amount === 0 || !adjustment.reason.trim()) return setError("Enter a non-zero quantity and a reason.");
+    if (!selected || !adjustment.reason.trim()) return setError("Choose a SKU and enter a reason.");
     setBusy(true); setError(""); setNotice("");
     try {
-      const itemRef = doc(db,"stores",STORE,"inventory",selected.id);
-      const movementRef = doc(collection(db,"stores",STORE,"inventory",selected.id,"movements"));
-      const auditRef = doc(collection(db,"stores",STORE,"auditLogs"));
-      await runTransaction(db, async tx => {
-        const snap = await tx.get(itemRef); if (!snap.exists()) throw new Error("SKU no longer exists.");
-        const data = snap.data(), before = Number(data.stockOnHand), after = before + amount;
-        if (!Number.isFinite(before) || before < 0) throw new Error("SKU has no verified non-negative stock balance.");
-        if (after < 0) throw new Error("Adjustment would create a negative stock balance.");
-        tx.update(itemRef,{stockOnHand:after,updatedAt:serverTimestamp(),updatedBy:auth.currentUser?.uid || null});
-        tx.set(movementRef,{type:"adjustment",quantityBefore:before,quantityChange:amount,quantityAfter:after,baseUnit:data.baseUnit || data.unit || "unit",reason:adjustment.reason.trim(),actorUid:auth.currentUser?.uid || null,createdAt:serverTimestamp()});
-        tx.set(auditRef,buildAuditRecord({entityType:"inventory",entityId:selected.id,action:"stock_adjustment_posted",actorUid:auth.currentUser?.uid || null,oldValue:{stockOnHand:before},newValue:{stockOnHand:after,quantityChange:amount,reason:adjustment.reason.trim(),movementId:movementRef.id},details:{movementId:movementRef.id,reason:adjustment.reason.trim()},sourceModule:"inventory",createdAt:serverTimestamp()}));
+      const result = await postInventoryAdjustmentTransaction({
+        db, store: STORE, itemId: selected.id, quantity: adjustment.quantity,
+        reason: adjustment.reason, actorUid: auth.currentUser?.uid
       });
-      setAdjustment({quantity:"",reason:""}); setNotice("Adjustment posted as a new stock movement.");
+      setAdjustment({ quantity: "", reason: "" });
+      setNotice(`Adjustment posted: ${result.quantityChange} ${selected.baseUnit || selected.unit || "unit"}.`);
     } catch(err) { setError("Adjustment failed: " + err.message); } finally { setBusy(false); }
   }
 
@@ -170,31 +162,17 @@ export default function InventoryStocktakesCommandCenter() {
 
   async function saveTransfer(e) {
     e.preventDefault();
-    const item = items.find(x => x.id === transfer.itemId), amount = Number(transfer.quantity) * Number(item?.countToBase || 1);
     if (!manager) return setError("Manager or owner access is required for transfers.");
-    if (!item || !(amount > 0) || transfer.from === transfer.to || !transfer.reason.trim()) return setError("Choose a SKU, quantity, different zones and a reason.");
+    if (!transfer.itemId || !transfer.reason.trim()) return setError("Choose a SKU and enter a reason.");
     setBusy(true); setError(""); setNotice("");
     try {
-      const itemRef = doc(db,"stores",STORE,"inventory",item.id);
-      const outgoing = doc(collection(db,"stores",STORE,"inventory",item.id,"movements"));
-      const incoming = doc(collection(db,"stores",STORE,"inventory",item.id,"movements"));
-      const transferRef = doc(collection(db,"stores",STORE,"stockTransfers"));
-      await runTransaction(db, async tx => {
-        const snap = await tx.get(itemRef); if (!snap.exists()) throw new Error("SKU no longer exists.");
-        const data = snap.data(), balances = {...(data.zoneBalances || {})};
-        const fromQty = Number(balances[transfer.from] ?? (data.zone === transfer.from ? data.stockOnHand : 0));
-        if (fromQty < amount) throw new Error("Insufficient stock in the source zone.");
-        balances[transfer.from] = fromQty - amount;
-        balances[transfer.to] = Number(balances[transfer.to] || 0) + amount;
-        tx.update(itemRef,{zoneBalances:balances,updatedAt:serverTimestamp(),updatedBy:auth.currentUser?.uid || null});
-        tx.set(outgoing,{type:"transfer_out",quantityBefore:fromQty,quantityChange:-amount,quantityAfter:fromQty-amount,zone:transfer.from,transferId:transferRef.id,reason:transfer.reason.trim(),actorUid:auth.currentUser?.uid || null,createdAt:serverTimestamp()});
-        tx.set(incoming,{type:"transfer_in",quantityBefore:Number(balances[transfer.to])-amount,quantityChange:amount,quantityAfter:balances[transfer.to],zone:transfer.to,transferId:transferRef.id,reason:transfer.reason.trim(),actorUid:auth.currentUser?.uid || null,createdAt:serverTimestamp()});
-        tx.set(transferRef,{itemId:item.id,itemName:item.name,quantity:amount,baseUnit:data.baseUnit || data.unit || "unit",from:transfer.from,to:transfer.to,reason:transfer.reason.trim(),actorUid:auth.currentUser?.uid || null,createdAt:serverTimestamp()});
-        const auditRef = doc(collection(db,"stores",STORE,"auditLogs"));
-        tx.set(auditRef,buildAuditRecord({entityType:"inventory_transfer",entityId:transferRef.id,action:"stock_transfer_posted",actorUid:auth.currentUser?.uid || null,oldValue:{from:transfer.from,quantity:amount},newValue:{from:transfer.from,to:transfer.to,quantity:amount,itemId:item.id},details:{transferId:transferRef.id},sourceModule:"inventory",createdAt:serverTimestamp()}));
+      const result = await transferInventoryTransaction({
+        db, store: STORE, itemId: transfer.itemId, quantity: transfer.quantity,
+        from: transfer.from, to: transfer.to, reason: transfer.reason,
+        actorUid: auth.currentUser?.uid
       });
-      setNotice("Inter-zone transfer recorded with linked outbound and inbound movements.");
-      setTransfer({...transfer,quantity:"",reason:""});
+      setNotice(`Inter-zone transfer recorded: ${result.quantity} base units moved from ${result.from} to ${result.to}.`);
+      setTransfer({ ...transfer, quantity: "", reason: "" });
     } catch(err) { setError("Transfer failed: " + err.message); } finally { setBusy(false); }
   }
 
