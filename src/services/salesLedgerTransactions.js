@@ -149,7 +149,7 @@ export async function postSaleToLedger({
     tx.set(counterRef, {lastNumber:documentNumber, updatedAt:serverTimestamp(), updatedBy:actorUid}, {merge:true});
     if (cashAmount > 0) tx.update(shiftRef, {
       cashSales: round((Number(shiftSnap.data().cashSales)||0)+cashAmount),
-      updatedAt: serverTimestamp()
+      updatedAt: serverTimestamp(), updatedBy: actorUid
     });
     const auditRef = doc(collection(db, `stores/${store}/auditLogs`));
     tx.set(auditRef, buildAuditRecord({
