@@ -308,3 +308,10 @@ test("KDS status changes update sales and kitchen records with the same actor me
   const legacyPos = readFileSync(join(process.cwd(), "src/modules/SalesKitchen.jsx"), "utf8");
   assert.match(legacyPos, /const updates = \{ status, updatedAt: now, updatedBy: actorUid, actorUid \}/);
 });
+
+
+test("order queue writes share transaction and actor metadata across sales and kitchen", () => {
+  const source = readFileSync(join(process.cwd(), "src/modules/OrderQueueRequests.jsx"), "utf8");
+  assert.match(source, /const payload=\{transactionId:order\.id,status:next,updatedAt:now,updatedBy:actorUid,actorUid/);
+  assert.match(source, /sourceModule:s\.data\(\)\.sourceModule\|\|"order-queue",schemaVersion:s\.data\(\)\.schemaVersion\|\|1/);
+});
