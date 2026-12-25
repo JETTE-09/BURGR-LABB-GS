@@ -1,8 +1,9 @@
 import React,{useEffect,useMemo,useState} from "react";
 import {auth,db} from "../firebase";
+import { STORE_ID, STORE_ROOT } from "../config/store";
 import {addDoc,collection,doc,onSnapshot,serverTimestamp,updateDoc,runTransaction} from "firebase/firestore";
 import {Search,UserRound,Wallet,FileText,Plus,Save,RefreshCw} from "lucide-react";
-const STORE="burgr-labb", root=collection(db,"stores",STORE,"guests"), accountsRef=collection(db,"stores",STORE,"guests","houseAccounts","records"), ledgerRef=collection(db,"stores",STORE,"guests","houseAccounts","ledger"), auditRef=collection(db,"stores",STORE,"guests","houseAccounts","audit");
+const STORE=STORE_ID, root=collection(db,...STORE_ROOT,"guests"), accountsRef=collection(db,...STORE_ROOT,"guests","houseAccounts","records"), ledgerRef=collection(db,...STORE_ROOT,"guests","houseAccounts","ledger"), auditRef=collection(db,...STORE_ROOT,"guests","houseAccounts","audit");
 const money=n=>"₱"+Number(n||0).toLocaleString("en-PH",{minimumFractionDigits:2,maximumFractionDigits:2});
 const allergens=["Peanut / Tree Nut","Dairy / Cheese","Egg / Mayo","Gluten / Wheat","Soy","Sesame"];
 const blank={name:"",phone:"",email:"",birthday:"",accountType:"Regular",tags:"",notes:"",preferences:"",allergies:[],addresses:[],smsOptIn:false,messengerOptIn:false,emailOptIn:false,loyaltyPoints:0,membershipTier:"Member"};
