@@ -92,23 +92,23 @@ jobs:
 
           ## Section 2 — POS, Sales & Kitchen Integration
 
-          **Verified: 3 / 10 requirements**  
-          **Overall tracker: 13 / 109 requirements**
+          **Verified: 5 / 10 requirements**  
+          **Overall tracker: 15 / 109 requirements**
 
           | Requirement | Verification status |
           |---|---|
           | POS creates accurate Sales records | Verified — Firestore emulator integration tests and successful development deployment |
           | POS orders appear correctly in KDS | Verified — live Firestore kitchen-feed emulator test and KDS rendering regression |
           | Order status synchronizes across modules | Verified — shared lifecycle and synchronized Sales/Kitchen emulator coverage |
-          | Menu items connect to inventory recipes | Pending |
+          | Menu items connect to inventory recipes | Verified — live raw-material validation, authoritative ingredient/unit snapshots, and emulator regression coverage |
           | Totals, discounts and taxes calculate consistently | Pending |
           | Payments synchronize with Sales records | Pending |
           | Refunds and voids update financial records | Pending |
           | All order channels synchronize | Pending |
-          | Completed orders trigger correct inventory deductions | Pending |
+          | Completed orders trigger correct inventory deductions | Verified — atomic stock deduction, unit revalidation, insufficient-stock rollback, and exactly-once movement tests |
           | Completed orders update customer purchase history | Pending |
 
-          A requirement is counted only after implementation and direct verification; passing CI alone does not complete a requirement.
+          Requirements 14 and 19 are verified after their emulator regressions, full CI suite, development build, and successful development deployment.
 
           **Build checks:** this workflow's test suites and development build must pass. The separate development deployment job must also succeed before the development release is considered deployed. Production deployment remains gated to the main branch and is not part of this integration branch.
 
