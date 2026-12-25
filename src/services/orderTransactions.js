@@ -120,6 +120,7 @@ export async function updateOrderStatusTransaction({
       );
       const menuSnaps = await Promise.all(menuRefs.map(ref => tx.get(ref)));
       const ingredientNeeds = new Map();
+      const ingredientUnits = new Map();
       const stockedNeeds = [];
 
       menuSnaps.forEach((snap, index) => {
@@ -143,6 +144,12 @@ export async function updateOrderStatusTransaction({
             const amount = Number(line.quantity);
             if (!ingredientId || !Number.isFinite(amount) || amount <= 0)
               throw new Error(`The recipe for ${menu.name || id} is invalid.`);
+            const unit = String(line.unit || "").trim();
+            const previousUnit = ingredientUnits.get(ingredientId);
+            if (!unit || (previousUnit && previousUnit.toLowerCase() !== unit.toLowerCase())) {
+              throw new Error(`The recipe for ${menu.name || id} has an inconsistent unit for ingredient ${ingredientId}.`);
+            }
+            ingredientUnits.set(ingredientId, unit);
             ingredientNeeds.set(
               ingredientId,
               (ingredientNeeds.get(ingredientId) || 0) + amount * saved.quantity
@@ -165,6 +172,10 @@ export async function updateOrderStatusTransaction({
         const material = snap.data();
         if (material.recordType !== "raw_material")
           throw new Error(`${material.name || id} is not a raw material.`);
+        const savedUnit = ingredientUnits.get(id);
+        const currentUnit = String(material.unit || "").trim();
+        if (!currentUnit || currentUnit.toLowerCase() !== savedUnit.toLowerCase())
+          throw new Error(`Inventory unit for ${material.name || id} changed after this order was created. Review the recipe before completing it.`);
         const stock = material.stockOnHand;
         if (typeof stock !== "number" || !Number.isFinite(stock))
           throw new Error(`Stock has not been counted for ${material.name || id}.`);
