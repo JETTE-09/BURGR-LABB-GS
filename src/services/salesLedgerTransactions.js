@@ -83,8 +83,10 @@ export async function postSaleToLedger({
   const tenderLines = tenders.map(tenderSnapshot);
   const cashAmount = round(tenderLines.filter(t=>t.type==="cash").reduce((s,t)=>s+t.amount,0));
   const tenderTotal = round(tenderLines.reduce((s,t)=>s+t.amount,0));
-  const saleRef = ref(db, `stores/${store}/sales/${saleId}`);
-  const ledgerRef = ref(db, `stores/${store}/finance/salesLedger/records/${saleId}`);
+  const transactionId = resolveEntityId("transaction", { saleId });
+  if (!transactionId) throw new Error("A valid sale transaction ID is required.");
+  const saleRef = ref(db, `stores/${store}/sales/${transactionId}`);
+  const ledgerRef = ref(db, `stores/${store}/finance/salesLedger/records/${transactionId}`);
   const counterRef = ref(db, `stores/${store}/finance/documentCounters/records/salesInvoice`);
   const shiftRef = shiftId ? ref(db, `stores/${store}/finance/cashSessions/records/${shiftId}`) : null;
   let result;
@@ -120,7 +122,7 @@ export async function postSaleToLedger({
     const documentNumber = previous+1;
     const cogsComplete = lines.every(line => line.unitCogs !== null);
     const cogs = cogsComplete ? round(lines.reduce((sum,line)=>sum+line.unitCogs*line.quantity,0)) : null;
-    const id = saleId;
+    const id = transactionId;
     const header = {
       transactionId: id, sourceSaleId: saleId,
       ledgerDocumentNumber: `${text(invoicePrefix)||"BL"}-${String(documentNumber).padStart(8,"0")}`,
