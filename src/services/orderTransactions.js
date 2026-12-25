@@ -40,9 +40,26 @@ export async function updateOrderStatusTransaction({
         store,
         orderId: transactionId,
         guestId: current.guestId,
-        total: current.total ?? current.net_amount ?? current.netSales ?? 0,
+        total: Math.max(0,
+          Number(current.subtotal ?? current.total ?? current.net_amount ?? current.netSales ?? 0) -
+          Number(current.discountAmount || 0)
+        ),
         config: settingsSnap.exists() ? settingsSnap.data() : DEFAULT_LOYALTY_CONFIG,
-        context: { channel: current.channel || current.serviceType || "dine_in" }
+        context: {
+          channel: String(current.serviceType || current.channel || "dine-in")
+            .toLowerCase().replace(/[^a-z]+/g, "_").replace(/^_|_$/g, ""),
+          items: (current.items || []).map(item => ({
+            id: item.id,
+            category: item.category,
+            quantity: item.quantity,
+            price: Number(item.price || 0),
+            netLineTotal: Number(item.price || 0) * Number(item.quantity || 0) * (
+              Number(current.subtotal || 0) > 0
+                ? Math.max(0, Number(current.subtotal || 0) - Number(current.discountAmount || 0)) / Number(current.subtotal || 0)
+                : 1
+            )
+          }))
+        }
       });
     }
 
