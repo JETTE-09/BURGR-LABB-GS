@@ -2,6 +2,7 @@ import {
   collection, doc, runTransaction, serverTimestamp
 } from "firebase/firestore";
 import { resolveBranchIdentity } from "../config/branch.js";
+import { assertStoreId } from "../config/store.js";
 import { ATTENDANCE_STATUS_BY_EVENT, ATTENDANCE_TRANSITIONS, PAYROLL_TRANSITIONS } from "../config/transactionLifecycle.js";
 
 // Preserve the legacy export consumed by the People & Workforce UI.
