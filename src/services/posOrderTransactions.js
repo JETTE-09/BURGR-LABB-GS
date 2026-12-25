@@ -1,4 +1,5 @@
-import { collection, doc, runTransaction, serverTimestamp } from "firebase/firestore";
+import { collection, doc, query, where, runTransaction, serverTimestamp } from "firebase/firestore";
+import { calculateOrderPromotions } from "./promotionEngine.js";
 import { assertStoreId } from "../config/store.js";
 import { buildAuditRecord } from "./auditRecords.js";
 import { buildRecordMetadata } from "./recordMetadata.js";
@@ -157,6 +158,15 @@ export async function createPosOrderTransaction({
     const ingredients = new Map();
     recipeIngredientIds.forEach((id, index) => ingredients.set(id, ingredientSnapshots[index]));
 
+    const activePromotionsQuery = query(
+      collection(db, "stores", store, "promotions"),
+      where("status", "==", "active")
+    );
+    const promotionsSnapshot = await transaction.get(activePromotionsQuery);
+    const activePromotions = promotionsSnapshot.docs.map(snapshot => ({
+      id: snapshot.id, ...snapshot.data()
+    }));
+
     const now = serverTimestamp();
     const itemSnapshots = cart.map(line => {
       const productId = String(line.id).trim();
@@ -238,6 +248,15 @@ export async function createPosOrderTransaction({
     });
 
     const subtotal = roundMoney(itemSnapshots.reduce((sum, item) => sum + item.lineTotal, 0));
+    const promotionResult = calculateOrderPromotions(
+      subtotal,
+      activePromotions,
+      [],
+      new Date(),
+      { channel, items: itemSnapshots }
+    );
+    const discountAmount = roundMoney(promotionResult.discountAmount);
+    const total = roundMoney(Math.max(0, subtotal - discountAmount));
     const orderNumber = "BL-" + salesRef.id.slice(-8).toUpperCase();
     const metadata = buildRecordMetadata({ actorUid: actor, timestamp: now });
     const salesPayload = {
@@ -254,13 +273,14 @@ export async function createPosOrderTransaction({
       notes: "",
       subtotal,
       gross_amount: subtotal,
-      discountAmount: 0,
+      discountAmount,
       discount_type_id: null,
       voucherCode: null,
       voucherDiscount: 0,
-      appliedPromotions: [],
-      total: subtotal,
-      net_amount: subtotal,
+      appliedPromotions: promotionResult.appliedPromotions,
+      total,
+      net_amount: total,
+      taxBreakdown: { status: "not_configured", amount: null },
       promotionTimeBasis: "opened",
       promotionEvaluatedAt: now,
       status: "new",
@@ -284,10 +304,12 @@ export async function createPosOrderTransaction({
         channel,
         lineCount: itemSnapshots.length,
         quantity: itemSnapshots.reduce((sum, item) => sum + item.quantity, 0),
-        total: subtotal
+        subtotal,
+        discountAmount,
+        total
       }
     }));
 
-    return { orderId: salesRef.id, orderNumber, subtotal, total: subtotal };
+    return { orderId: salesRef.id, orderNumber, subtotal, discountAmount, total };
   });
 }
