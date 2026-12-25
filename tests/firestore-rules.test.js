@@ -60,6 +60,17 @@ test('owner can access owner-only settings', async () => {
   await assertSucceeds(setDoc(doc(db, `stores/${store}/settings/test`), { value: 1 }));
 });
 
+test('cashier with guest read permission can read loyalty settings but cannot change them', async () => {
+  const managerDb = env.authenticatedContext('manager').firestore();
+  const cashierDb = env.authenticatedContext('cashier').firestore();
+  const settingsRef = doc(managerDb, `stores/${store}/loyalty/settings`);
+  await setDoc(settingsRef, { enabled: true, spendPerPoint: 100 });
+  await assertSucceeds(getDoc(doc(cashierDb, `stores/${store}/loyalty/settings`)));
+  await assertFails(setDoc(doc(cashierDb, `stores/${store}/loyalty/settings`), {
+    enabled: false, spendPerPoint: 1
+  }));
+});
+
 test('manager cannot access owner-only settings', async () => {
   const db = env.authenticatedContext('manager').firestore();
   await assertFails(setDoc(doc(db, `stores/${store}/settings/test`), { value: 1 }));
