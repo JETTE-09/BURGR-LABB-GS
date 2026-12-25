@@ -1,5 +1,5 @@
 import { initializeApp } from "firebase/app";
-import { getAuth } from "firebase/auth";
+import { browserLocalPersistence, initializeAuth } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
 
 const config = {
@@ -29,5 +29,5 @@ if (missingConfig.length) {
 }
 
 const app = initializeApp(config);
-export const auth = getAuth(app);
+export const auth = initializeAuth(app, { persistence: browserLocalPersistence });
 export const db = getFirestore(app);

@@ -233,6 +233,12 @@ test("transaction services enforce domain-specific lifecycle contracts", () => {
 });
 
 
+test("Firebase Auth explicitly persists browser sessions across refresh and browser restarts", () => {
+  const source = readFileSync(join(process.cwd(), "src/firebase.js"), "utf8");
+  assert.match(source, /browserLocalPersistence/);
+  assert.match(source, /initializeAuth\(app,\s*\{\s*persistence:\s*browserLocalPersistence\s*\}\)/);
+});
+
 test("core operational modules subscribe to live Firestore updates", () => {
   const realtimeModules = [
     "src/modules/PointOfSale.jsx",
