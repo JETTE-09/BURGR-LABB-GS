@@ -70,8 +70,8 @@ jobs:
           ## BURGR LABB — Integration progress
 
           **Section 1: Core system integration**  
-          **Verified: 8 / 10 requirements**  
-          **Overall tracker: 8 / 109 requirements**
+          **Verified: 9 / 10 requirements**  
+          **Overall tracker: 9 / 109 requirements**
 
           | Requirement | Verification status |
           |---|---|
@@ -83,10 +83,10 @@ jobs:
           | Shared transaction status definitions | Verified |
           | Real-time synchronization across modules | Verified |
           | Duplicate or conflicting record prevention | Verified |
-          | Consistent error handling and data validation | In progress |
+          | Consistent error handling and data validation | Verified |
           | Persistence after logout, refresh, and device restart | In progress |
 
-          **Current implementation focus:** standardize error handling and validation for actor identity, amounts, statuses, required references, Firestore access failures and invalid state changes; then verify persistence after restart. Firestore emulator session-recreation coverage is in place; a physical tablet restart check remains outstanding. A requirement is counted only after implementation and direct verification; passing CI alone does not complete a requirement.
+          **Current implementation focus:** verify Firestore record persistence and local authentication continuity after logout, refresh, browser close and device restart; automated emulator coverage is in place, physical tablet verification remains outstanding. Firestore emulator session-recreation coverage is in place; a physical tablet restart check remains outstanding. A requirement is counted only after implementation and direct verification; passing CI alone does not complete a requirement.
 
           **Build checks:** this workflow's test suites and development build must pass. The separate development deployment job must also succeed before the development release is considered deployed. Production deployment remains gated to the main branch and is not part of this integration branch.
 
