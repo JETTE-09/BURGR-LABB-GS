@@ -1,11 +1,11 @@
 import { collection, doc, runTransaction, serverTimestamp } from "firebase/firestore";
 import { assertStoreId } from "../config/store.js";
 import { buildAuditRecord } from "./auditRecords.js";
+import { resolveInventoryUnitCost } from "./inventoryCosting.js";
 import { requireActorUid, requirePositiveAmount } from "./recordValidation.js";
 
 function unitCost(item) {
-  const value = Number(item?.costPrice ?? item?.unitCost ?? item?.costPerUnit);
-  return Number.isFinite(value) && value >= 0 ? value : null;
+  return resolveInventoryUnitCost(item);
 }
 
 export async function publishRecipeVersion({
