@@ -344,6 +344,13 @@ test("cashier payment settlement updates Sales only with a matching ledger recor
 test("cashier refund requires a matching append-only adjustment and original ledger record", async () => {
   await env.withSecurityRulesDisabled(async ctx => {
     const admin = ctx.firestore();
+    await setDoc(doc(admin, `stores/${store}/members/settler`), {
+      active: true, role: "cashier",
+      permissions: {
+        sales: { read: true, write: true, manage: false, auditRead: false },
+        finance: { read: true, write: true, manage: false, auditRead: false }
+      }
+    });
     await setDoc(doc(admin, `stores/${store}/sales/refund-rule-test`), {
       storeId: store, transactionId: "refund-rule-test", status: "completed",
       total: 100, amountDue: 100, paymentStatus: "paid", refundStatus: "none",
