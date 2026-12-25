@@ -2,7 +2,7 @@ import { before, after, test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
-import { doc, getDoc, setDoc } from "firebase/firestore";
+import { collection, doc, getDoc, onSnapshot, setDoc } from "firebase/firestore";
 import { createPosOrderTransaction } from "../src/services/posOrderTransactions.js";
 
 const projectId = "burgr-labb-gs";
@@ -123,3 +123,55 @@ test("dine-in order requires a table and missing menu items cannot be sold", asy
     cart: [{ id: "missing", quantity: 1 }]
   }), /no longer exists/);
 });
+
+
+test("new POS orders appear on the live Kitchen Display Firestore feed", async () => {
+  const productId = await fixture({
+    price: 50,
+    addOns: [{ id: "extras", name: "Extras", options: [{ name: "Cheese", price: 10 }] }]
+  });
+  const db = env.authenticatedContext("cashier").firestore();
+  const result = await createPosOrderTransaction({
+    db, store, actorUid: "cashier", channel: "Takeout",
+    customerName: "KDS Feed Check", queueReference: "Q-104",
+    cart: [{
+      id: productId, quantity: 1, kitchenNote: "Prepare separately",
+      extras: { Cheese: { quantity: 2, price: 999 } }, removals: ["Onions"]
+    }]
+  });
+
+  const ticket = await new Promise((resolve, reject) => {
+    let stop = () => {};
+    const timeout = setTimeout(() => {
+      stop();
+      reject(new Error("Timed out waiting for the POS order on the live KDS feed."));
+    }, 10000);
+    stop = onSnapshot(collection(db, `stores/${store}/kitchen`), snapshot => {
+      const found = snapshot.docs.find(item => item.id === result.orderId);
+      if (found) {
+        clearTimeout(timeout);
+        stop();
+        resolve({ id: found.id, data: found.data() });
+      }
+    }, error => {
+      clearTimeout(timeout);
+      stop();
+      reject(error);
+    });
+  });
+
+  assert.equal(ticket.id, result.orderId);
+  assert.equal(ticket.data.salesOrderId, result.orderId);
+  assert.equal(ticket.data.orderNumber, result.orderNumber);
+  assert.equal(ticket.data.channel, "Takeout");
+  assert.equal(ticket.data.serviceType, "Takeout");
+  assert.equal(ticket.data.queueReference, "Q-104");
+  assert.equal(ticket.data.customerName, "KDS Feed Check");
+  assert.equal(ticket.data.status, "new");
+  assert.equal(ticket.data.items[0].name, "Classic Burger");
+  assert.equal(ticket.data.items[0].status, "new");
+  assert.equal(ticket.data.items[0].station, "Assembly / Expo");
+  assert.equal(ticket.data.items[0].notes, "Prepare separately");
+  assert.equal(ticket.data.items[0].addOns[0].quantity, 2);
+  assert.deepEqual(ticket.data.items[0].removals, ["Onions"]);
+}, { timeout: 15000 });

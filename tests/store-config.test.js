@@ -360,3 +360,16 @@ test("order queue writes share transaction and actor metadata across sales and k
   assert.match(source, /const payload=\{transactionId:order\.id,status:next,updatedAt:now,updatedBy:actorUid,actorUid/);
   assert.match(source, /sourceModule:s\.data\(\)\.sourceModule\|\|"order-queue",schemaVersion:s\.data\(\)\.schemaVersion\|\|1/);
 });
+
+
+test("Kitchen Display consumes live POS tickets and renders modifiers and add-ons", () => {
+  const source = readFileSync(join(process.cwd(), "src/modules/KitchenDisplay.jsx"), "utf8");
+  assert.match(source, /onSnapshot\(collection\(db,"stores",STORE,"kitchen"\)/);
+  assert.match(source, /t\.items\|\|t\.ticketItems/);
+  assert.match(source, /\[\.\.\.\(i\.modifiers\|\|\[\]\),\.\.\.\(i\.addOns\|\|\[\]\)\]\.map/);
+  assert.match(source, /i\.notes/);
+  assert.match(source, /i\.removals/);
+  assert.match(source, /m\.quantity/);
+  assert.match(source, /t\.queueReference/);
+  assert.match(source, /channelOf\(t\)/);
+});
