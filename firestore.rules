@@ -578,7 +578,7 @@ service cloud.firestore {
     }
 
     function accountingPeriodPath(storeId, periodId) {
-      return /databases/$(database)/documents/stores/$(storeId)/finance/accounting/periodLocks/records/$(periodId);
+      return /databases/$(database)/documents/stores/$(storeId)/finance/accounting/periodLocks/$(periodId);
     }
 
     function accountingPeriodOpen(storeId, periodId) {
@@ -586,7 +586,7 @@ service cloud.firestore {
         || get(accountingPeriodPath(storeId, periodId)).data.status != 'locked';
     }
 
-    match /stores/{storeId}/finance/accounting/journals/records/{journalId} {
+    match /stores/{storeId}/finance/accounting/journals/{journalId} {
       allow read: if permitted(storeId, 'finance', 'read');
       allow create: if permitted(storeId, 'finance', 'write')
         && accountingApprover(storeId)
@@ -616,7 +616,7 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    match /stores/{storeId}/finance/accounting/periodLocks/records/{periodId} {
+    match /stores/{storeId}/finance/accounting/periodLocks/{periodId} {
       allow read: if permitted(storeId, 'finance', 'read');
       allow create: if permitted(storeId, 'finance', 'write')
         && accountingApprover(storeId)
