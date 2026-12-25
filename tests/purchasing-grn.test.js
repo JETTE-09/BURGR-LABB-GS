@@ -66,4 +66,8 @@ test("supplier payment writes canonical supplier identity and a versioned audit 
  assert.equal(event.actorUid,"receiver");
  assert.equal(event.sourceModule,"purchasing");
  assert.equal(event.schemaVersion,1);
+ const duplicate=await recordSupplierPayment({db:f.db,store,billId:"bill-1",amount:10,paymentId:"payment-1",method:"Cash",actorUid:"receiver"});
+ assert.equal(duplicate.duplicate,true);
+ const bill=(await getDoc(doc(f.db,`${f.base}/purchasing/bills/records/bill-1`))).data();
+ assert.equal(bill.paidAmount,10);
 });
