@@ -521,7 +521,7 @@ service cloud.firestore {
       allow update, delete: if false;
     }
     // Append-only payout reconciliation batches and investigation notes; posted sales and tender legs are never rewritten.
-    match /stores/{storeId}/finance/salesLedger/payoutBatches/records/{batchId} {
+    match /stores/{storeId}/finance/salesLedger/payoutBatches/{batchId} {
       allow read: if permitted(storeId, 'finance', 'read');
       allow create: if permitted(storeId, 'finance', 'write')
         && accountingApprover(storeId)
@@ -535,7 +535,7 @@ service cloud.firestore {
         && request.resource.data.status == 'review_pending';
       allow update, delete: if false;
     }
-    match /stores/{storeId}/finance/salesLedger/discrepancies/records/{discrepancyId} {
+    match /stores/{storeId}/finance/salesLedger/discrepancies/{discrepancyId} {
       allow read: if permitted(storeId, 'finance', 'read');
       allow create: if permitted(storeId, 'finance', 'write')
         && accountingApprover(storeId)
