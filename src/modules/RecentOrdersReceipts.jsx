@@ -1,6 +1,7 @@
 import React,{useEffect,useMemo,useState} from "react";
 import {auth,db} from "../firebase";
 import { STORE_ID, STORE_ROOT } from "../config/store";
+import { buildAuditRecord } from "../services/auditRecords.js";
 import {collection,doc,onSnapshot,runTransaction,serverTimestamp} from "firebase/firestore";
 import {Search,Printer,ReceiptText,FileDown,RefreshCw,CalendarDays,ShieldCheck,ChevronDown,ExternalLink,Clock3,Wallet,RotateCcw,FileText} from "lucide-react";
 import "./recent-orders-receipts.css";
@@ -89,10 +90,10 @@ export default function RecentOrdersReceipts(){
     const memberRef=doc(db,...ROOT,"members",auth.currentUser.uid),controlRef=doc(db,...ROOT,"sales",selected.id,"receiptControls","summary");
     const ms=await tx.get(memberRef),cs=await tx.get(controlRef);
     if(!ms.exists()||ms.data().active!==true||!["owner","manager"].includes(String(ms.data().role||"").toLowerCase()))throw new Error("Active manager authorization is required.");
-    const next=Number(cs.exists()?cs.data().reprintCount||0:0)+1,eventRef=doc(collection(db,...ROOT,"sales",selected.id,"receiptEvents")),auditRef=doc(collection(db,...ROOT,"auditLogs"));
-    tx.set(controlRef,{receiptId:selected.id,reprintCount:next,updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid});
-    tx.set(eventRef,{type:"receipt_reprint",receiptId:selected.id,reprintCount:next,output:"receipt",actorUid:auth.currentUser.uid,createdAt:serverTimestamp()});
-    tx.set(auditRef,{action_type:"receipt_reprint",original_receipt_id:selected.id,receipt_id:selected.id,reprint_count:next,actorUid:auth.currentUser.uid,approver_manager_id:auth.currentUser.uid,output:"receipt",server_timestamp:serverTimestamp(),createdAt:serverTimestamp()});
+    const next=Number(cs.exists()?cs.data().reprintCount||0:0)+1,eventRef=doc(collection(db,...ROOT,"sales",selected.id,"receiptEvents")),auditRef=doc(collection(db,...ROOT,"auditLogs")),actorUid=auth.currentUser.uid,now=serverTimestamp();
+    tx.set(controlRef,{receiptId:selected.id,reprintCount:next,updatedAt:now,updatedBy:actorUid,actorUid});
+    tx.set(eventRef,{transactionId:selected.id,type:"receipt_reprint",receiptId:selected.id,reprintCount:next,output:"receipt",actorUid,sourceModule:"sales",schemaVersion:1,createdAt:now});
+    tx.set(auditRef,buildAuditRecord({action:"receipt_reprint",action_type:"receipt_reprint",entityType:"receipt",entityId:selected.id,transactionId:selected.id,original_receipt_id:selected.id,receipt_id:selected.id,reprint_count:next,actorUid,approver_manager_id:actorUid,output:"receipt",server_timestamp:now,sourceModule:"sales",details:{receiptId:selected.id,reprintCount:next,output:"receipt"},createdAt:now}));
     setReprintNo(next);
    });
    setNotice("Reprint event recorded in the receipt trail and audit log. Use the browser print dialog.");
