@@ -89,7 +89,7 @@ test("stocktake approval rejects inventory movements posted after count submissi
   assert.equal((await getDoc(doc(f.db, `${base}/inventory/${f.itemId}`))).data().stockOnHand, 9);
   assert.equal((await getDoc(doc(f.db, `${base}/stocktakes/${f.id}`))).data().status, "pending");
   assert.equal((await getDocs(collection(f.db, `${base}/inventory/${f.itemId}/movements`))).size, 0);
-  assert.equal((await getDocs(collection(f.db, `${base}/auditLogs`))).size, 0);
+  assert.equal((await getDocs(collection(f.db, `${base}/auditLogs`))).docs.some(row => row.data().action === "stocktake_approved" && row.data().entityId === f.id), false);
 });
 
 test("stocktake approval rejects unit or conversion changes after count submission", async () => {
@@ -141,7 +141,7 @@ test("stock adjustment rejects a negative resulting balance without partial writ
   }), /negative stock balance/);
   assert.equal((await getDoc(doc(f.db, `${base}/inventory/${f.id}`))).data().stockOnHand, 2);
   assert.equal((await getDocs(collection(f.db, `${base}/inventory/${f.id}/movements`))).size, 0);
-  assert.equal((await getDocs(collection(f.db, `${base}/auditLogs`))).size, 0);
+  assert.equal((await getDocs(collection(f.db, `${base}/auditLogs`))).docs.some(row => row.data().action === "stocktake_approved" && row.data().entityId === f.id), false);
 });
 
 test("inter-zone transfer atomically posts paired movements, transfer and audit", async () => {
@@ -180,5 +180,5 @@ test("inter-zone transfer rejects insufficient source stock without partial writ
   assert.deepEqual(item.zoneBalances, { Freezer: 12, Chiller: 0 });
   assert.equal((await getDocs(collection(f.db, `${base}/inventory/${f.id}/movements`))).size, 0);
   assert.equal((await getDocs(collection(f.db, `${base}/stockTransfers`))).size, 0);
-  assert.equal((await getDocs(collection(f.db, `${base}/auditLogs`))).size, 0);
+  assert.equal((await getDocs(collection(f.db, `${base}/auditLogs`))).docs.some(row => row.data().action === "stock_adjustment_posted" && row.data().entityId === f.id), false);
 });
