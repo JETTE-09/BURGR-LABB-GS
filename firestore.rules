@@ -69,12 +69,52 @@ service cloud.firestore {
       allow create, update, delete: if managerOrOwner(storeId);
     }
 
+    function cashierSalePaymentUpdate(storeId, orderId) {
+      let ledgerPath = /databases/$(database)/documents/stores/$(storeId)/finance/salesLedger/records/$(orderId);
+      return cashierMember(storeId)
+        && permitted(storeId, 'finance', 'write')
+        && resource.data.paymentStatus != 'paid'
+        && existsAfter(ledgerPath)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'paymentStatus', 'amountPaid', 'amountTendered', 'changeGiven', 'balanceDue',
+          'paymentMethod', 'paymentMethods', 'tenders', 'ledgerRecordId',
+          'ledgerDocumentNumber', 'receiptNumber', 'paidAt', 'paymentUpdatedAt',
+          'paymentUpdatedBy', 'updatedAt', 'updatedBy'
+        ])
+        && request.resource.data.paymentStatus == 'paid'
+        && request.resource.data.amountPaid is number
+        && request.resource.data.amountTendered is number
+        && request.resource.data.changeGiven is number
+        && request.resource.data.balanceDue == 0
+        && request.resource.data.paymentMethod is string
+        && request.resource.data.paymentMethods is list
+        && request.resource.data.tenders is list
+        && request.resource.data.ledgerRecordId == orderId
+        && request.resource.data.amountPaid == getAfter(ledgerPath).data.amountDue
+        && request.resource.data.amountTendered == getAfter(ledgerPath).data.tenderTotal
+        && request.resource.data.changeGiven == getAfter(ledgerPath).data.changeGiven
+        && request.resource.data.paymentMethod == getAfter(ledgerPath).data.paymentMethod
+        && request.resource.data.paymentMethods == getAfter(ledgerPath).data.paymentMethods
+        && request.resource.data.tenders == getAfter(ledgerPath).data.tenders
+        && request.resource.data.ledgerDocumentNumber == getAfter(ledgerPath).data.ledgerDocumentNumber
+        && request.resource.data.receiptNumber == getAfter(ledgerPath).data.ledgerDocumentNumber
+        && request.resource.data.paymentUpdatedBy == request.auth.uid
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.paidAt == request.time
+        && request.resource.data.paymentUpdatedAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && getAfter(ledgerPath).data.transactionId == orderId
+        && getAfter(ledgerPath).data.sourceSaleId == orderId
+        && getAfter(ledgerPath).data.status == 'completed';
+    }
+
     match /stores/{storeId}/sales/{orderId} {
       allow read: if permitted(storeId, 'sales', 'read');
       allow create: if permitted(storeId, 'sales', 'write')
         && (!cashierMember(storeId) || cashierSaleCreate(storeId, orderId));
       allow update: if permitted(storeId, 'sales', 'write')
-        && (!cashierMember(storeId) || cashierOrderStatusUpdate(storeId, orderId));
+        && (!cashierMember(storeId) || cashierOrderStatusUpdate(storeId, orderId)
+          || cashierSalePaymentUpdate(storeId, orderId));
       allow delete: if permitted(storeId, 'sales', 'write')
         && !cashierMember(storeId);
     }
@@ -124,7 +164,10 @@ service cloud.firestore {
           'netRevenue', 'taxBreakdown', 'taxConfigSnapshot', 'customerTaxAmount',
           'deliveryFee', 'serviceCharge', 'tips',
           'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy', 'actorUid',
-          'sourceModule', 'schemaVersion', 'storeId'])
+          'sourceModule', 'schemaVersion', 'storeId',
+          'paymentStatus', 'amountPaid', 'amountTendered', 'changeGiven', 'balanceDue',
+          'paymentMethod', 'paymentMethods', 'tenders', 'ledgerRecordId',
+          'ledgerDocumentNumber', 'receiptNumber', 'paidAt', 'paymentUpdatedAt', 'paymentUpdatedBy',])
         && request.resource.data.keys().hasOnly([
           'transactionId', 'orderNumber', 'items', 'serviceType', 'channel', 'customerName', 'guestId',
           'guestPhone', 'tableNumber', 'queueReference', 'notes', 'subtotal', 'gross_amount',
@@ -170,6 +213,22 @@ service cloud.firestore {
         && request.resource.data.taxBreakdown is map
         && request.resource.data.taxConfigSnapshot is map
         && request.resource.data.appliedPromotions is list
+        && request.resource.data.paymentStatus == 'unpaid'
+        && request.resource.data.amountPaid == 0
+        && request.resource.data.amountTendered == 0
+        && request.resource.data.changeGiven == 0
+        && request.resource.data.balanceDue == request.resource.data.total
+        && request.resource.data.paymentMethod == null
+        && request.resource.data.paymentMethods is list
+        && request.resource.data.paymentMethods.size() == 0
+        && request.resource.data.tenders is list
+        && request.resource.data.tenders.size() == 0
+        && request.resource.data.ledgerRecordId == null
+        && request.resource.data.ledgerDocumentNumber == null
+        && request.resource.data.receiptNumber == null
+        && request.resource.data.paidAt == null
+        && request.resource.data.paymentUpdatedAt == null
+        && request.resource.data.paymentUpdatedBy == null
         && (!('transactionId' in request.resource.data) || request.resource.data.transactionId == orderId)
         && getAfter(kitchenPath).data.salesOrderId == orderId
         && getAfter(kitchenPath).data.diff(request.resource.data)
@@ -232,6 +291,22 @@ service cloud.firestore {
         && request.resource.data.taxBreakdown is map
         && request.resource.data.taxConfigSnapshot is map
         && request.resource.data.appliedPromotions is list
+        && request.resource.data.paymentStatus == 'unpaid'
+        && request.resource.data.amountPaid == 0
+        && request.resource.data.amountTendered == 0
+        && request.resource.data.changeGiven == 0
+        && request.resource.data.balanceDue == request.resource.data.total
+        && request.resource.data.paymentMethod == null
+        && request.resource.data.paymentMethods is list
+        && request.resource.data.paymentMethods.size() == 0
+        && request.resource.data.tenders is list
+        && request.resource.data.tenders.size() == 0
+        && request.resource.data.ledgerRecordId == null
+        && request.resource.data.ledgerDocumentNumber == null
+        && request.resource.data.receiptNumber == null
+        && request.resource.data.paidAt == null
+        && request.resource.data.paymentUpdatedAt == null
+        && request.resource.data.paymentUpdatedBy == null
         && (!('transactionId' in request.resource.data) || request.resource.data.transactionId == orderId)
         && request.resource.data.salesOrderId == orderId
         && getAfter(salesPath).data.diff(request.resource.data)
