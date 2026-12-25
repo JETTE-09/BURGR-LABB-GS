@@ -33,6 +33,10 @@ export default function PointOfSale() {
   const [guestId,setGuestId]=useState(""), [guestSearch,setGuestSearch]=useState(""), [showGuests,setShowGuests]=useState(false);
   const [parked,setParked]=useState(()=>{try{return JSON.parse(localStorage.getItem("burgr-new-pos-parked")||"[]")}catch{return[]}});
   const [busy,setBusy]=useState(false), [notice,setNotice]=useState("");
+  const [showPayment,setShowPayment]=useState(false), [paymentType,setPaymentType]=useState("cash");
+  const [paymentAmount,setPaymentAmount]=useState(""), [paymentReference,setPaymentReference]=useState("");
+  const [cardNetwork,setCardNetwork]=useState("Visa"), [cardLast4,setCardLast4]=useState(""), [cardApproval,setCardApproval]=useState("");
+  const [platformOrderId,setPlatformOrderId]=useState(""), [houseAccountId,setHouseAccountId]=useState("");
 
   useEffect(()=>{
     const stops=[
@@ -91,8 +95,8 @@ export default function PointOfSale() {
     setCart(item.cart||[]);setChannel(item.channel||"Dine-In");setCustomer(item.customer||"");setTable(item.table||"");setContext(item.context||"");setGuestId(item.guestId||"");
     setParked(old=>old.filter(x=>x.id!==item.id));
   }
-  async function fireToKitchen(){
-    if(!cart.length||busy)return;
+  async function fireToKitchen(payment=null){
+    if(!cart.length||busy)return false;
     setBusy(true);setError("");setNotice("");
     try{
       const user=auth.currentUser;
@@ -100,11 +104,22 @@ export default function PointOfSale() {
       const result=await createPosOrderTransaction({
         db,store:STORE,actorUid:user.uid,cart,channel,
         customerName:customer,guestId,
-        tableNumber:table,queueReference:context
+        tableNumber:table,queueReference:context,payment
       });
       setCart([]);
-      setNotice("Sent to kitchen · "+result.orderNumber+" · "+money(result.total));
-    }catch(e){setError("Could not send order: "+e.message)}finally{setBusy(false)}
+      setShowPayment(false);
+      setNotice((payment?"Paid and sent to kitchen · ":"Sent to kitchen · ")+result.orderNumber+" · "+money(result.total)+(result.changeDue>0?" · Change "+money(result.changeDue):""));
+      return true;
+    }catch(e){setError((payment?"Payment failed: ":"Could not send order: ")+e.message);return false}
+    finally{setBusy(false)}
+  }
+  async function takePayment(event){
+    event.preventDefault();
+    await fireToKitchen({
+      type:paymentType,amount:Number(paymentAmount),
+      referenceNumber:paymentReference,network:cardNetwork,last4:cardLast4,
+      approvalCode:cardApproval,platformOrderId,accountId:houseAccountId
+    });
   }
   const activeGuest=guests.find(g=>g.id===guestId);
 
@@ -128,11 +143,29 @@ export default function PointOfSale() {
         <div className="np-check-head"><div><small>ACTIVE CHECK</small><h2>{table?"Table "+table:context||"New Order"}</h2><span>{auth.currentUser?.email||"Current cashier"} · {cart.reduce((n,x)=>n+x.quantity,0)} items</span></div><button onClick={()=>{if(cart.length&&window.confirm("Clear this check?"))setCart([])}}>Clear</button></div>
         <div className="np-lines">{cart.map(line=><article key={line.lineId} className="np-line"><button className="np-line-main" onClick={()=>openProduct({...products.find(p=>p.id===line.id),editLineId:line.lineId},line)}><strong>{line.quantity}× {line.name}</strong><span>{Object.values(line.choices||{}).map(x=>x.label||x.name).join(" · ")} {Object.entries(line.extras||{}).filter(([,v])=>v.quantity).map(([k,v])=>v.quantity+"× "+k).join(" · ")}</span><small>{line.removals?.map(x=>"No "+x).join(" · ")} {line.kitchenNote}</small></button><b>{money(line.unitPrice*line.quantity)}</b><div className="np-line-actions"><button onClick={()=>setCart(old=>old.map(x=>x.lineId===line.lineId?{...x,quantity:Math.max(1,x.quantity-1)}:x))}><Minus size={14}/></button><button onClick={()=>setCart(old=>old.map(x=>x.lineId===line.lineId?{...x,quantity:x.quantity+1}:x))}><Plus size={14}/></button><button onClick={()=>setCart(old=>old.filter(x=>x.lineId!==line.lineId))}><X size={14}/></button></div><small className="np-draft">DRAFT</small></article>)}</div>
         <div className="np-total"><div><span>Subtotal</span><b>{money(subtotal)}</b></div><div><span>Eligible promotions</span><b>−{money(promotionPreview.discountAmount)}</b></div><div><span>Tax</span><span>Not configured</span></div><div className="np-grand"><span>Estimated total before tax</span><strong>{money(estimatedTotal)}</strong></div></div>
-        <div className="np-check-actions"><button className="np-secondary" onClick={parkOrder} disabled={!cart.length}>Park check</button><button className="np-primary" onClick={fireToKitchen} disabled={!cart.length||busy}><ChefHat size={17}/>{busy?"Sending…":"Fire to Kitchen"}</button><button className="np-pay" onClick={()=>setNotice("Tender modal is the next POS implementation phase.")} disabled={!cart.length}>Pay / Checkout</button></div>
+        <div className="np-check-actions"><button className="np-secondary" onClick={parkOrder} disabled={!cart.length}>Park check</button><button className="np-primary" onClick={()=>fireToKitchen()} disabled={!cart.length||busy}><ChefHat size={17}/>{busy?"Sending…":"Fire to Kitchen"}</button><button className="np-pay" onClick={()=>{setPaymentAmount(estimatedTotal.toFixed(2));setShowPayment(true)}} disabled={!cart.length||busy}>Pay / Checkout</button></div>
       </aside>
     </div>
     {parked.length>0&&<div className="np-parked"><b>Parked checks</b>{parked.map(p=><button key={p.id} onClick={()=>resumeOrder(p)}>{p.table||p.context||"Order"} · {money((p.cart||[]).reduce((s,x)=>s+x.unitPrice*x.quantity,0))} · Resume</button>)}</div>}
     {(notice||error)&&<div className={error?"np-alert error":"np-alert"}>{error||notice}<button onClick={()=>{setError("");setNotice("")}}>Dismiss</button></div>}
+    {showPayment&&<div className="np-modal-backdrop" onMouseDown={e=>e.target===e.currentTarget&&!busy&&setShowPayment(false)}><form className="np-modal" onSubmit={takePayment}>
+      <header><div><small>POS PAYMENT</small><h2>Collect payment</h2></div><button type="button" className="np-close" onClick={()=>setShowPayment(false)} disabled={busy}><X size={16}/></button></header>
+      <div className="np-modal-content">
+        <div className="np-payment-summary"><span>Order total</span><strong>{money(estimatedTotal)}</strong><small>Promotion discounts are applied. Tax is not configured.</small></div>
+        <div className="np-payment-grid">
+          <label>Payment method<select value={paymentType} onChange={e=>setPaymentType(e.target.value)}><option value="cash">Cash</option><option value="gcash">GCash</option><option value="maya">Maya</option><option value="qrph">QR Ph</option><option value="card">Card</option><option value="grabfood">GrabFood</option><option value="foodpanda">Foodpanda</option><option value="house_account">House account</option><option value="gift_certificate">Gift certificate</option><option value="loyalty_points">Loyalty points</option><option value="store_credit">Store credit</option></select></label>
+          <label>{paymentType==="cash"?"Cash received":"Amount"}<input required type="number" min={paymentType==="cash"?estimatedTotal:"0.01"} step="0.01" value={paymentAmount} onChange={e=>setPaymentAmount(e.target.value)}/></label>
+          {["gcash","maya","qrph"].includes(paymentType)&&<label>Payment reference<input required value={paymentReference} onChange={e=>setPaymentReference(e.target.value)} placeholder="Enter provider reference"/></label>}
+          {paymentType==="card"&&<><label>Card network<select value={cardNetwork} onChange={e=>setCardNetwork(e.target.value)}><option>Visa</option><option>Mastercard</option><option>JCB</option><option>American Express</option></select></label><label>Last 4 digits<input required inputMode="numeric" maxLength={4} value={cardLast4} onChange={e=>setCardLast4(e.target.value.replace(/\D/g,"").slice(0,4))}/></label><label>Approval code<input required value={cardApproval} onChange={e=>setCardApproval(e.target.value)}/></label></>}
+          {["grabfood","foodpanda"].includes(paymentType)&&<label>Platform order reference<input required value={platformOrderId} onChange={e=>setPlatformOrderId(e.target.value)}/></label>}
+          {paymentType==="house_account"&&<label>House account ID<input required value={houseAccountId} onChange={e=>setHouseAccountId(e.target.value)}/></label>}
+          {["gift_certificate","loyalty_points","store_credit"].includes(paymentType)&&<label>Redemption reference<input value={paymentReference} onChange={e=>setPaymentReference(e.target.value)} placeholder="Voucher / redemption reference"/></label>}
+        </div>
+        {paymentType==="cash"&&<div className="np-payment-change"><span>Change due</span><strong>{money(Math.max(0,Number(paymentAmount||0)-estimatedTotal))}</strong></div>}
+        <p className="np-payment-note">This records the tender and links it to the new Sales order. External wallet/card settlement is not processed by this screen; enter the confirmed provider reference.</p>
+      </div>
+      <footer><div><small>TOTAL TO APPLY</small><strong>{money(estimatedTotal)}</strong></div><button type="button" onClick={()=>setShowPayment(false)} disabled={busy}>Cancel</button><button className="np-primary" type="submit" disabled={busy}>{busy?"Recording…":"Record payment & send"}</button></footer>
+    </form></div>}
     {selected&&<div className="np-modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setSelected(null)}}><section className="np-modal" role="dialog" aria-modal="true" aria-label={"Customize "+selected.name}>
       <header><div><small>MODIFIERS & OPTIONS</small><h2>{selected.name}</h2><b>{money(productPrice(selected,channel))} · {channel}</b></div><div className="np-modal-qty"><button onClick={()=>setModalQty(v=>Math.max(1,v-1))}><Minus/></button><strong>{modalQty}</strong><button onClick={()=>setModalQty(v=>v+1)}><Plus/></button></div><button className="np-close" onClick={()=>setSelected(null)}><X/></button></header>
       <div className="np-modal-content">
