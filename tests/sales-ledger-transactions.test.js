@@ -82,7 +82,7 @@ test("requires e-wallet references and exact tender reconciliation",async()=>{
 test("appends a linked correction without changing the original transaction",async()=>{
   const id=await appendLedgerCorrection({
     db,store,transactionId:"sale-ledger-1",type:"refund",amount:25,
-    reason:"Customer returned one item",actorUid:"manager"
+    reason:"Customer returned one item",actorUid:"manager",correctionId:"refund-001"
   });
   const correction=(await getDoc(doc(db,`stores/${store}/finance/salesLedger/adjustments/${id}`))).data();
   const original=(await getDoc(doc(db,`stores/${store}/finance/salesLedger/records/sale-ledger-1`))).data();
@@ -94,6 +94,47 @@ test("appends a linked correction without changing the original transaction",asy
   assert.ok(correction.updatedAt);
   assert.equal(original.netSales,100);
   await assert.rejects(()=>updateDoc(doc(db,`stores/${store}/finance/salesLedger/adjustments/${id}`),{amount:0}));
+});
+
+
+test("refund corrections are idempotent and cannot cumulatively exceed the original sale",async()=>{
+  const repeated=await appendLedgerCorrection({
+    db,store,transactionId:"sale-ledger-1",type:"refund",amount:25,
+    reason:"Customer returned one item",actorUid:"manager",correctionId:"refund-001"
+  });
+  assert.equal(repeated,"refund-001");
+  await assert.rejects(()=>appendLedgerCorrection({
+    db,store,transactionId:"sale-ledger-1",type:"refund",amount:76,
+    reason:"Second refund exceeds remaining balance",actorUid:"manager",correctionId:"refund-002"
+  }),/Cumulative refunds and credit memos cannot exceed/);
+  await assert.rejects(()=>appendLedgerCorrection({
+    db,store,transactionId:"sale-ledger-1",type:"refund",amount:26,
+    reason:"Conflicting retry",actorUid:"manager",correctionId:"refund-001"
+  }),/already used for a different correction/);
+});
+
+test("voids must reverse the full sale once and block later refunds",async()=>{
+  await postSaleToLedger({
+    db,store,saleId:"sale-ledger-2",actorUid:"manager",terminalId:"terminal-1",
+    tenders:[{type:"gcash",amount:100,referenceNumber:"GC-REF-VOID"}]
+  });
+  await assert.rejects(()=>appendLedgerCorrection({
+    db,store,transactionId:"sale-ledger-2",type:"void",amount:50,
+    reason:"Attempted partial void",actorUid:"manager",correctionId:"void-partial"
+  }),/full original net sale/);
+  const id=await appendLedgerCorrection({
+    db,store,transactionId:"sale-ledger-2",type:"void",amount:100,
+    reason:"Duplicate charge / manager approved",actorUid:"manager",correctionId:"void-full"
+  });
+  assert.equal(id,"void-full");
+  assert.equal(await appendLedgerCorrection({
+    db,store,transactionId:"sale-ledger-2",type:"void",amount:100,
+    reason:"Duplicate charge / manager approved",actorUid:"manager",correctionId:"void-full"
+  }),"void-full");
+  await assert.rejects(()=>appendLedgerCorrection({
+    db,store,transactionId:"sale-ledger-2",type:"refund",amount:10,
+    reason:"Refund after void",actorUid:"manager",correctionId:"refund-after-void"
+  }),/voided sale cannot receive/);
 });
 
 test("payout batches and discrepancy notes use valid append-only collections",async()=>{
