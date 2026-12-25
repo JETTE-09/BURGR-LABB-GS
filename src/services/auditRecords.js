@@ -1,13 +1,13 @@
 const OPTIONAL_AUDIT_FIELDS = Object.freeze([
   "terminalId", "shiftId", "managerApprovalId", "oldValue", "newValue",
-  "actorEmail", "sourceModule", "summary", "exportFormat", "exportedEventCount", "customerId", "accountId", "accountName", "amount", "method", "reference", "reason", "actor", "userId", "timestamp"
+  "actorEmail", "summary", "exportFormat", "exportedEventCount", "customerId", "accountId", "accountName", "amount", "method", "reference", "reason", "actor", "userId", "timestamp"
 ]);
 
 export function buildAuditRecord({
-  action, entityType, entityId, actorUid, createdAt, details = {}, ...optional
+  action, entityType, entityId, actorUid, sourceModule, createdAt, details = {}, ...optional
 }) {
-  if (![action, entityType, entityId, actorUid].every(value => typeof value === "string" && value.trim())) {
-    throw new Error("Audit records require action, entity type, entity ID, and actor UID.");
+  if (![action, entityType, entityId, actorUid, sourceModule].every(value => typeof value === "string" && value.trim())) {
+    throw new Error("Audit records require action, entity type, entity ID, actor UID, and source module.");
   }
   if (createdAt === undefined || createdAt === null) {
     throw new Error("Audit records require a creation timestamp.");
@@ -17,6 +17,7 @@ export function buildAuditRecord({
     entityType: entityType.trim(),
     entityId: entityId.trim(),
     actorUid: actorUid.trim(),
+    sourceModule: sourceModule.trim(),
     details: details && typeof details === "object" ? details : {},
     createdAt,
     schemaVersion: 1
