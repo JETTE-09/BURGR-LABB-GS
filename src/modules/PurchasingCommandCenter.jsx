@@ -1,11 +1,12 @@
 import React,{useEffect,useMemo,useState} from "react";
 import {auth,db} from "../firebase";
+import { STORE_ID } from "../config/store";
 import {addDoc,collection,doc,onSnapshot,serverTimestamp,updateDoc} from "firebase/firestore";
 import {postGoodsReceipt} from "../services/purchasingTransactions";
 import {Search,Plus,PackageCheck,ClipboardList,AlertTriangle,Printer,Download,ArrowUpRight,CheckCircle2,X,ChevronRight,ShieldCheck} from "lucide-react";
 import "./purchasing-command-center.css";
 
-const STORE="burgr-labb",path=(...p)=>["stores",STORE,...p],today=()=>new Date().toISOString().slice(0,10);
+const STORE=STORE_ID,path=(...p)=>["stores",STORE,...p],today=()=>new Date().toISOString().slice(0,10);
 const money=n=>"₱"+Number(n||0).toLocaleString("en-PH",{minimumFractionDigits:2,maximumFractionDigits:2});
 const termsDays=t=>({"Net 7":7,"Net 15":15,"Net 30":30}[t]||0);
 const labelStatus=s=>({draft:"Draft",pending_approval:"Pending approval",sent:"Issued / sent",ordered:"Issued / sent",partially_received:"Partially received",fully_received:"Received / closed",closed:"Closed",cancelled:"Cancelled"}[s]||s||"Draft");
