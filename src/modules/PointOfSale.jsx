@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { auth, db } from "../firebase";
+import { STORE_ID } from "../config/store";
 import { collection, doc, onSnapshot, serverTimestamp, writeBatch } from "firebase/firestore";
 import { Search, ShoppingBag, UserRound, Pause, Split, Printer, LockKeyhole, Plus, Minus, X, AlertTriangle, ChefHat } from "lucide-react";
 import "./point-of-sale.css";
 
-const STORE = "burgr-labb";
+const STORE = STORE_ID;
 const CHANNELS = ["Dine-In", "Takeout", "Pickup", "In-House Delivery", "GrabFood", "Foodpanda"];
 const money = n => "₱" + Number(n || 0).toFixed(2);
 const channelKey = channel => channel === "Takeout" || channel === "Pickup" ? "Takeout" : channel === "In-House Delivery" ? "In-house Delivery" : channel;
