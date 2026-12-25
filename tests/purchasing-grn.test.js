@@ -137,3 +137,29 @@ test("reorder draft rejects inactive suppliers and changed supplier mappings wit
  const orders=await getDocs(collection(f.db,`${f.base}/purchasing/orders/records`));
  assert.equal(orders.docs.some(row=>row.data().source==="auto_reorder"&&(row.data().lines||[]).some(line=>line.productId==="oil")),false);
 });
+
+
+test("reorder draft uses weighted-average cost fallback and rejects missing saved costs", async () => {
+ const f=await fixture();
+ await env.withSecurityRulesDisabled(async ctx=>{
+  const db=ctx.firestore();
+  await setDoc(doc(db,`${f.base}/purchasing/suppliers/records/bakery`),{name:"Bakery",status:"active",active:true});
+  await setDoc(doc(db,`${f.base}/inventory/flour`),{
+   name:"Flour",recordType:"raw_material",active:true,primarySupplierId:"bakery",
+   stockOnHand:5,unit:"kg",baseUnit:"kg",purchaseUnit:"bag",purchaseToBase:10,
+   parWeekday:30,weightedAverageCost:4
+  });
+ });
+ const result=await createReorderDraftTransaction({db:f.db,store,supplierId:"bakery",itemIds:["flour"],actorUid:"receiver"});
+ assert.equal(result.total,60);
+ assert.equal(result.lines[0].unitCost,40);
+ await env.withSecurityRulesDisabled(async ctx=>{
+  await setDoc(doc(ctx.firestore(),`${f.base}/inventory/unpriced`),{
+   name:"Unpriced item",recordType:"raw_material",active:true,primarySupplierId:"bakery",
+   stockOnHand:1,unit:"pc",baseUnit:"pc",purchaseToBase:1,parWeekday:5
+  });
+ });
+ await assert.rejects(()=>createReorderDraftTransaction({
+  db:f.db,store,supplierId:"bakery",itemIds:["unpriced"],actorUid:"receiver"
+ }),/saved unit cost is missing/);
+});
