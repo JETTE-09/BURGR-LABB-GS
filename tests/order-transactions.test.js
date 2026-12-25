@@ -92,6 +92,13 @@ test("deducts recipe ingredients and records a movement", async () => {
   const f = await fixture({ stock: 10, quantity: 2 });
   await complete(f);
   assert.equal((await read(f, `inventory/${f.ingredientId}`)).stockOnHand, 8);
+  const sale = await read(f, `sales/${f.id}`);
+  const kitchen = await read(f, `kitchen/${f.id}`);
+  assert.equal(sale.updatedBy, "manager");
+  assert.equal(sale.completedBy, "manager");
+  assert.equal(kitchen.updatedBy, "manager");
+  const audit = await getDocs(collection(f.db, `${f.base}/auditLogs`));
+  assert.ok(audit.docs.some(item => item.data().action === "order_status_changed" && item.data().entityId === f.id && item.data().actorUid === "manager" && item.data().sourceModule === "sales-kitchen"));
   const movements = await getDocs(collection(f.db, `${f.base}/inventory/${f.ingredientId}/movements`));
   assert.equal(movements.size, 1);
   assert.equal(movements.docs[0].data().quantityChange, -2);
@@ -104,6 +111,12 @@ test("insufficient stock rejects completion without partial writes", async () =>
   assert.equal((await read(f, `sales/${f.id}`)).status, "ready");
   const movements = await getDocs(collection(f.db, `${f.base}/inventory/${f.ingredientId}/movements`));
   assert.equal(movements.size, 0);
+});
+
+test("order status changes require an authenticated actor", async () => {
+  const f = await fixture();
+  await assert.rejects(() => updateOrderStatusTransaction({ db: f.db, store, orderId: f.id, status: "preparing" }), /signed-in employee/);
+  assert.equal((await read(f, `sales/${f.id}`)).status, "ready");
 });
 
 test("cancelled orders do not deduct inventory", async () => {
