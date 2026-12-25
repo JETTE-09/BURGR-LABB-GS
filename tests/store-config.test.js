@@ -296,3 +296,11 @@ test("POS entry points share one transaction ID across sales and kitchen records
     assert.match(source, /actorUid(?::|,)/);
   }
 });
+
+
+test("KDS status changes update sales and kitchen records with the same actor metadata", () => {
+  const source = readFileSync(join(process.cwd(), "src/modules/KitchenDisplay.jsx"), "utf8");
+  assert.match(source, /salesPayload=\{\.\.\.patch,updatedAt:now,updatedBy:actorUid,actorUid\}/);
+  assert.match(source, /tx\.update\(k,payload\);if\(ss\.exists\(\)\)tx\.update\(s,salesPayload\)/);
+  assert.match(source, /recalledAt:now,updatedAt:now,updatedBy:actorUid,actorUid/);
+});
