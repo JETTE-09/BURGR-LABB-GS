@@ -164,10 +164,10 @@ test("sales and kitchen listeners receive the same committed order lifecycle upd
     let stops = [];
     const timer = setTimeout(() => {
       stops.forEach(stop => stop());
-      reject(new Error("Timed out waiting for synchronized sales and kitchen snapshots."));
+      reject(new Error("Timed out waiting for synchronized sales, kitchen and inventory snapshots."));
     }, 10000);
     const check = () => {
-      if (sales?.status === "preparing" && kitchen?.status === "preparing" && inventory?.stockOnHand === 8) {
+      if (sales?.status === "completed" && kitchen?.status === "completed" && inventory?.stockOnHand === 8) {
         clearTimeout(timer);
         stops.forEach(stop => stop());
         resolve({ sales, kitchen, inventory });
@@ -188,12 +188,12 @@ test("sales and kitchen listeners receive the same committed order lifecycle upd
       }, error => { clearTimeout(timer); stops.forEach(stop => stop()); reject(error); })
     ];
   });
-  await updateOrderStatusTransaction({
-    db: f.db, store, orderId: f.id, status: "preparing", actorUid: "manager"
-  });
+  await updateOrderStatusTransaction({ db: f.db, store, orderId: f.id, status: "preparing", actorUid: "manager" });
+  await updateOrderStatusTransaction({ db: f.db, store, orderId: f.id, status: "ready", actorUid: "manager" });
+  await updateOrderStatusTransaction({ db: f.db, store, orderId: f.id, status: "completed", actorUid: "manager" });
   const { sales, kitchen, inventory } = await observed;
-  assert.equal(sales.status, "preparing");
-  assert.equal(kitchen.status, "preparing");
+  assert.equal(sales.status, "completed");
+  assert.equal(kitchen.status, "completed");
   assert.equal(inventory.stockOnHand, 8);
   assert.equal(sales.updatedBy, "manager");
   assert.equal(kitchen.updatedBy, "manager");
