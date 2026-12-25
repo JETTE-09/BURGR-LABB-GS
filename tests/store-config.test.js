@@ -16,7 +16,8 @@ test("the canonical store identity and Firestore root stay aligned", () => {
   assert.equal(STORE_ID, "burgr-labb");
   assert.deepEqual(STORE_ROOT, ["stores", STORE_ID]);
   assert.deepEqual(storePath("sales", "order-1"), ["stores", STORE_ID, "sales", "order-1"]);
-  assert.equal(Object.isFrozen(STORE_ROOT), true);\n  assert.equal(assertStoreId(STORE_ID), STORE_ID);\n  assert.throws(() => assertStoreId("another-store"), /Invalid BURGR LABB store identity/);
+  assert.equal(Object.isFrozen(STORE_ROOT), true);
+  assert.equal(assertStoreId(STORE_ID), STORE_ID);\n  assert.throws(() => assertStoreId("another-store"), /Invalid BURGR LABB store identity/);
 });
 
 test("application source uses the canonical store identity", () => {
