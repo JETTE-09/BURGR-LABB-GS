@@ -3,6 +3,7 @@ import {
 } from "firebase/firestore";
 import { resolveBranchIdentity } from "../config/branch.js";
 import { CASH_SHIFT_TRANSITIONS } from "../config/transactionLifecycle.js";
+import { assertStoreId } from "../config/store.js";
 
 const round = value => Number(Number(value || 0).toFixed(2));
 const clean = value => String(value || "").trim();
@@ -47,8 +48,8 @@ function audit(tx,db,store,{action,entityType,entityId,actorUid,terminalId,shift
   const ref=doc(collection(db,`stores/${store}/auditLogs`));
   tx.set(ref,{action,entityType,entityId,actorUid,terminalId:terminalId||null,shiftId:shiftId||null,managerApprovalId,details,createdAt:serverTimestamp()});
 }
-function sessionPath(db,store,id){return doc(db,`stores/${store}/finance/cashSessions/records/${id}`);}
-function movementPath(db,store,id){return doc(db,`stores/${store}/finance/cashMovements/records/${id}`);}
+function sessionPath(db,store,id){assertStoreId(store);return doc(db,`stores/${store}/finance/cashSessions/records/${id}`);}
+function movementPath(db,store,id){assertStoreId(store);return doc(db,`stores/${store}/finance/cashMovements/records/${id}`);}
 
 /** Open a cashier shift on a terminal. The terminal lock enforces one drawer owner. */
 export async function openCashDrawerTransaction({
