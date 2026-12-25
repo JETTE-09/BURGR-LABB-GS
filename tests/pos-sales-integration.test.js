@@ -35,7 +35,7 @@ before(async () => {
 
 after(async () => { await env?.cleanup(); });
 
-async function fixture({ price = 50, modifiers = [], addOns = [] } = {}) {
+async function fixture({ price = 50, modifiers = [], addOns = [], recipe = [{ ingredientId: "bun", quantity: 1, unit: "piece" }], ingredient = { name: "Burger Bun", recordType: "raw_material", unit: "piece", stockOnHand: 100 } } = {}) {
   const productId = `pos-burger-${++sequence}`;
   await env.withSecurityRulesDisabled(async context => {
     await setDoc(doc(context.firestore(), `stores/${store}/inventory/${productId}`), {
@@ -44,10 +44,11 @@ async function fixture({ price = 50, modifiers = [], addOns = [] } = {}) {
       active: true,
       sellingPrice: price,
       stockMode: "made_to_order",
-      recipe: [{ ingredientId: "bun", quantity: 1, unit: "piece" }],
+      recipe,
       modifierGroups: modifiers,
       addOnGroups: addOns
     });
+    await setDoc(doc(context.firestore(), `stores/${store}/inventory/bun`), ingredient);
   });
   return productId;
 }
@@ -76,6 +77,50 @@ test("cashier creates a linked POS sales order and kitchen ticket with authorita
   assert.equal(kitchen.salesOrderId, result.orderId);
   assert.equal(kitchen.total, sales.total);
   assert.deepEqual(kitchen.items, sales.items);
+});
+
+
+test("POS snapshots authoritative ingredient names and inventory units from live raw-material records", async () => {
+  const productId = await fixture();
+  const db = env.authenticatedContext("cashier").firestore();
+  const result = await createPosOrderTransaction({
+    db, store, actorUid: "cashier", channel: "Takeout",
+    cart: [{ id: productId, quantity: 1 }]
+  });
+  const sales = (await getDoc(doc(db, `stores/${store}/sales/${result.orderId}`))).data();
+  assert.deepEqual(sales.items[0].recipe, [{
+    ingredientId: "bun", ingredientName: "Burger Bun", quantity: 1, unit: "piece", unitCost: null
+  }]);
+});
+
+test("POS rejects a recipe that references a missing inventory ingredient", async () => {
+  const productId = await fixture({
+    recipe: [{ ingredientId: "missing-bun", quantity: 1, unit: "piece" }]
+  });
+  const db = env.authenticatedContext("cashier").firestore();
+  await assert.rejects(() => createPosOrderTransaction({
+    db, store, actorUid: "cashier", channel: "Takeout",
+    cart: [{ id: productId, quantity: 1 }]
+  }), /ingredient is missing from inventory/);
+});
+
+test("POS rejects recipe unit mismatches and ingredients without counted stock", async () => {
+  const mismatch = await fixture({
+    recipe: [{ ingredientId: "bun", quantity: 0.1, unit: "kg" }]
+  });
+  const db = env.authenticatedContext("cashier").firestore();
+  await assert.rejects(() => createPosOrderTransaction({
+    db, store, actorUid: "cashier", channel: "Takeout",
+    cart: [{ id: mismatch, quantity: 1 }]
+  }), /does not match its inventory unit/);
+
+  const uncounted = await fixture({
+    ingredient: { name: "Burger Bun", recordType: "raw_material", unit: "piece" }
+  });
+  await assert.rejects(() => createPosOrderTransaction({
+    db, store, actorUid: "cashier", channel: "Takeout",
+    cart: [{ id: uncounted, quantity: 1 }]
+  }), /valid counted stock balance/);
 });
 
 test("configured modifiers and add-ons are repriced from the live menu configuration", async () => {
