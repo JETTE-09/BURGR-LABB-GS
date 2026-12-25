@@ -90,7 +90,7 @@ function lineSnapshot(item) {
   };
 }
 
-/** Posts one immutable settlement snapshot. The sale/order document is never rewritten. */
+/** Posts an immutable settlement snapshot and synchronizes only the payment summary back to the POS sale. */
 export async function postSaleToLedger({
   db, store, saleId, tenders, actorUid, terminalId, shiftId = null,
   channel = null, guestCount = null, deliveryFee = 0, serviceCharge = 0,
@@ -166,12 +166,22 @@ export async function postSaleToLedger({
     if (Number.isFinite(storedOrderTotal) &&
       Math.abs(storedOrderTotal - (netCustomerSubtotal + customerTaxAmount)) > 0.01)
       throw new Error("POS order total does not match its stored discount and tax breakdown.");
-    if (Math.abs(tenderTotal-amountDue)>0.01) throw new Error("Tender total must exactly match the amount due.");
+    if (tenderTotal + 0.01 < amountDue)
+      throw new Error(`Tender is short by ${round(amountDue-tenderTotal).toFixed(2)}.`);
+    const changeGiven = round(Math.max(0, tenderTotal - amountDue));
+    if (changeGiven > cashAmount + 0.01)
+      throw new Error("Any overpayment must be covered by the cash tender so change can be returned.");
+    const netTendered = round(tenderTotal - changeGiven);
+    if (Math.abs(netTendered-amountDue)>0.01)
+      throw new Error("Net tender after change does not match the amount due.");
+    const cashNet = round(Math.max(0, cashAmount - changeGiven));
     if (cashAmount > 0) {
       if (!shiftRef || !shiftSnap?.exists() || shiftSnap.data().status !== "open")
         throw new Error("Cash tender requires an active cashier shift.");
       if (shiftSnap.data().terminalId !== terminalId)
         throw new Error("The active cash shift belongs to another terminal.");
+      if (shiftSnap.data().cashierUid && shiftSnap.data().cashierUid !== actorUid)
+        throw new Error("The active cash shift belongs to another cashier.");
     }
     const previous = Number(counterSnap.data()?.lastNumber || 0);
     const documentNumber = previous+1;
@@ -204,6 +214,24 @@ export async function postSaleToLedger({
       correctionOf: null, schemaVersion: 1
     };
     tx.set(ledgerRef, header);
+    tx.update(saleRef, {
+      paymentStatus: "paid",
+      amountPaid: amountDue,
+      amountTendered: tenderTotal,
+      changeGiven,
+      balanceDue: 0,
+      paymentMethod: header.paymentMethod,
+      paymentMethods: header.paymentMethods,
+      tenders: tenderLines,
+      ledgerRecordId: id,
+      ledgerDocumentNumber: header.ledgerDocumentNumber,
+      receiptNumber: header.ledgerDocumentNumber,
+      paidAt: serverTimestamp(),
+      paymentUpdatedAt: serverTimestamp(),
+      paymentUpdatedBy: actorUid,
+      updatedAt: serverTimestamp(),
+      updatedBy: actorUid
+    });
     tx.set(counterRef, {lastNumber:documentNumber, updatedAt:serverTimestamp(), updatedBy:actorUid}, {merge:true});
     if (cashAmount > 0) tx.update(shiftRef, {
       cashSales: round((Number(shiftSnap.data().cashSales)||0)+cashAmount),
@@ -216,7 +244,7 @@ export async function postSaleToLedger({
       details:{documentNumber:header.ledgerDocumentNumber, grossSales, netSales, tenderTotal}, sourceModule:"sales",
       createdAt:serverTimestamp()
     }));
-    result = {id, documentNumber:header.ledgerDocumentNumber, documentSequence:documentNumber};
+    result = {id, documentNumber:header.ledgerDocumentNumber, documentSequence:documentNumber, paymentStatus:"paid", amountDue, amountTendered:tenderTotal, changeGiven};
   });
   return result;
 }
