@@ -91,7 +91,7 @@ export default function PointOfSale() {
     setBusy(true);setError("");setNotice("");
     try{
       const salesRef=doc(collection(db,"stores",STORE,"sales")), kitchenRef=doc(db,"stores",STORE,"kitchen",salesRef.id);
-      const orderNumber="BL-"+Date.now().toString().slice(-8);
+      const orderNumber="BL-"+salesRef.id.slice(-7).toUpperCase();
       const items=cart.map(x=>({productId:x.id,name:x.name,quantity:x.quantity,price:x.unitPrice,basePrice:x.basePrice,category:x.category,modifiers:Object.entries(x.choices||{}).map(([k,v])=>({group:k,...v})),addOns:Object.entries(x.extras||{}).filter(([,v])=>v.quantity>0).map(([k,v])=>({name:k,quantity:v.quantity,price:v.price})),removals:x.removals||[],notes:x.kitchenNote||"",allergy:x.allergy===true,status:"new",station:x.station||"Assembly / Expo"}));
       const actorUid=auth.currentUser?.uid||"", now=serverTimestamp();
       const payload={transactionId:salesRef.id,orderNumber,serviceType:channel,channel,customerName:customer||"",guestId:guestId||"",tableNumber:table||"",queueReference:context||"",items,total:subtotal,status:"new",createdAt:now,updatedAt:now,createdBy:actorUid,updatedBy:actorUid,actorUid,sourceModule:"pos",schemaVersion:1,source:"new-pos"};
