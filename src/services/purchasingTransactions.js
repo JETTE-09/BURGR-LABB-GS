@@ -1,4 +1,5 @@
 import { collection, doc, runTransaction, serverTimestamp } from "firebase/firestore";
+import { RECEIVABLE_PURCHASE_ORDER_STATUSES, BLOCKED_SUPPLIER_BILL_PAYMENT_STATUSES } from "../config/transactionLifecycle.js";
 const round = n => Number(Number(n || 0).toFixed(4));
 const clean = value => String(value || "").trim();
 
@@ -15,7 +16,7 @@ export async function postGoodsReceipt({db,store,orderId=null,receiptId,lines,ac
     if((await tx.get(receiptRef)).exists()) return {duplicate:true};
     const orderSnap=orderRef?await tx.get(orderRef):null, order=orderSnap?.data()||{};
     if(orderRef&&!orderSnap.exists()) throw new Error("Purchase order not found.");
-    if(orderRef&&!["sent","ordered","partially_received"].includes(order.status)) throw new Error("Only sent or open purchase orders can be received.");
+    if(orderRef&&!RECEIVABLE_PURCHASE_ORDER_STATUSES.includes(order.status)) throw new Error("Only sent or open purchase orders can be received.");
     const refs=normalized.map(l=>doc(db,"stores",store,"inventory",l.productId)), snaps=await Promise.all(refs.map(r=>tx.get(r)));
     if(snaps.some(s=>!s.exists())) throw new Error("An inventory SKU no longer exists.");
     const moves=normalized.map(l=>doc(collection(db,"stores",store,"inventory",l.productId,"movements")));
@@ -74,7 +75,7 @@ export async function recordSupplierPayment({db,store,billId,amount,paymentId,pa
     const [p,b]=await Promise.all([tx.get(paymentRef),tx.get(billRef)]);
     if(p.exists())return {duplicate:true};if(!b.exists())throw new Error("Supplier bill not found.");
     const bill=b.data(),total=Number(bill.amount),paid=Number(bill.paidAmount||0);
-    if(["disputed","pending_approval","draft"].includes(String(bill.status||"").toLowerCase()))throw new Error("A disputed, draft or unapproved bill cannot be paid.");
+    if(BLOCKED_SUPPLIER_BILL_PAYMENT_STATUSES.includes(String(bill.status||"").toLowerCase()))throw new Error("A disputed, draft or unapproved bill cannot be paid.");
     if(!Number.isFinite(total)||total<=0||value>total-paid+0.000001)throw new Error("Payment exceeds the bill's outstanding balance.");
     const next=paid+value;tx.update(billRef,{paidAmount:next,balance:Math.max(0,total-next),status:next>=total-0.000001?"paid":"partially_paid",updatedAt:serverTimestamp(),updatedBy:actorUid||null});
     tx.set(paymentRef,{billId,supplierId:bill.supplierId||null,supplierName:bill.supplierName||"",amount:value,paymentDate:paymentDate||null,method:method||"",reference:reference||"",actorUid:actorUid||null,createdAt:serverTimestamp()});
@@ -127,7 +128,7 @@ export async function recordSupplierPaymentBatch({
       if(paymentSnaps[i].exists()) throw new Error("A payment reference already exists; refresh before retrying.");
       if(!billSnaps[i].exists()) throw new Error("A selected supplier bill no longer exists.");
       const bill=billSnaps[i].data(),balance=Number(bill.balance??(Number(bill.amount||0)-Number(bill.paidAmount||0)));
-      if(["disputed","pending_approval","draft"].includes(String(bill.status||"").toLowerCase())) throw new Error("A disputed, draft or unapproved bill cannot be paid.");
+      if(BLOCKED_SUPPLIER_BILL_PAYMENT_STATUSES.includes(String(bill.status||"").toLowerCase())) throw new Error("A disputed, draft or unapproved bill cannot be paid.");
       if(!Number.isFinite(balance)||balance<=0||p.amount>balance+0.000001) throw new Error("A payment exceeds the latest outstanding bill balance.");
     });
     entries.forEach((p,i)=>{
