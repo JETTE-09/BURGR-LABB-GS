@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { auth, db } from "../firebase";
-import { STORE_ID } from "../config/store";
+import { STORE_ID, STORE_ROOT } from "../config/store";
 import {
   addDoc, collection, doc, onSnapshot, serverTimestamp,
   updateDoc, runTransaction
@@ -13,7 +13,7 @@ import CustomersHouseAccounts from "./CustomersHouseAccounts";
 import LoyaltyRewards from "./LoyaltyRewards";
 
 const STORE = STORE_ID;
-const base = ["stores", STORE, "guests"];
+const base = [...STORE_ROOT, "guests"];
 const path = (section) => collection(db, ...base, section, "records");
 const profiles = () => collection(db, ...base);
 const money = n => "₱" + Number(n || 0).toFixed(2);
