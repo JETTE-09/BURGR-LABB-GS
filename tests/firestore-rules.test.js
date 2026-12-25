@@ -250,3 +250,22 @@ test('inactive members cannot append audit events', async () => {
     action: 'blocked', actorUid: 'inactive'
   }));
 });
+
+
+test('Firestore operational records persist across a recreated authenticated session', async () => {
+  const firstSession = env.authenticatedContext('manager').firestore();
+  const path = `stores/${store}/sales/session-persistence-test`;
+  const original = doc(firstSession, path);
+  await assertSucceeds(setDoc(original, {
+    orderNumber: 'BL-PERSIST-TEST', status: 'new', total: 50,
+    createdBy: 'manager', createdAt: new Date()
+  }));
+
+  // A fresh authenticated Firestore context simulates logout/re-authentication
+  // and a page reload while reading the same server-side record.
+  const restoredSession = env.authenticatedContext('manager').firestore();
+  const restored = await assertSucceeds(getDoc(doc(restoredSession, path)));
+  assert.equal(restored.exists(), true);
+  assert.equal(restored.data().orderNumber, 'BL-PERSIST-TEST');
+  assert.equal(restored.data().total, 50);
+});
