@@ -141,6 +141,22 @@ export async function createPosOrderTransaction({
       guest = guestSnapshot.data();
     }
 
+    const recipeIngredientIds = [...new Set(cart.flatMap(line => {
+      const product = products.get(String(line?.id || "").trim());
+      if (!product?.exists()) return [];
+      const data = product.data();
+      return data.stockMode === "stocked" ? [] :
+        (Array.isArray(data.recipe) ? data.recipe : [])
+          .map(row => String(row?.ingredientId || "").trim()).filter(Boolean);
+    }))];
+    const ingredientRefs = recipeIngredientIds.map(id =>
+      doc(db, "stores", store, "inventory", id)
+    );
+    const ingredientSnapshots = ingredientRefs.length
+      ? await Promise.all(ingredientRefs.map(ref => transaction.get(ref))) : [];
+    const ingredients = new Map();
+    recipeIngredientIds.forEach((id, index) => ingredients.set(id, ingredientSnapshots[index]));
+
     const now = serverTimestamp();
     const itemSnapshots = cart.map(line => {
       const productId = String(line.id).trim();
@@ -161,18 +177,44 @@ export async function createPosOrderTransaction({
       const unitPrice = roundMoney(basePrice + selections.modifierDelta + selections.addOnTotal);
       if (unitPrice < 0) throw new Error(`${name} has an invalid final price.`);
       const stockMode = product.stockMode === "stocked" ? "stocked" : "made_to_order";
-      const recipe = Array.isArray(product.recipe) ? product.recipe.map(row => ({
-        ingredientId: row.ingredientId,
-        ingredientName: row.ingredientName || "",
-        quantity: Number(row.quantity),
-        unit: row.unit || "",
-        unitCost: row.unitCost ?? null
-      })) : [];
-      if (stockMode === "made_to_order" && (
-        recipe.length === 0 || recipe.some(row =>
-          !row.ingredientId || !Number.isFinite(row.quantity) || row.quantity <= 0
-        )
-      )) throw new Error(`${name} needs a valid recipe before it can be ordered.`);
+      const recipe = Array.isArray(product.recipe) ? product.recipe.map(row => {
+        const ingredientId = String(row?.ingredientId || "").trim();
+        const quantity = Number(row?.quantity);
+        const ingredientSnapshot = ingredients.get(ingredientId);
+        if (stockMode !== "made_to_order") return null;
+        if (!ingredientId || !Number.isFinite(quantity) || quantity <= 0) {
+          throw new Error(`${name} needs a valid recipe before it can be ordered.`);
+        }
+        if (!ingredientSnapshot?.exists()) {
+          throw new Error(`${name} recipe ingredient is missing from inventory (${ingredientId}).`);
+        }
+        const ingredient = ingredientSnapshot.data();
+        if (ingredient.recordType !== "raw_material") {
+          throw new Error(`${ingredient.name || ingredientId} is not registered as a raw material.`);
+        }
+        const canonicalUnit = String(ingredient.unit || "").trim();
+        const recipeUnit = String(row.unit || "").trim();
+        if (!canonicalUnit) {
+          throw new Error(`${ingredient.name || ingredientId} needs an inventory unit before it can be used in a recipe.`);
+        }
+        if (recipeUnit && recipeUnit.toLowerCase() !== canonicalUnit.toLowerCase()) {
+          throw new Error(`Recipe unit for ${ingredient.name || ingredientId} does not match its inventory unit (${canonicalUnit}).`);
+        }
+        if (typeof ingredient.stockOnHand !== "number" ||
+            !Number.isFinite(ingredient.stockOnHand) || ingredient.stockOnHand < 0) {
+          throw new Error(`${ingredient.name || ingredientId} needs a valid counted stock balance.`);
+        }
+        return {
+          ingredientId,
+          ingredientName: ingredient.name || ingredientId,
+          quantity,
+          unit: canonicalUnit,
+          unitCost: row.unitCost ?? null
+        };
+      }).filter(Boolean) : [];
+      if (stockMode === "made_to_order" && recipe.length === 0) {
+        throw new Error(`${name} needs a valid recipe before it can be ordered.`);
+      }
 
       return {
         productId,
