@@ -239,7 +239,10 @@ service cloud.firestore {
                 && (
                   request.resource.data.status in ['completed', 'cancelled']
                   || (request.resource.data.status == 'preparing'
-                    && request.resource.data.recalledAt == request.time)
+                    && (
+                      request.resource.data.recalledAt == request.time
+                      || request.resource.data.acceptedBy == request.auth.uid
+                    ))
                 ))
             )
             && (
