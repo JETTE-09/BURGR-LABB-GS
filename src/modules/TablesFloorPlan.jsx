@@ -6,7 +6,7 @@ import "./tables-floor-command.css";
 const STORE="burgr-labb",G=["stores",STORE,"guests"],tableRef=()=>collection(db,...G,"tables","records"),waitRef=()=>collection(db,...G,"waitlist","records");
 const elapsed=t=>{const n=Math.max(0,Math.floor((Date.now()-(t.seatedAt?.toMillis?.()||0))/60000));return n<60?n+"m":Math.floor(n/60)+"h "+n%60+"m";};
 const money=n=>"₱"+Number(n||0).toLocaleString("en-PH",{minimumFractionDigits:2,maximumFractionDigits:2}),stamp=v=>v?.toDate?.()?.toLocaleString("en-PH",{dateStyle:"medium",timeStyle:"short"})||"—",ms=v=>v?.toMillis?.()||0;
-const zones=["Main Dining","Counter / Bar Rail","Outdoor / Patio","Private / Group Area"],active=["occupied","food_in_progress","served","awaiting_payment","bill_requested"],open=o=>!["paid","settled","completed","closed","voided","refunded","cancelled"].includes(String(o.status||o.paymentStatus||"open").toLowerCase()),total=o=>Number(o.net_amount??o.netTotal??o.total??o.grandTotal??0);
+const zones=["Main Dining","Counter / Bar Rail","Outdoor / Patio","Private / Group Area"],zoneAliases={"Counter / Bar Rail":["Counter / Bar","Counter / Bar Rail"],"Outdoor / Patio":["Al Fresco / Outdoor","Outdoor / Patio"]},active=["occupied","food_in_progress","served","awaiting_payment","bill_requested"],open=o=>!["paid","settled","completed","closed","voided","refunded","cancelled"].includes(String(o.status||o.paymentStatus||"open").toLowerCase()),total=o=>Number(o.net_amount??o.netTotal??o.total??o.grandTotal??0);
 export default function TablesFloorPlan(){
  const [tables,T]=useState([]),[sales,S]=useState([]),[kitchen,K]=useState([]),[reservations,R]=useState([]),[waitlist,W]=useState([]),[members,M]=useState([]);
  const [zone,Z]=useState(zones[0]),[view,V]=useState("map"),[filter,F]=useState("all"),[selectedId,SI]=useState(""),[query,Q]=useState(""),[overlay,O]=useState(true),[kds,D]=useState(true),[zoom,Zoom]=useState(1),[edit,E]=useState(false),[draft,Dr]=useState({}),[drag,Drag]=useState(null);
@@ -15,7 +15,7 @@ export default function TablesFloorPlan(){
  useEffect(()=>{const i=setInterval(()=>Now(Date.now()),30000);return()=>clearInterval(i);},[]);
  useEffect(()=>{const refs=[[tableRef(),T,"Tables"],[collection(db,"stores",STORE,"sales"),S,"Sales"],[collection(db,"stores",STORE,"kitchen"),K,"Kitchen"],[collection(db,...G,"reservations","records"),R,"Reservations"],[waitRef(),W,"Waitlist"],[collection(db,"stores",STORE,"members"),M,"Staff"]];const stops=refs.map(([r,set,l])=>onSnapshot(r,s=>set(s.docs.map(d=>({id:d.id,...d.data()}))),e=>Err(l+" access: "+e.message)));return()=>stops.forEach(x=>x());},[]);
  const me=members.find(m=>m.id===auth.currentUser?.uid),authorized=me?.active===true&&["owner","manager","admin","shift_supervisor"].includes(String(me.role||"").toLowerCase());
- const openSales=useMemo(()=>sales.filter(open),[sales]),zoneTables=tables.filter(t=>(t.zoneId||"Main Dining")===zone);
+ const openSales=useMemo(()=>sales.filter(open),[sales]),zoneTables=tables.filter(t=>(zoneAliases[zone]||[zone]).includes(t.zoneId||"Main Dining"));
  const checks=t=>openSales.filter(o=>o.tableId===t.id||String(o.tableNumber||o.table||"").toLowerCase()===String(t.name||"").toLowerCase());
  const tickets=t=>kitchen.filter(k=>k.tableId===t.id||String(k.tableNumber||k.table||"").toLowerCase()===String(t.name||"").toLowerCase()||checks(t).some(o=>o.id===(k.salesOrderId||k.orderId)));
  const selected=tables.find(t=>t.id===selectedId)||zoneTables[0]||null,selectedChecks=selected?checks(selected):[];
