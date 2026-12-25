@@ -1,9 +1,10 @@
 import React,{useEffect,useMemo,useState} from "react";
 import {auth,db} from "../firebase";
+import { STORE_ID } from "../config/store";
 import {addDoc,collection,doc,onSnapshot,runTransaction,serverTimestamp,updateDoc} from "firebase/firestore";
 import {Activity,AlertTriangle,ArrowDownRight,ArrowUpRight,Building2,CalendarClock,CheckCircle2,ChevronDown,Download,FileText,Filter,History,Mail,MapPin,Plus,Receipt,Search,ShieldAlert,ShoppingBag,UserRound,Users,Wallet,X} from "lucide-react";
 
-const STORE="burgr-labb",ROOT=["stores",STORE],guestRef=()=>collection(db,...ROOT,"guests"),accountRef=()=>collection(db,...ROOT,"guests","houseAccounts","records"),ledgerRef=()=>collection(db,...ROOT,"guests","houseAccounts","ledger"),auditRef=()=>collection(db,...ROOT,"guests","houseAccounts","audit"),salesRef=()=>collection(db,...ROOT,"sales"),reservationRef=()=>collection(db,...ROOT,"guests","reservations","records"),loyaltyRef=()=>collection(db,...ROOT,"guests","loyalty","records");
+const STORE = STORE_ID, ROOT = ["stores", STORE],guestRef=()=>collection(db,...ROOT,"guests"),accountRef=()=>collection(db,...ROOT,"guests","houseAccounts","records"),ledgerRef=()=>collection(db,...ROOT,"guests","houseAccounts","ledger"),auditRef=()=>collection(db,...ROOT,"guests","houseAccounts","audit"),salesRef=()=>collection(db,...ROOT,"sales"),reservationRef=()=>collection(db,...ROOT,"guests","reservations","records"),loyaltyRef=()=>collection(db,...ROOT,"guests","loyalty","records");
 const money=n=>"₱"+Number(n||0).toLocaleString("en-PH",{minimumFractionDigits:2,maximumFractionDigits:2});
 const stamp=v=>{const d=v?.toDate?v.toDate():v instanceof Date?v:v?new Date(v):null;return d&&!Number.isNaN(d.getTime())?d.toLocaleString("en-PH",{dateStyle:"medium",timeStyle:"short"}):"—"};
 const ms=v=>v?.toMillis?.()||((v instanceof Date)?v.getTime():Date.parse(v||"")||0);
