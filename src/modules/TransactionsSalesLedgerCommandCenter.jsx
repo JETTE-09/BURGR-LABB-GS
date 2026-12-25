@@ -1,11 +1,11 @@
 import React,{useEffect,useMemo,useState} from "react";
 import {addDoc,collection,doc,onSnapshot,serverTimestamp} from "firebase/firestore";
 import {auth,db} from "../firebase";
-import { STORE_ID } from "../config/store";
+import { STORE_ID, STORE_ROOT } from "../config/store";
 import {Activity,ArrowDownRight,ArrowUpRight,CalendarDays,CheckCircle2,Download,ExternalLink,FileText,Filter,History,Receipt,RefreshCw,Search,ShieldAlert,Wallet,X} from "lucide-react";
 import "./transactions-sales-ledger.css";
 
-const STORE = STORE_ID, ROOT = ["stores", STORE],PAGE=35;
+const STORE = STORE_ID, ROOT = STORE_ROOT,PAGE=35;
 const money=n=>"₱"+Number(n||0).toLocaleString("en-PH",{minimumFractionDigits:2,maximumFractionDigits:2});
 const asDate=v=>v?.toDate?v.toDate():v instanceof Date?v:(typeof v==="string"||typeof v==="number"?new Date(v):null);
 const ms=v=>{const d=asDate(v);return d&&!Number.isNaN(d.getTime())?d.getTime():0};
