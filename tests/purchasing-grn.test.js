@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import {initializeTestEnvironment} from "@firebase/rules-unit-testing";
 import {doc,setDoc,getDoc,collection,getDocs} from "firebase/firestore";
-import {postGoodsReceipt} from "../src/services/purchasingTransactions.js";
+import {postGoodsReceipt,recordSupplierPayment} from "../src/services/purchasingTransactions.js";
 
 const projectId="burgr-labb-gs",store="burgr-labb";let env,seq=0;
 before(async()=>{env=await initializeTestEnvironment({projectId,firestore:{host:"127.0.0.1",port:8080,rules:fs.readFileSync("firestore.rules","utf8")}});
@@ -31,4 +31,12 @@ test("GRN refuses quantities above outstanding PO balance",async()=>{
  const f=await fixture();
  await assert.rejects(()=>postGoodsReceipt({db:f.db,store,orderId:f.id,receiptId:f.id+"-bad",actorUid:"receiver",lines:[{productId:"bun",receivedQty:5,unitCost:12,purchaseToBase:2}]}),/exceeds outstanding/);
  const item=(await getDoc(doc(f.db,`${f.base}/inventory/bun`))).data();assert.equal(item.stockOnHand,10);
+});
+
+
+test("supplier payment rejects missing actor identity before writing", async () => {
+ const f=await fixture();
+ await assert.rejects(()=>recordSupplierPayment({
+   db:f.db,store,billId:"bill-1",amount:10,paymentId:"payment-1",actorUid:""
+ }),/signed-in actor/);
 });
