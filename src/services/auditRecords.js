@@ -18,10 +18,11 @@ export function buildAuditRecord({
     entityId: entityId.trim(),
     actorUid: actorUid.trim(),
     details: details && typeof details === "object" ? details : {},
-    createdAt
+    createdAt,
+    schemaVersion: 1
   };
   for (const field of OPTIONAL_AUDIT_FIELDS) {
-    if (Object.hasOwn(optional, field)) record[field] = optional[field];
+    if (Object.hasOwn(optional, field) && optional[field] !== undefined) record[field] = optional[field];
   }
   return record;
 }
