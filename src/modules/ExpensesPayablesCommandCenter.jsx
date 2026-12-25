@@ -2,6 +2,7 @@ import React,{useEffect,useMemo,useState} from "react";
 import {addDoc,collection,doc,onSnapshot,serverTimestamp,Timestamp,updateDoc} from "firebase/firestore";
 import {auth,db} from "../firebase";
 import { STORE_ID, STORE_ROOT } from "../config/store";
+import { buildAuditRecord } from "../services/auditRecords.js";
 import {recordSupplierPayment,recordSupplierPaymentBatch} from "../services/purchasingTransactions";
 import {Activity,AlertTriangle,ArrowDownToLine,ArrowUpRight,CalendarDays,CheckCircle2,ChevronLeft,ChevronRight,Clock3,Download,FileText,Filter,LockKeyhole,Plus,Receipt,RefreshCw,Search,ShieldAlert,Wallet,X} from "lucide-react";
 import "./expenses-payables-command-center.css";
@@ -117,7 +118,7 @@ export default function ExpensesPayablesCommandCenter(){
      source:form.source,poId:form.poId||null,grnId:form.grnId||null,taxStatus:form.taxStatus||null,inputVat:form.inputVat===""?null:Number(form.inputVat),ewtRate:form.ewtRate===""?null:Number(form.ewtRate),ewtCode:form.ewtCode.trim()||null,ewtAmount:form.ewtAmount===""?null:Number(form.ewtAmount),
      recurringTemplate:form.recurring,receiptUrl:form.receiptUrl.trim()||null,createdAt:serverTimestamp(),createdBy:auth.currentUser.uid,updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid
     });
-    await addDoc(collection(db,"stores",STORE,"auditLogs"),{entityType:"supplier_bill",entityId:billRef.id,action:"supplier_bill_created",actorUid:auth.currentUser.uid,newValue:{supplierId:supplier.id,amount:value,status:approved?"unpaid":"pending_approval"},createdAt:serverTimestamp()});
+    await addDoc(collection(db,"stores",STORE,"auditLogs"),buildAuditRecord({entityType:"supplier_bill",entityId:billRef.id,action:"supplier_bill_created",actorUid:auth.currentUser.uid,newValue:{supplierId:supplier.id,amount:value,status:approved?"unpaid":"pending_approval"},sourceModule:"finance",createdAt:serverTimestamp()}));
     setMessage(approved?"Supplier bill recorded.":"Supplier bill submitted for manager approval.");
    }else{
     const owner=access.owner;
@@ -129,7 +130,7 @@ export default function ExpensesPayablesCommandCenter(){
      recurringTemplate:form.recurring,approvalStatus:"approved",approvedBy:auth.currentUser.uid,approvedAt:serverTimestamp(),createdAt:serverTimestamp(),createdBy:auth.currentUser.uid,
      audit:{created_by:auth.currentUser.uid,approved_by:auth.currentUser.uid,created_at:serverTimestamp()}
     });
-    await addDoc(collection(db,"stores",STORE,"auditLogs"),{entityType:"operating_expense",entityId:expenseRef.id,action:"operating_expense_recorded",actorUid:auth.currentUser.uid,createdAt:serverTimestamp()});
+    await addDoc(collection(db,"stores",STORE,"auditLogs"),buildAuditRecord({entityType:"operating_expense",entityId:expenseRef.id,action:"operating_expense_recorded",actorUid:auth.currentUser.uid,sourceModule:"finance",createdAt:serverTimestamp()}));
     setMessage("Operating expense recorded with audit metadata.");
    }
    setCreateOpen(false);setForm(v=>({...v,supplierId:"",description:"",payee:"",reference:"",amount:"",dueDate:"",poId:"",grnId:"",receiptUrl:"",ewtAmount:"",ewtCode:"",inputVat:""}));
@@ -137,7 +138,7 @@ export default function ExpensesPayablesCommandCenter(){
  }
  async function approveBill(b){
   if(!access.manager)return setError("Manager or Owner permission is required to approve bills.");
-  setBusy(true);setError("");try{await updateDoc(doc(db,"stores",STORE,"purchasing","bills","records",b.id),{status:"unpaid",approvalStatus:"approved",approvedBy:auth.currentUser.uid,approvedAt:serverTimestamp(),updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid});await addDoc(collection(db,"stores",STORE,"auditLogs"),{entityType:"supplier_bill",entityId:b.id,action:"supplier_bill_approved",actorUid:auth.currentUser.uid,createdAt:serverTimestamp()});setMessage("Bill approved. Its original invoice amount remains unchanged.");}catch(e){setError(e.message);}finally{setBusy(false);}
+  setBusy(true);setError("");try{await updateDoc(doc(db,"stores",STORE,"purchasing","bills","records",b.id),{status:"unpaid",approvalStatus:"approved",approvedBy:auth.currentUser.uid,approvedAt:serverTimestamp(),updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid});await addDoc(collection(db,"stores",STORE,"auditLogs"),buildAuditRecord({entityType:"supplier_bill",entityId:b.id,action:"supplier_bill_approved",actorUid:auth.currentUser.uid,sourceModule:"finance",createdAt:serverTimestamp()}));setMessage("Bill approved. Its original invoice amount remains unchanged.");}catch(e){setError(e.message);}finally{setBusy(false);}
  }
  async function recordPayment(b){
   const amount=Number(paymentForm.amount||balanceOf(b));if(!Number.isFinite(amount)||amount<=0||amount>balanceOf(b)+.001)return setError("Enter a payment within the outstanding balance.");
@@ -166,7 +167,7 @@ export default function ExpensesPayablesCommandCenter(){
   setBusy(true);setError("");try{
    await addDoc(collection(db,"stores",STORE,"purchasing","billDisputes","records"),{billId:selectedRow.id,supplierId:selectedRow.raw.supplierId||null,note:disputeNote.trim(),proofUrl:disputeProof.trim()||null,status:"open",actorUid:auth.currentUser.uid,createdAt:serverTimestamp()});
    if(selectedRow.raw.status!=="disputed")await updateDoc(doc(db,"stores",STORE,"purchasing","bills","records",selectedRow.id),{status:"disputed",disputed:true,updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid});
-   await addDoc(collection(db,"stores",STORE,"auditLogs"),{entityType:"supplier_bill",entityId:selectedRow.id,action:"supplier_bill_disputed",actorUid:auth.currentUser.uid,createdAt:serverTimestamp()});
+   await addDoc(collection(db,"stores",STORE,"auditLogs"),buildAuditRecord({entityType:"supplier_bill",entityId:selectedRow.id,action:"supplier_bill_disputed",actorUid:auth.currentUser.uid,sourceModule:"finance",createdAt:serverTimestamp()}));
    setDisputeOpen(false);setDisputeNote("");setDisputeProof("");setMessage("Dispute hold recorded. No bill or payment history was deleted.");
   }catch(e){setError("Could not record dispute: "+e.message);}finally{setBusy(false);}
  }
