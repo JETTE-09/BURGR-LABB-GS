@@ -259,3 +259,23 @@ test("critical transaction services retain idempotency guards", () => {
     assert.match(source, pattern, `${file} must protect against duplicate transaction writes.`);
   }
 });
+
+
+test("critical module listeners surface Firestore read failures instead of hiding them as empty data", () => {
+  const errorSignals = {
+    "src/modules/PointOfSale.jsx": ["Customer access:", "Table access:"],
+    "src/modules/OrderQueueRequests.jsx": ["Inventory availability:"],
+    "src/modules/RecentOrdersReceipts.jsx": ["Receipt controls:"],
+    "src/modules/WasteSpoilageCommandCenter.jsx": ["Staff access failed:", "Staff directory access failed:", "Sales history access failed:"],
+    "src/modules/InventoryStocktakesCommandCenter.jsx": ["Staff profile access:"],
+    "src/modules/PurchasingCommandCenter.jsx": ["Audit trail:", "Staff profile:"],
+    "src/modules/SuppliersCommandCenter.jsx": ["Supplier audit trail:", "Staff profile:", "Supplier price history:"],
+    "src/modules/AdminSecurity.jsx": ["Staff directory could not be loaded:", "Store settings could not be loaded:"]
+  };
+  for (const [file, messages] of Object.entries(errorSignals)) {
+    const source = readFileSync(join(process.cwd(), file), "utf8");
+    for (const message of messages) {
+      assert.ok(source.includes(message), `${file} must expose the ${message} Firestore error.`);
+    }
+  }
+});
