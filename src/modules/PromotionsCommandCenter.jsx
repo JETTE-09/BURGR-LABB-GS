@@ -18,12 +18,12 @@ const saleTime=s=>stamp(s.paidAt||s.completedAt||s.createdAt);
 
 export default function PromotionsCommandCenter(){
  const [mode,setMode]=useState("offers"),[channel,setChannel]=useState("all"),[branch,setBranch]=useState("all"),[status,setStatus]=useState("all"),[query,setQuery]=useState("");
- const [promos,setPromos]=useState([]),[vouchers,setVouchers]=useState([]),[sales,setSales]=useState([]),[menu,setMenu]=useState([]),[guests,setGuests]=useState([]);
+ const [promos,setPromos]=useState([]),[vouchers,setVouchers]=useState([]),[sales,setSales]=useState([]);
  const [selected,setSelected]=useState(null),[showBuilder,setShowBuilder]=useState(false),[showBatch,setShowBatch]=useState(false),[editing,setEditing]=useState("");
  const [form,setForm]=useState(blank),[batch,setBatch]=useState({prefix:"BL",count:"10",discountType:"fixed",discountValue:"",minimumSpend:"0",maximumDiscount:"",expiresAt:"",channel:"all",maxRedemptions:"1"});
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  useEffect(()=>{const watch=(ref,setter,label)=>onSnapshot(ref,s=>setter(s.docs.map(d=>({id:d.id,...d.data()}))),e=>setError(label+": "+(e.code||e.message)));
- const stops=[watch(collection(db,...ROOT,"promotions"),setPromos,"Promotions"),watch(collection(db,...ROOT,"promotions","vouchers","records"),setVouchers,"Vouchers"),watch(collection(db,...ROOT,"sales"),setSales,"Sales"),watch(collection(db,...ROOT,"inventory"),setMenu,"Menu catalog"),watch(collection(db,...ROOT,"guests"),setGuests,"Guests")];
+ const stops=[watch(collection(db,...ROOT,"promotions"),setPromos,"Promotions"),watch(collection(db,...ROOT,"promotions","vouchers","records"),setVouchers,"Vouchers"),watch(collection(db,...ROOT,"sales"),setSales,"Sales")];
  return()=>stops.forEach(x=>x());},[]);
  const branches=useMemo(()=>["all",...new Set([...sales,...promos].map(x=>x.branchName||x.branchId).filter(Boolean))],[sales,promos]);
  const scopedSales=useMemo(()=>sales.filter(s=>(channel==="all"||String(s.channel||s.serviceType||"").toLowerCase().replaceAll("-","_")===channel)&&(branch==="all"||(s.branchName||s.branchId)===branch)),[sales,channel,branch]);
