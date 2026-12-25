@@ -5,6 +5,7 @@ import {
 } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import { STORE_ID, STORE_ROOT } from "../config/store";
+import { buildAuditRecord } from "../services/auditRecords.js";
 import {
   ShieldCheck, ClipboardList, Settings, FileDown, Save,
   Search, RefreshCw, Lock, Printer, Database, Users
@@ -174,13 +175,13 @@ export default function AdminSecurity({ initialTab = "roles" }) {
   }, [user]);
 
   async function writeAudit(action, entityType, entityId, summary, extra = {}) {
-    await setDoc(doc(collection(db, ...ROOT, "auditLogs")), {
-      action, entityType, entityId, summary,
-      ...extra,
+    await setDoc(doc(collection(db, ...ROOT, "auditLogs")), buildAuditRecord({
+      action, entityType, entityId, summary, ...extra,
+      sourceModule: "administration",
       actorUid: user.uid,
       actorEmail: user.email || "",
       createdAt: serverTimestamp()
-    });
+    }));
   }
 
   function updateMember(id, patch) {
