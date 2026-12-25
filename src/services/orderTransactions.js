@@ -12,7 +12,7 @@ export async function updateOrderStatusTransaction({
   db, store, orderId, status, actorUid = null
 }) {
   assertStoreId(store);
-  actorUid = requireActorUid(actorUid);
+  actorUid = requireActorUid(actorUid, "A signed-in employee");
   requireText(status, "Order status");
   const transactionId = resolveEntityId("transaction", { orderId });
   if (!transactionId) throw new Error("A valid order transaction ID is required.");

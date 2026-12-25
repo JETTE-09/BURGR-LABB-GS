@@ -5,8 +5,8 @@ export function requireText(value, label = "Value") {
   return value.trim();
 }
 
-export function requireActorUid(actorUid) {
-  return requireText(actorUid, "A signed-in actor UID");
+export function requireActorUid(actorUid, label = "A signed-in actor UID") {
+  return requireText(actorUid, label);
 }
 
 export function requireTimestamp(timestamp, label = "Timestamp") {
