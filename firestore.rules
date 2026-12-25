@@ -859,7 +859,7 @@ service cloud.firestore {
         && request.resource.data.type in ['refund', 'void', 'credit_memo', 'chargeback', 'dispute']
         && request.resource.data.status in ['posted', 'disputed']
         && (request.resource.data.type != 'refund' && request.resource.data.type != 'void'
-          || request.resource.data.refundMethod in ['cash', 'card', 'gcash', 'maya', 'qrph']);
+          || request.resource.data.refundMethod in ['cash', 'card', 'gcash', 'maya', 'qrph', 'grabfood', 'foodpanda']);
       allow update, delete: if false;
     }
     match /stores/{storeId}/finance/documentCounters/records/{counterId} {
