@@ -269,7 +269,7 @@ export default function FinanceAnalytics({initialTab = "business"}) {
       if (expenseFunding === "register_cash_drawer") return setError("Register cash drawer expenses must be posted through Cash Management as a petty-cash payout so the active shift balance stays reconciled.");
       if (expenseTaxStatus === "vat_registered" && expenseInputVat !== "" && Number(expenseInputVat) < 0) return setError("Input VAT cannot be negative.");
       if (expenseEwt !== "" && (Number(expenseEwt) < 0 || Number(expenseEwt) > value)) return setError("Withholding tax must be between zero and the expense amount.");
-      await addDoc(collection(db,"stores",STORE,"finance","expenses","records"),{
+      await addDoc(collection(db,...STORE_ROOT,"finance","expenses","records"),{
         description:description.trim(),category,accountCode:category,
         amount:value,expenseDate,incurredAt:Timestamp.fromDate(new Date(expenseDate+"T12:00:00")),
         dueDate:expenseDueDate||null,fundingSource:expenseFunding,
