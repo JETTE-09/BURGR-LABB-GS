@@ -1,8 +1,6 @@
 /* BURGR LABB — Global Design System
    One shared source of truth for typography, palette, sizing and controls.
    Components may define layout, but should consume these semantic tokens. */
-@import url("");
-
 // Palette and semantic tokens — Neutral Sophisticated (original BURGR LABB palette).
 :root {
   color-scheme: light;
