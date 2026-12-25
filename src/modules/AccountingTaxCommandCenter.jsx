@@ -82,7 +82,6 @@ export default function AccountingTaxCommandCenter(){
  const accountTotals=financialStatements.accountTotals;
  const trial=financialStatements.trialBalance;
  const trialDebit=financialStatements.trialDebit,trialCredit=financialStatements.trialCredit,trialBalanced=financialStatements.trialBalanced;
- const trialDebit=trial.reduce((n,x)=>n+x.debit,0),trialCredit=trial.reduce((n,x)=>n+x.credit,0),trialBalanced=Math.abs(trialDebit-trialCredit)<.01;
  const taxGroups=(()=>{const map={},salesRows=Array.isArray(periodRows)?periodRows:[];salesRows.forEach(x=>{if(!x||typeof x!=="object")return;const k=taxClass(x);map[k]??={gross:0,tax:0,discount:0,senior:0,pwd:0,orders:0,taxRecords:0};map[k].taxRecords+=((x.taxBreakdown&&(x.taxBreakdown.outputVat!==undefined||x.taxBreakdown.vatAmount!==undefined||x.taxBreakdown.taxAmount!==undefined))||x.outputVat!==undefined)?1:0;map[k].gross+=Number(x.grossSales||x.netSales||0);map[k].tax+=totalTax(x);map[k].discount+=Number(x.statutoryDiscount||0);map[k].senior+=Number(x.seniorDiscount||x.seniorCitizenDiscount||0);map[k].pwd+=Number(x.pwdDiscount||0);map[k].orders++;});return Object.entries(map);})();
  const filteredJournals=journalRows;
  const pendingWaste=waste.filter(x=>["pending","pending_approval"].includes(String(x.status||"").toLowerCase())).length;
