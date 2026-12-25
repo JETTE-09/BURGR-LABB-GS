@@ -44,7 +44,8 @@ export default function ReservationsCommandCenter(){
   const [search,setSearch]=useState("");
   const [selectedId,setSelectedId]=useState("");
   const [tableChoice,setTableChoice]=useState("");
-  const [showCreate,setShowCreate]=useState(false);\n  const [editingId,setEditingId]=useState("");
+  const [showCreate,setShowCreate]=useState(false);
+  const [editingId,setEditingId]=useState("");
   const [form,setForm]=useState({guestId:"",guestName:"",phone:"",email:"",date:dateKey(),time:"18:00",duration:"75",partySize:"2",zone:"Main Dining",table:"",source:"phone",tags:"",notes:""});
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
