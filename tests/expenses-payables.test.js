@@ -2,7 +2,7 @@ import {before,after,test} from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {initializeTestEnvironment,assertSucceeds,assertFails} from "@firebase/rules-unit-testing";
-import {doc,setDoc,getDoc,updateDoc} from "firebase/firestore";
+import {doc,setDoc,getDoc,updateDoc,serverTimestamp} from "firebase/firestore";
 import {recordSupplierPaymentBatch} from "../src/services/purchasingTransactions.js";
 
 const projectId="burgr-labb-gs",store="burgr-labb",base=\`stores/\${store}\`;
@@ -27,7 +27,7 @@ test("non-manager can submit a bill for approval but cannot create an approved p
 test("manager can approve a pending bill without changing its invoice amount",async()=>{
  const db=env.authenticatedContext("manager").firestore(),ref=doc(db,\`\${base}/purchasing/bills/records/approve-me\`);
  await env.withSecurityRulesDisabled(async ctx=>setDoc(doc(ctx.firestore(),\`\${base}/purchasing/bills/records/approve-me\`),{createdBy:"cashier",supplierId:"supplier-1",amount:1200,paidAmount:0,balance:1200,status:"pending_approval",approvalStatus:"pending"}));
- await assertSucceeds(updateDoc(ref,{status:"unpaid",approvalStatus:"approved",approvedBy:"manager",approvedAt:new Date(),updatedAt:new Date(),updatedBy:"manager"}).catch(()=>Promise.reject(new Error("Approval must use server timestamps in the client."))));
+ await assertSucceeds(updateDoc(ref,{status:"unpaid",approvalStatus:"approved",approvedBy:"manager",approvedAt:serverTimestamp(),updatedAt:serverTimestamp(),updatedBy:"manager"}));
 });
 
 test("batch payment atomically reduces safe, posts allocations and retains bill facts",async()=>{
