@@ -32,20 +32,23 @@ service cloud.firestore {
       allow create, update, delete: if owner(storeId);
     }
 
-    // Shared website identity: employees reuse their existing active member UID;
-    // customers receive a separate, self-owned website access record.
+    // Shared website identity: employees and customers use one Auth UID but
+    // retain independent access records. An active employee may provision only
+    // their own customer record; that record remains readable after termination.
     match /stores/{storeId}/websiteAccess/{uid} {
       allow get: if owner(storeId)
         || (signedIn()
           && request.auth.uid == uid
-          && request.auth.token.email_verified == true
-          && resource.data.accountType == 'customer'
-          && resource.data.status == 'active');
+          && (!exists(/databases/$(database)/documents/stores/$(storeId)/websiteAccess/$(uid))
+            || (resource.data.accountType == 'customer'
+              && (resource.data.status == 'active' || activeMember(storeId)))));
       allow list: if owner(storeId);
       allow create: if signedIn()
         && request.auth.uid == uid
-        && request.auth.token.email_verified == true
-        && !exists(memberPath(storeId))
+        && (
+          (request.auth.token.email_verified == true && !exists(memberPath(storeId)))
+          || activeMember(storeId)
+        )
         && request.resource.data.accountType == 'customer'
         && request.resource.data.status == 'active'
         && request.resource.data.keys().hasOnly([

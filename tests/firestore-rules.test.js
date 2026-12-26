@@ -324,15 +324,36 @@ test('customer CRM links are owner-managed and private to the linked customer', 
   }));
 });
 
-test('existing employee UID cannot create a customer website identity', async () => {
-  const employeeDb = env.authenticatedContext('inactive', {
-    email: 'inactive-employee@example.com',
-    email_verified: true
+test('active employee can create a customer identity that survives employee deactivation', async () => {
+  const employeeDb = env.authenticatedContext('manager', {
+    email: 'manager@example.com',
+    email_verified: false
   }).firestore();
-  await assertFails(setDoc(doc(employeeDb, `stores/${store}/websiteAccess/inactive`), {
+  const own = doc(employeeDb, `stores/${store}/websiteAccess/manager`);
+  await assertSucceeds(setDoc(own, {
     accountType: 'customer',
     status: 'active',
     displayName: 'Employee',
+    email: 'manager@example.com',
+    createdAt: new Date()
+  }));
+  await assertSucceeds(getDoc(own));
+
+  await env.withSecurityRulesDisabled(async ctx => {
+    await updateDoc(doc(ctx.firestore(), `stores/${store}/members/manager`), {
+      active: false
+    });
+  });
+  await assertSucceeds(getDoc(own));
+
+  const inactiveDb = env.authenticatedContext('inactive', {
+    email: 'inactive-employee@example.com',
+    email_verified: true
+  }).firestore();
+  await assertFails(setDoc(doc(inactiveDb, `stores/${store}/websiteAccess/inactive`), {
+    accountType: 'customer',
+    status: 'active',
+    displayName: 'Former Employee',
     email: 'inactive-employee@example.com',
     createdAt: new Date()
   }));
