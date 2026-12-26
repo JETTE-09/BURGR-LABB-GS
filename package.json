@@ -10,6 +10,7 @@
     "test:rules": "node --test tests/firestore-rules.test.js",
     "test:rules:emulator": "firebase emulators:exec --only firestore \"npm run test:rules\" --project burgr-labb-gs",
     "test:transactions": "firebase emulators:exec --only firestore \"node --test tests/order-transactions.test.js\" --project burgr-labb-gs",
+    "test:pos-integration": "firebase emulators:exec --only firestore \"node --test tests/pos-sales-integration.test.js\" --project burgr-labb-gs",
     "test:phase3": "firebase emulators:exec --only firestore \"node --test tests/phase3-transactions.test.js\" --project burgr-labb-gs",
     "test:phase4": "firebase emulators:exec --only firestore \"node --test tests/phase4-transactions.test.js\" --project burgr-labb-gs",
     "test:phase5": "node --test tests/phase5-dashboard.test.js",
@@ -17,7 +18,18 @@
     "test:loyalty-rules": "node --test tests/loyalty-rules.test.js",
     "test:promotions-discounts": "node --test tests/promotions-discounts-engine.test.js tests/phase7-promotion-engine.test.js",
     "test:cash-management": "firebase emulators:exec --only firestore \"node --test tests/cash-management-transactions.test.js\" --project burgr-labb-gs",
-    "test:sales-ledger": "firebase emulators:exec --only firestore \"node --test tests/sales-ledger-transactions.test.js\" --project burgr-labb-gs"
+    "test:sales-ledger": "firebase emulators:exec --only firestore \"node --test tests/sales-ledger-transactions.test.js\" --project burgr-labb-gs",
+    "test:expenses-payables": "firebase emulators:exec --only firestore \"node --test tests/expenses-payables.test.js tests/purchasing-grn.test.js\" --project burgr-labb-gs",
+    "test:accounting-tax": "firebase emulators:exec --only firestore \"node --test tests/accounting-tax.test.js\" --project burgr-labb-gs",
+    "test:store-config": "node --test tests/store-config.test.js",
+    "test:record-metadata": "node --test tests/record-metadata.test.js",
+    "test:workforce": "firebase emulators:exec --only firestore \"node --test tests/workforce-transactions.test.js\" --project burgr-labb-gs",
+    "test:inventory-stocktakes": "firebase emulators:exec --only firestore \"node --test tests/inventory-stocktake-transactions.test.js\" --project burgr-labb-gs && node --test tests/inventory-costing.test.js",
+    "test:guest-feedback": "firebase emulators:exec --only firestore \"node --test tests/guest-feedback-transactions.test.js\" --project burgr-labb-gs",
+    "test:guest-membership-tier": "node --test tests/guest-membership-tier.test.js",
+    "test:reservation-order-link": "node --test tests/reservation-order-link.test.js",
+    "test:customer-push-worker": "node --test tests/customer-push-worker.test.js",
+    "test:financial-statements": "node --test tests/financial-statements.test.js"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.2",

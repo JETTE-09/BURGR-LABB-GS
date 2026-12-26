@@ -6,7 +6,7 @@ import {
   assertSucceeds,
   assertFails
 } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, runTransaction } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, runTransaction, serverTimestamp } from 'firebase/firestore';
 
 const projectId = 'burgr-labb-gs';
 const store = 'burgr-labb';
@@ -58,6 +58,17 @@ after(async () => {
 test('owner can access owner-only settings', async () => {
   const db = env.authenticatedContext('owner').firestore();
   await assertSucceeds(setDoc(doc(db, `stores/${store}/settings/test`), { value: 1 }));
+});
+
+test('cashier with guest read permission can read loyalty settings but cannot change them', async () => {
+  const managerDb = env.authenticatedContext('manager').firestore();
+  const cashierDb = env.authenticatedContext('cashier').firestore();
+  const settingsRef = doc(managerDb, `stores/${store}/loyalty/settings`);
+  await setDoc(settingsRef, { enabled: true, spendPerPoint: 100 });
+  await assertSucceeds(getDoc(doc(cashierDb, `stores/${store}/loyalty/settings`)));
+  await assertFails(setDoc(doc(cashierDb, `stores/${store}/loyalty/settings`), {
+    enabled: false, spendPerPoint: 1
+  }));
 });
 
 test('manager cannot access owner-only settings', async () => {
@@ -185,20 +196,23 @@ test('cashier can complete an order with a linked stock deduction and movement',
   const kitchen = doc(db, `stores/${store}/kitchen/${orderId}`);
   const item = doc(db, `stores/${store}/inventory/${itemId}`);
   const movement = doc(db, `stores/${store}/inventory/${itemId}/movements/sale_${orderId}`);
+  const createdAt = new Date('2026-12-25T00:00:00.000Z');
+  const metadata = {
+    createdAt, createdBy: 'cashier', updatedAt: createdAt, updatedBy: 'cashier',
+    actorUid: 'cashier', schemaVersion: 1, storeId: store
+  };
 
   await env.withSecurityRulesDisabled(async ctx => {
     const admin = ctx.firestore();
     const orderItems = [{ id: itemId, quantity: 1 }];
     await setDoc(doc(admin, `stores/${store}/sales/${orderId}`), {
-      status: 'ready', createdBy: 'cashier',
-      items: orderItems, total: 50
+      status: 'ready', items: orderItems, total: 50, ...metadata
     });
     await setDoc(doc(admin, `stores/${store}/kitchen/${orderId}`), {
-      status: 'ready', createdBy: 'cashier',
-      items: orderItems, total: 50
+      status: 'ready', items: orderItems, total: 50, ...metadata
     });
     await setDoc(doc(admin, `stores/${store}/inventory/${itemId}`), {
-      name: 'Test bun', stockOnHand: 5
+      name: 'Test bun', stockOnHand: 5, ...metadata
     });
   });
 
@@ -206,14 +220,14 @@ test('cashier can complete an order with a linked stock deduction and movement',
     await tx.get(sales);
     await tx.get(kitchen);
     await tx.get(item);
-    const now = new Date();
+    const now = serverTimestamp();
     tx.update(sales, {
       status: 'completed', completedBy: 'cashier',
-      completedAt: now, updatedAt: now
+      completedAt: now, updatedAt: now, updatedBy: 'cashier', actorUid: 'cashier'
     });
     tx.update(kitchen, {
       status: 'completed', completedBy: 'cashier',
-      completedAt: now, updatedAt: now
+      completedAt: now, updatedAt: now, updatedBy: 'cashier', actorUid: 'cashier'
     });
     tx.update(item, {
       stockOnHand: 4, updatedAt: now, updatedBy: 'cashier',
@@ -227,7 +241,6 @@ test('cashier can complete an order with a linked stock deduction and movement',
     });
   }));
 });
-
 
 test('audit log entries are append-only and actor identity cannot be spoofed', async () => {
   const db = env.authenticatedContext('owner').firestore();
@@ -249,4 +262,23 @@ test('inactive members cannot append audit events', async () => {
   await assertFails(setDoc(doc(db, `stores/${store}/auditLogs/inactive-audit-test`), {
     action: 'blocked', actorUid: 'inactive'
   }));
+});
+
+
+test('Firestore operational records persist across a recreated authenticated session', async () => {
+  const firstSession = env.authenticatedContext('manager').firestore();
+  const path = `stores/${store}/sales/session-persistence-test`;
+  const original = doc(firstSession, path);
+  await assertSucceeds(setDoc(original, {
+    orderNumber: 'BL-PERSIST-TEST', status: 'new', total: 50,
+    createdBy: 'manager', createdAt: new Date()
+  }));
+
+  // A fresh authenticated Firestore context simulates logout/re-authentication
+  // and a page reload while reading the same server-side record.
+  const restoredSession = env.authenticatedContext('manager').firestore();
+  const restored = await assertSucceeds(getDoc(doc(restoredSession, path)));
+  assert.equal(restored.exists(), true);
+  assert.equal(restored.data().orderNumber, 'BL-PERSIST-TEST');
+  assert.equal(restored.data().total, 50);
 });

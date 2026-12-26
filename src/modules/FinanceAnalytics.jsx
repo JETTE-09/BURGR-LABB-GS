@@ -7,15 +7,14 @@ import {
   recordCashMovement, createXReading
 } from "../services/financeTransactions";
 import { auth, db } from "../firebase";
-import SupplierPayables from "./SupplierPayables";
+import { STORE_ID, STORE_ROOT } from "../config/store";
 import FinanceReports from "./FinanceReports";
-import AccountingTax from "./AccountingTax";
 import {
   Activity, ArrowDownRight, ArrowUpRight, CalendarDays,
   ClipboardList, FileText, Plus, Receipt, RefreshCw, Wallet
 } from "lucide-react";
 
-const STORE = "burgr-labb";
+const STORE = STORE_ID;
 const DENOMS = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
 const money = n => "₱" + Number(n || 0).toLocaleString("en-PH", {
   minimumFractionDigits: 2, maximumFractionDigits: 2
@@ -40,7 +39,7 @@ function CountFields({value, onChange, prefix}) {
 }
 const countTotal = counts => DENOMS.reduce((sum,d) => sum + d * Math.max(0,Number(counts[d]) || 0),0);
 
-export default function FinanceAnalytics({initialTab = "cash"}) {
+export default function FinanceAnalytics({initialTab = "business"}) {
   const [tab,setTab] = useState(initialTab);
   useEffect(() => { setTab(initialTab); }, [initialTab]);
   const [sales,setSales] = useState([]);
@@ -100,7 +99,7 @@ export default function FinanceAnalytics({initialTab = "cash"}) {
 
     let dataStops = [];
     const stopMember = onSnapshot(
-      doc(db,"stores",STORE,"members",user.uid),
+      doc(db,...STORE_ROOT,"members",user.uid),
       snap => {
         dataStops.forEach(stop => stop());
         dataStops = [];
@@ -133,24 +132,24 @@ export default function FinanceAnalytics({initialTab = "cash"}) {
           }));
         };
         if (owner || permissions.sales?.read === true)
-          watch(["stores",STORE,"sales"],setSales,"Sales data");
+          watch([...STORE_ROOT,"sales"],setSales,"Sales data");
         else setSales([]);
-        watch(["stores",STORE,"finance","salesLedger","records"],setLedgerTransactions,"Sales ledger data");
-        watch(["stores",STORE,"finance","salesLedger","adjustments"],setLedgerAdjustments,"Sales ledger adjustments");
-        watch(["stores",STORE,"finance","expenses","records"],setExpenses,"Expense data");
-        watch(["stores",STORE,"finance","cashSessions","records"],setSessions,"Cash session data");
-        watch(["stores",STORE,"finance","cashMovements","records"],setMovements,"Cash movement data");
-        watch(["stores",STORE,"finance","cashReadings","records"],setReadings,"Cash reading data");
-        dataStops.push(onSnapshot(doc(db,"stores",STORE,"finance","safeBalance"),snap => setSafeBalance(Number(snap.data()?.balance)||0),err => setError("Safe balance: "+err.message)));
+        watch([...STORE_ROOT,"finance","salesLedger","records"],setLedgerTransactions,"Sales ledger data");
+        watch([...STORE_ROOT,"finance","salesLedger","adjustments"],setLedgerAdjustments,"Sales ledger adjustments");
+        watch([...STORE_ROOT,"finance","expenses","records"],setExpenses,"Expense data");
+        watch([...STORE_ROOT,"finance","cashSessions","records"],setSessions,"Cash session data");
+        watch([...STORE_ROOT,"finance","cashMovements","records"],setMovements,"Cash movement data");
+        watch([...STORE_ROOT,"finance","cashReadings","records"],setReadings,"Cash reading data");
+        dataStops.push(onSnapshot(doc(db,...STORE_ROOT,"finance","safeBalance"),snap => setSafeBalance(Number(snap.data()?.balance)||0),err => setError("Safe balance: "+err.message)));
         const canPurchasing = owner || permissions.purchasing?.read === true;
         const canInventory = owner || permissions.inventory?.read === true;
         setReportAccess({purchasing:canPurchasing,inventory:canInventory});
         if (canPurchasing) {
-          watch(["stores",STORE,"purchasing","orders","records"],setOrders,"Purchase order data");
-          watch(["stores",STORE,"purchasing","bills","records"],setBills,"Supplier bill data");
-          watch(["stores",STORE,"purchasing","payments","records"],setPayments,"Supplier payment data");
+          watch([...STORE_ROOT,"purchasing","orders","records"],setOrders,"Purchase order data");
+          watch([...STORE_ROOT,"purchasing","bills","records"],setBills,"Supplier bill data");
+          watch([...STORE_ROOT,"purchasing","payments","records"],setPayments,"Supplier payment data");
         } else { setOrders([]); setBills([]); setPayments([]); }
-        if (canInventory) watch(["stores",STORE,"inventory"],setInventory,"Inventory report data");
+        if (canInventory) watch([...STORE_ROOT,"inventory"],setInventory,"Inventory report data");
         else setInventory([]);
       },
       err => {
@@ -263,14 +262,14 @@ export default function FinanceAnalytics({initialTab = "cash"}) {
     setBusy(true);
     try {
       const owner = financeAccess.write && (await (async()=> {
-        const member = await import("firebase/firestore").then(({getDoc})=>getDoc(doc(db,"stores",STORE,"members",auth.currentUser.uid)));
+        const member = await import("firebase/firestore").then(({getDoc})=>getDoc(doc(db,...STORE_ROOT,"members",auth.currentUser.uid)));
         return member.exists() && member.data().role === "owner";
       })());
       if (value >= 500 && !owner) return setError("Expenses of ₱500 or more require Owner approval. Save this expense after an Owner reviews it.");
       if (expenseFunding === "register_cash_drawer") return setError("Register cash drawer expenses must be posted through Cash Management as a petty-cash payout so the active shift balance stays reconciled.");
       if (expenseTaxStatus === "vat_registered" && expenseInputVat !== "" && Number(expenseInputVat) < 0) return setError("Input VAT cannot be negative.");
       if (expenseEwt !== "" && (Number(expenseEwt) < 0 || Number(expenseEwt) > value)) return setError("Withholding tax must be between zero and the expense amount.");
-      await addDoc(collection(db,"stores",STORE,"finance","expenses","records"),{
+      await addDoc(collection(db,...STORE_ROOT,"finance","expenses","records"),{
         description:description.trim(),category,accountCode:category,
         amount:value,expenseDate,incurredAt:Timestamp.fromDate(new Date(expenseDate+"T12:00:00")),
         dueDate:expenseDueDate||null,fundingSource:expenseFunding,
@@ -321,146 +320,6 @@ export default function FinanceAnalytics({initialTab = "cash"}) {
     {error && <div className="fa-alert error">{error}</div>}
     {message && <div className="fa-alert success">{message}</div>}
     {loading && <p className="fa-empty">Loading finance records…</p>}
-
-    {tab==="cash" && <div className="fa-grid">
-      <section className="fa-panel">
-        <div className="fa-panel-title"><div><h2><Wallet size={18}/> {activeSession?"Active drawer session":"Open a drawer session"}</h2>
-          <p>{activeSession ? activeSession.drawerName+" · "+activeSession.cashierName : "Record the opening cash float before a shift."}</p></div></div>
-        <label>Drawer name</label><input value={drawerName} onChange={e=>setDrawerName(e.target.value)} required/>
-        {activeSession ? <div className="fa-session-summary">
-          <strong>Opening float: {money(activeSession.openingFloat)}</strong>
-          <small>Started {dateLabel(activeSession.startedAt)} · Terminal {activeSession.terminalId||"default"}</small>
-          <div className="fa-metrics">
-            <article className="fa-metric"><span>Cash sales</span><strong>{money(activeSession.cashSales)}</strong></article>
-            <article className="fa-metric"><span>Pay-ins</span><strong>{money(activeSession.payIns)}</strong></article>
-            <article className="fa-metric"><span>Safe drops</span><strong>{money(activeSession.cashDrops)}</strong></article>
-            <article className="fa-metric"><span>Payouts</span><strong>{money(activeSession.payouts)}</strong></article>
-          </div>
-          <button type="button" className="fa-secondary" onClick={makeXReading} disabled={busy||!financeAccess.write}>Create X-Reading</button>
-          <form className="fa-form" onSubmit={recordMovement}>
-            <h3>Drawer movement</h3>
-            <label>Movement type</label><select value={movementType} onChange={e=>setMovementType(e.target.value)}>
-              <option value="pay_in">Pay-in</option><option value="safe_drop">Safe drop</option><option value="payout">Payout</option><option value="no_sale">No-sale drawer open</option>
-            </select>
-            <label>Amount (₱)</label><input type="number" min="0" step="0.01" value={movementAmount} onChange={e=>setMovementAmount(e.target.value)} placeholder="0.00"/>
-            {movementType==="payout" && <><label>Payout category / account</label><input value={movementCategory} onChange={e=>setMovementCategory(e.target.value)} placeholder="Petty cash category"/></>}
-            <label>Reason</label><input value={movementReason} onChange={e=>setMovementReason(e.target.value)} required maxLength={180}/>
-            {movementType==="payout" && <><label>Receipt image URL</label><input value={movementReceipt} onChange={e=>setMovementReceipt(e.target.value)} placeholder="Receipt upload integration pending"/></>}
-            <button className="fa-primary" disabled={busy||!financeAccess.write}>{busy?"Saving…":"Record movement"}</button>
-          </form>
-          <form className="fa-form" onSubmit={closeDrawer}>
-            <h3>Blind shift close</h3><p>Count the drawer before expected cash and variance are disclosed.</p>
-            <label>Closing bill and coin count</label><CountFields value={closingCounts} onChange={setClosingCounts}/>
-            <strong>Counted cash: {money(countTotal(closingCounts))}</strong>
-            <button className="fa-primary" disabled={busy||!financeAccess.write}>{busy?"Saving…":"Submit count and close shift"}</button>
-          </form>
-        </div> : <form className="fa-form" onSubmit={openDrawer}>
-          <label>Cashier name</label><input value={cashierName} onChange={e=>setCashierName(e.target.value)} required/>
-          <label>Opening bill and coin count</label><CountFields value={openingCounts} onChange={setOpeningCounts}/>
-          <strong>Opening float: {money(countTotal(openingCounts))}</strong>
-          <button className="fa-primary" disabled={busy||!financeAccess.write}>{busy?"Saving…":"Open cashier shift"}</button>
-        </form>}
-      </section>
-      <section className="fa-panel">
-        <div className="fa-panel-title"><div><h2><ClipboardList size={18}/> Cash controls & history</h2><p>Recorded shift, movement and reading history.</p></div></div>
-        <div className="fa-session-summary"><strong>Safe balance: {money(safeBalance)}</strong><small>Cash retained in safe until bank deposit is recorded.</small></div>
-        {!sessions.length?<p className="fa-empty">No drawer sessions recorded yet.</p>:<div className="fa-record-list">{[...sessions].sort((a,b)=>(asDate(b.startedAt)?.getTime()||0)-(asDate(a.startedAt)?.getTime()||0)).slice(0,12).map(s=><div className="fa-record" key={s.id}><div><strong>{s.drawerName||"Drawer"} · {s.cashierName||"Cashier"}</strong><small>{s.status==="open"?"Open":"Closed"} · {dateLabel(s.startedAt)}{s.cashVariance!==undefined?" · Variance "+money(s.cashVariance):""}</small></div><b>{money(s.openingFloat)}{s.status==="closed"?" / "+money(s.actualCash):""}</b></div>)}</div>}
-        <h3>Recent movements</h3>{!movements.length?<p className="fa-empty">No cash movements recorded.</p>:<div className="fa-record-list">{[...movements].sort((a,b)=>(asDate(b.createdAt)?.getTime()||0)-(asDate(a.createdAt)?.getTime()||0)).slice(0,10).map(m=><div className="fa-record" key={m.id}><div><strong>{String(m.type||"movement").replaceAll("_"," ")}</strong><small>{m.reason||m.category||"—"} · {dateLabel(m.createdAt)}</small></div><b>{money(m.amount||m.cashTendered)}</b></div>)}</div>}
-        <h3>Recent X / Z readings</h3>{!readings.length?<p className="fa-empty">No readings recorded.</p>:<div className="fa-record-list">{[...readings].sort((a,b)=>(asDate(b.createdAt)?.getTime()||0)-(asDate(a.createdAt)?.getTime()||0)).slice(0,8).map(r=><div className="fa-record" key={r.id}><div><strong>{r.zLabel||r.readingType+"-Reading"}</strong><small>{r.businessDate||"Business date unavailable"} · {dateLabel(r.createdAt)}</small></div><b>{r.expectedDrawerCash!==undefined?money(r.expectedDrawerCash):"Z issued"}</b></div>)}</div>}
-      </section>
-      <p className="fa-disclaimer">Manager PIN verification, receipt file upload, drawer threshold alerts, deposit-slip capture and full Z-reading reconciliation remain in progress. Payouts ≥ ₱500 and no-sale events require manager approval.</p>
-    </div>}
-    
-    {tab==="ledger" && <>
-      <div className="fa-toolbar"><label>Reporting period</label><select value={range} onChange={e=>setRange(e.target.value)}>
-        <option value="today">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="all">All recorded dates</option>
-      </select><span>{period}</span></div>
-      {(() => {
-        const now = new Date();
-        const start = range==="today" ? new Date(now.getFullYear(),now.getMonth(),now.getDate())
-          : range==="7" || range==="30" ? new Date(now.getFullYear(),now.getMonth(),now.getDate()-Number(range)+1) : null;
-        const inPeriod = row => { const d=asDate(row.paidAt||row.createdAt); return !!d && (!start||d>=start) && d<=now; };
-        const rows=ledgerTransactions.filter(inPeriod).sort((a,b)=>(asDate(b.paidAt)?.getTime()||0)-(asDate(a.paidAt)?.getTime()||0));
-        const corrections=ledgerAdjustments.filter(inPeriod);
-        const gross=rows.reduce((n,x)=>n+Number(x.grossSales||0),0);
-        const discounts=rows.reduce((n,x)=>n+Number(x.promoDiscount||0)+Number(x.statutoryDiscount||0),0);
-        const refunds=corrections.filter(x=>x.type==="refund"||x.type==="void"||x.type==="credit_memo").reduce((n,x)=>n+Number(x.amount||0),0);
-        const net=rows.reduce((n,x)=>n+Number(x.netSales||0),0)-refunds;
-        const cogsComplete=rows.length>0 && rows.every(x=>x.cogsComplete===true);
-        const cogs=rows.reduce((n,x)=>n+Number(x.totalCogs||0),0);
-        const profit=net-cogs;
-        return <>
-          <div className="fa-metrics">
-            <article className="fa-metric"><span>Gross sales</span><strong>{money(gross)}</strong></article>
-            <article className="fa-metric"><span>Discounts</span><strong>{money(discounts)}</strong></article>
-            <article className="fa-metric"><span>Refunds / corrections</span><strong>{money(refunds)}</strong></article>
-            <article className="fa-metric"><span>Net sales</span><strong>{money(net)}</strong></article>
-            <article className="fa-metric"><span>Total COGS</span><strong>{cogsComplete?money(cogs):"Incomplete"}</strong><small>{cogsComplete?"Recipe cost snapshots complete":"Missing item cost snapshots"}</small></article>
-            <article className="fa-metric"><span>Gross profit</span><strong>{cogsComplete?money(profit):"Unavailable"}</strong><small>{cogsComplete&&net>0?(profit/net*100).toFixed(1)+"% margin":"Requires complete COGS"}</small></article>
-            <article className="fa-metric"><span>Order count</span><strong>{rows.length}</strong></article>
-            <article className="fa-metric"><span>Average order value</span><strong>{money(rows.length?net/rows.length:0)}</strong></article>
-          </div>
-          <section className="fa-panel fa-sales-panel"><div className="fa-panel-title"><div><h2><Receipt size={18}/> Immutable settled-sales ledger</h2><p>Only posted financial transactions appear here. Kitchen completion alone is not payment.</p></div></div>
-            {!rows.length?<p className="fa-empty">No settled ledger transactions for this period. Existing POS orders are not backfilled as paid transactions.</p>:<div className="fa-record-list">
-              {rows.map(o=><div className="fa-record" key={o.id}><div><strong>{o.ledgerDocumentNumber||o.transactionId}</strong>
-                <small>{o.channel||"POS"} · Paid {dateLabel(o.paidAt)} · {o.tenders?.map(t=>t.type).join(" + ")||"Tender unavailable"} · {(o.lines||[]).length} lines</small></div><b>{money(o.netSales)}</b></div>)}
-            </div>}
-          </section>
-          <section className="fa-panel"><div className="fa-panel-title"><div><h2>Linked voids, refunds & credit memos</h2><p>Append-only adjustments; original transactions remain unchanged.</p></div></div>
-            {!corrections.length?<p className="fa-empty">No ledger corrections in this period.</p>:<div className="fa-record-list">{corrections.map(x=><div className="fa-record" key={x.id}><div><strong>{String(x.type||"adjustment").replaceAll("_"," ")} · {x.originalDocumentNumber||x.transactionId}</strong><small>{x.reason||"No reason"} · {dateLabel(x.createdAt)}</small></div><b>{money(x.amount)}</b></div>)}</div>}
-          </section>
-        </>;
-      })()}
-      <p className="fa-disclaimer">This ledger is the first settlement layer. Tax buckets, statutory discount identity evidence, official BIR document authorization, cashier/channel/category filters and accounting exports are not yet enabled. Do not use this screen as a BIR-certified report.</p>
-    </>}
-
-    {tab==="payables" && <div className="fa-grid">
-      <section className="fa-panel"><div className="fa-panel-title"><div><h2><Plus size={18}/> Record an expense</h2><p>Enter an actual business expense.</p></div></div>
-        <form className="fa-form" onSubmit={saveExpense}>
-          <label>Description</label><input value={description} onChange={e=>setDescription(e.target.value)} placeholder="What was paid for?" maxLength={120}/>
-          <div className="fa-form-row"><div><label>Category</label><select value={category} onChange={e=>setCategory(e.target.value)}>
-            {["Operating expense","Rent","Utilities","LPG / fuel","Internet","Payroll","Marketing","Repairs & maintenance","Permits & licenses","Packaging & supplies","Delivery & transport","Other"].map(v=><option key={v}>{v}</option>)}
-          </select></div><div><label>Amount (₱)</label><input type="number" min="0.01" step="0.01" value={amount} onChange={e=>setAmount(e.target.value)} placeholder="0.00"/></div></div>
-          <label>Expense / recognition date</label><input type="date" value={expenseDate} onChange={e=>setExpenseDate(e.target.value)}/>
-          <div className="fa-form-row"><div><label>Payment / funding source</label><select value={expenseFunding} onChange={e=>setExpenseFunding(e.target.value)}>
-            <option value="back_office_safe">Back-office safe / petty cash</option>
-            <option value="business_bank">Business bank account</option>
-            <option value="gcash">Business GCash</option><option value="maya">Business Maya</option>
-            <option value="corporate_card">Corporate card</option><option value="owner_reimbursable">Owner personal pocket (Due to Owner)</option>
-          </select></div><div><label>Bill due date (optional)</label><input type="date" value={expenseDueDate} onChange={e=>setExpenseDueDate(e.target.value)}/></div></div>
-          <div className="fa-form-row"><div><label>Supplier / payee</label><input value={expenseVendor} onChange={e=>setExpenseVendor(e.target.value)} placeholder="Payee name"/></div>
-          <div><label>OR / invoice / bill reference</label><input value={expenseReference} onChange={e=>setExpenseReference(e.target.value)} placeholder="Document number"/></div></div>
-          <label>Receipt / bill image URL</label><input type="url" value={expenseReceipt} onChange={e=>setExpenseReceipt(e.target.value)} placeholder="Paste secure document URL (upload integration pending)"/>
-          <div className="fa-form-row"><div><label>Supplier tax registration</label><select value={expenseTaxStatus} onChange={e=>setExpenseTaxStatus(e.target.value)}><option value="non_vat">Non-VAT</option><option value="vat_registered">VAT-registered</option></select></div>
-          <div><label>Input VAT (₱, if supported by receipt)</label><input type="number" min="0" step="0.01" value={expenseInputVat} onChange={e=>setExpenseInputVat(e.target.value)} disabled={expenseTaxStatus!=="vat_registered"}/></div></div>
-          <div className="fa-form-row"><div><label>Expanded withholding tax (₱)</label><input type="number" min="0" step="0.01" value={expenseEwt} onChange={e=>setExpenseEwt(e.target.value)}/></div>
-          <div><label>Recurring bill template</label><select value={expenseRecurring?"yes":"no"} onChange={e=>setExpenseRecurring(e.target.value==="yes")}><option value="no">One-time expense</option><option value="yes">Mark as recurring template</option></select></div></div>
-          <p className="fa-disclaimer">Expenses of ₱500 or more require Owner approval. Register-drawer payouts must be recorded in Cash Management to preserve shift reconciliation. Receipt URL is a reference only; direct photo upload and automated reminders are not enabled yet.</p>
-          <button className="fa-primary" disabled={busy || !financeAccess.write}>{busy?"Saving…":"Save expense"}</button>
-        </form>
-      </section>
-      <section className="fa-panel"><div className="fa-panel-title"><div><h2><Receipt size={18}/> Expense ledger</h2><p>{period} · Actual entries</p></div></div>
-        {!expensesSorted.length?<p className="fa-empty">No expenses recorded for this period.</p>:<div className="fa-record-list">
-          {expensesSorted.map(e=><div className="fa-record" key={e.id}><div><strong>{e.description||"Expense"}</strong>
-            <small>{e.category||"Uncategorised"} · {dateLabel(e.incurredAt||e.createdAt)}</small></div><b>{money(e.amount)}</b></div>)}
-        </div>}
-      </section>
-      <SupplierPayables />
-      <section className="fa-panel"><div className="fa-panel-title"><div><h2><FileText size={18}/> Purchasing orders</h2><p>Existing purchase orders, not supplier bills.</p></div></div>
-        {!orders.length?<p className="fa-empty">No purchase orders found.</p>:<div className="fa-record-list">
-          {orders.slice(0,12).map(o=><div className="fa-record" key={o.id}><div><strong>{o.reference||o.supplier||o.id}</strong>
-            <small>{o.supplier||"Supplier"} · {o.status||"Unspecified status"}</small></div><b>{money(o.total)}</b></div>)}
-        </div>}
-      </section>
-      <p className="fa-disclaimer">Supplier invoices, three-way PO/GRN/invoice matching, accounts-payable aging, bill payments, withholding tax and BIR 2307 are not yet implemented. Purchase orders are not treated as paid expenses.</p>
-    </div>}
-
-    {tab==="accounting" && <AccountingTax
-      ledgerTransactions={ledgerTransactions} ledgerAdjustments={ledgerAdjustments}
-      expenses={expenses} bills={bills} inventory={inventory}
-      sessions={sessions} movements={movements} safeBalance={safeBalance}
-      financeAccess={financeAccess}
-    />}
 
     {tab==="business" && <>
       <div className="fa-toolbar"><label>Reporting period</label><select value={range} onChange={e=>setRange(e.target.value)}><option value="today">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="all">All recorded dates</option></select><span>{period}</span></div>

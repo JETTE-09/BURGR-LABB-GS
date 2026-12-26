@@ -4,13 +4,15 @@ import {
   query, serverTimestamp, setDoc
 } from "firebase/firestore";
 import { auth, db } from "../firebase";
+import { STORE_ID, STORE_ROOT } from "../config/store";
+import { buildAuditRecord } from "../services/auditRecords.js";
 import {
   ShieldCheck, ClipboardList, Settings, FileDown, Save,
   Search, RefreshCw, Lock, Printer, Database, Users
 } from "lucide-react";
 
-const STORE = "burgr-labb";
-const ROOT = ["stores", STORE];
+const STORE = STORE_ID;
+const ROOT = STORE_ROOT;
 const MODULES = ["sales", "kitchen", "guests", "inventory", "purchasing", "finance", "workforce"];
 const ACTIONS = ["view", "create", "edit", "delete", "approve", "export"];
 
@@ -149,7 +151,8 @@ export default function AdminSecurity({ initialTab = "roles" }) {
         }
         setAuthorized(true);
         unsubscribers.push(onSnapshot(collection(db, ...ROOT, "members"), s =>
-          setMembers(s.docs.map(d => ({ id: d.id, ...d.data() })))
+          setMembers(s.docs.map(d => ({ id: d.id, ...d.data() }))),
+          e => setMessage("Staff directory could not be loaded: " + e.message)
         ));
         unsubscribers.push(onSnapshot(
           query(collection(db, ...ROOT, "auditLogs"), orderBy("createdAt", "desc"), limit(100)),
@@ -157,7 +160,8 @@ export default function AdminSecurity({ initialTab = "roles" }) {
           e => setMessage("Audit log could not be loaded: " + e.message)
         ));
         unsubscribers.push(onSnapshot(doc(db, ...ROOT, "settings", "profile"), s =>
-          setProfile(s.exists() ? s.data() : {})
+          setProfile(s.exists() ? s.data() : {}),
+          e => setMessage("Store settings could not be loaded: " + e.message)
         ));
       } catch (e) {
         if (alive) setMessage(e.message);
@@ -173,13 +177,13 @@ export default function AdminSecurity({ initialTab = "roles" }) {
   }, [user]);
 
   async function writeAudit(action, entityType, entityId, summary, extra = {}) {
-    await setDoc(doc(collection(db, ...ROOT, "auditLogs")), {
-      action, entityType, entityId, summary,
-      ...extra,
+    await setDoc(doc(collection(db, ...ROOT, "auditLogs")), buildAuditRecord({
+      action, entityType, entityId, summary, ...extra,
+      sourceModule: "administration",
       actorUid: user.uid,
       actorEmail: user.email || "",
       createdAt: serverTimestamp()
-    });
+    }));
   }
 
   function updateMember(id, patch) {

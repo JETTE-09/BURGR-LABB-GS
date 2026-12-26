@@ -1,9 +1,11 @@
 import React,{useEffect,useMemo,useState} from "react";
 import {auth,db} from "../firebase";
-import {collection,doc,onSnapshot,runTransaction,serverTimestamp,Timestamp,updateDoc} from "firebase/firestore";
+import { STORE_ID, STORE_ROOT } from "../config/store";
+import { updateOrderStatusTransaction, updateKitchenItemStateTransaction, recallKitchenItemsTransaction } from "../services/orderTransactions.js";
+import {collection,doc,onSnapshot,runTransaction,serverTimestamp,updateDoc} from "firebase/firestore";
 import {AlertTriangle,Bell,BellOff,ChefHat,Clock3,Expand,Flame,GlassWater,LockKeyhole,Package,PackageCheck,Pause,Printer,RefreshCw,Search,ShieldAlert,Snowflake,Undo2,Utensils,Volume2,VolumeX,X} from "lucide-react";
 import "./kds-display.css";
-const STORE="burgr-labb";
+const STORE = STORE_ID;
 const STATIONS=[["all","All / Expo",ChefHat],["grill","Grill",Flame],["fryer","Fryer",Utensils],["drinks","Drinks & Shakes",GlassWater],["cold","Cold / Prep",Snowflake],["packaging","Packaging",Package]];
 const CHANNELS=["All","Dine-In","Takeout","Pickup","In-House Delivery","GrabFood","Foodpanda"];
 const words=v=>String(v||"").toLowerCase(),ms=v=>v?.toMillis?.()||0;
@@ -19,17 +21,56 @@ export default function KitchenDisplay(){
  useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),15000);return()=>clearInterval(timer)},[]);
  useEffect(()=>{const a=onSnapshot(collection(db,"stores",STORE,"kitchen"),s=>setTickets(s.docs.map(d=>({id:d.id,...d.data()})).filter(t=>!["completed","cancelled","collected"].includes(t.status))),e=>setError("Kitchen feed: "+e.message));
  const b=onSnapshot(collection(db,"stores",STORE,"inventory"),s=>{const m={};s.docs.forEach(d=>{const x=d.data();if(x.isMenuItem===true)m[d.id]={...x,id:d.id}});setCatalog(m)},e=>setError("Menu routing: "+e.message));return()=>{a();b()}},[]);
- const prepared=useMemo(()=>tickets.map(t=>({...t,_items:(t.items||t.ticketItems||[]).map((i,index)=>({...i,_index:index,_station:route(i,catalog),_status:i.kdsStatus||i.status||"queued"}))})),[tickets,catalog]);
+ const prepared=useMemo(()=>tickets.map(t=>({...t,_items:(t.items||t.ticketItems||[]).map((i,index)=>({...i,_index:index,_station:route(i,catalog),_status:t.kdsItemStates?.[String(index)]?.status||i.kdsStatus||i.status||"queued"}))})),[tickets,catalog]);
  const filtered=useMemo(()=>prepared.filter(t=>{const text=[t.orderNumber,t.queueNumber,t.queueReference,t.tableNumber,t.customerName,t.phone,t.externalReference].join(" ").toLowerCase();return(channel==="All"||words(channelOf(t))===words(channel))&&(!search||text.includes(search.toLowerCase())||t._items.some(i=>words(i.name).includes(search.toLowerCase())))}).map(t=>({...t,_items:station==="all"?t._items:t._items.filter(i=>i._station===station)})).filter(t=>t._items.length),[prepared,channel,search,station]);
  const ordered=[...filtered].sort((a,b)=>Number(b.priority==="rush"||b.isReFire)-Number(a.priority==="rush"||a.isReFire)||age(b,now)-age(a,now));
  const allItems=prepared.flatMap(t=>t._items.map(i=>({...i,ticket:t}))),held=allItems.filter(i=>i.hold||i.courseStatus==="hold"||i.fireAt),allergies=prepared.filter(t=>t.allergyAlerts||t.allergies||t._items.some(i=>i.allergy||i.allergens));
  const batch=Object.entries(allItems.filter(i=>station==="all"||i._station===station).reduce((o,i)=>{const k=i.shortName||i.kitchenName||i.name||"Menu item";o[k]=(o[k]||0)+Number(i.quantity||1);return o},{})).sort((a,b)=>b[1]-a[1]);
  const times=prepared.map(t=>age(t,now)),avg=times.length?Math.round(times.reduce((a,b)=>a+b,0)/times.length):0,late=times.filter(x=>x>=12).length;
  const stationCount=id=>prepared.reduce((n,t)=>n+t._items.filter(i=>i._station===id&&i._status!=="done").length,0);
- async function update(ticket,patch,index=null,itemPatch=null){setBusy(ticket.id);setError("");try{const k=doc(db,"stores",STORE,"kitchen",ticket.id),s=doc(db,"stores",STORE,"sales",ticket.id);await runTransaction(db,async tx=>{const [ks,ss]=await Promise.all([tx.get(k),tx.get(s)]);if(!ks.exists())throw Error("Ticket no longer exists.");const data=ks.data(),payload={...patch,updatedAt:serverTimestamp()};if(index!==null){const items=[...(data.items||data.ticketItems||[])];if(!items[index])throw Error("Ticket item no longer exists.");items[index]={...items[index],...itemPatch};payload.items=items;if(ss.exists())tx.update(s,{items,updatedAt:serverTimestamp()})}tx.update(k,payload);if(ss.exists())tx.update(s,{...patch,updatedAt:serverTimestamp()})})}catch(e){setError(e.message)}finally{setBusy("")}}
- async function bump(t){for(const i of t._items.filter(x=>x._status!=="done"&&!x.hold&&x.courseStatus!=="hold"))await update(t,{},i._index,{kdsStatus:"done",stationBumpedAt:Timestamp.now(),stationBumpedBy:auth.currentUser?.uid||""});setRecall(a=>[{id:t.id,number:t.orderNumber||t.queueNumber||t.id.slice(-6),station,at:Date.now()},...a].slice(0,10))}
- async function recallTicket(r){setBusy(r.id);try{const k=doc(db,"stores",STORE,"kitchen",r.id),s=doc(db,"stores",STORE,"sales",r.id);await runTransaction(db,async tx=>{const [ks,ss]=await Promise.all([tx.get(k),tx.get(s)]);if(!ks.exists())throw Error("Ticket cannot be recalled.");const items=(ks.data().items||ks.data().ticketItems||[]).map(i=>r.station==="all"||route(i,catalog)===r.station?{...i,kdsStatus:"queued",stationBumpedAt:null}:i);tx.update(k,{items,status:"preparing",recalledAt:serverTimestamp(),updatedAt:serverTimestamp()});if(ss.exists())tx.update(s,{items,status:"preparing",recalledAt:serverTimestamp(),updatedAt:serverTimestamp()})});setRecall(a=>a.filter(x=>!(x.id===r.id&&x.station===r.station)))}catch(e){setError(e.message)}finally{setBusy("")}}
- async function toggle86(item){const id=item.productId||item.id;if(!catalog[id]){setError("No linked menu catalog record for this item.");return}try{await updateDoc(doc(db,"stores",STORE,"inventory",id),{outOfStock:true,outOfStockAt:serverTimestamp(),outOfStockBy:auth.currentUser?.uid||""})}catch(e){setError(e.message)}}
+ async function update(ticket,patch,index=null,itemPatch=null){
+  setBusy(ticket.id);setError("");
+  try{
+   const actorUid=auth.currentUser?.uid||"";
+   if(index!==null){
+    await updateKitchenItemStateTransaction({
+     db,store:STORE,orderId:ticket.id,index,status:itemPatch?.kdsStatus,
+     actorUid,station:ticket._items?.find(item=>item._index===index)?._station||station
+    });
+   }else if(typeof patch.status==="string"){
+    await updateOrderStatusTransaction({db,store:STORE,orderId:ticket.id,status:patch.status,actorUid});
+   }else{
+    const k=doc(db,"stores",STORE,"kitchen",ticket.id),s=doc(db,"stores",STORE,"sales",ticket.id);
+    await runTransaction(db,async tx=>{
+     const [ks,ss]=await Promise.all([tx.get(k),tx.get(s)]);
+     if(!ks.exists())throw Error("Ticket no longer exists.");
+     const now=serverTimestamp(),payload={...patch,updatedAt:now,updatedBy:actorUid,actorUid};
+     tx.update(k,payload);
+     if(ss.exists())tx.update(s,payload);
+    });
+   }
+  }catch(e){setError(e.message)}finally{setBusy("")}
+ }
+ async function bump(t){
+  try{
+   const actorUid=auth.currentUser?.uid||"";
+   if(t.status==="new")await updateOrderStatusTransaction({db,store:STORE,orderId:t.id,status:"preparing",actorUid});
+   for(const i of t._items.filter(x=>x._status!=="done"&&!x.hold&&x.courseStatus!=="hold")){
+    await updateKitchenItemStateTransaction({db,store:STORE,orderId:t.id,index:i._index,status:"done",actorUid,station:i._station});
+   }
+   setRecall(a=>[{id:t.id,number:t.orderNumber||t.queueNumber||t.id.slice(-6),station,at:Date.now()},...a].slice(0,10));
+  }catch(e){setError(e.message)}
+ }
+ async function recallTicket(r){
+  setBusy(r.id);
+  try{
+   const ticket=prepared.find(item=>item.id===r.id);
+   const indexes=(ticket?._items||[]).filter(item=>r.station==="all"||item._station===r.station).map(item=>item._index);
+   await recallKitchenItemsTransaction({db,store:STORE,orderId:r.id,indexes,actorUid:auth.currentUser?.uid||""});
+   setRecall(a=>a.filter(x=>!(x.id===r.id&&x.station===r.station)));
+  }catch(e){setError(e.message)}finally{setBusy("")}
+ }
+ async function toggle86(item){const id=item.productId||item.id;if(!catalog[id]){setError("No linked menu catalog record for this item.");return}try{await updateDoc(doc(db,"stores",STORE,"inventory",id),{outOfStock:true,outOfStockAt:serverTimestamp(),outOfStockBy:auth.currentUser?.uid||"",updatedAt:serverTimestamp(),updatedBy:auth.currentUser?.uid||""})}catch(e){setError(e.message)}}
  function testSound(){try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;const c=new C(),o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.frequency.value=740;g.gain.value=.035;o.start();o.stop(c.currentTime+.12);o.onended=()=>c.close()}catch(e){setError("Chime unavailable: "+e.message)}}
  const stationName=STATIONS.find(x=>x[0]===station)?.[1]||"All / Expo";
  return <main className={"kds-command "+(fullscreen?"is-fullscreen":"")}>
@@ -41,10 +82,10 @@ export default function KitchenDisplay(){
  {show86&&<div className="kds-86-panel"><b>OUT-OF-STOCK MANAGER</b>{Object.values(catalog).filter(x=>x.outOfStock).map(x=><span key={x.id}>{x.name||x.productName} · 86</span>)}{!Object.values(catalog).some(x=>x.outOfStock)&&<span>No menu items currently marked 86.</span>}<button onClick={()=>setShow86(false)}><X/></button></div>}
  <section className="kds-board"><div className="kds-ticket-area"><div className="kds-board-heading"><div><small>LIVE PRODUCTION</small><h2>{stationName} tickets</h2></div><span>{ordered.length} matching tickets</span></div>
  <div className={"kds-ticket-grid density-"+density}>{ordered.length?ordered.map(t=>{const mins=age(t,now),rush=t.priority==="rush"||t.isReFire,allergy=t.allergyAlerts||t.allergies||t._items.some(i=>i.allergy||i.allergens),done=t._items.filter(i=>i._status==="done").length,allDone=t._items.length>0&&t._items.every(i=>i._status==="done");
- return <article key={t.id} className={"kds-command-ticket "+(mins>=12?"late ":mins>=7?"aging ":"")+(rush?"rush":"")}><header><div><strong>#{t.queueNumber||t.orderNumber||t.id.slice(-6)}</strong><span>{t.tableNumber?"TABLE "+t.tableNumber:channelOf(t)}</span></div><b><Clock3/>{mins}m</b></header>
+ return <article key={t.id} className={"kds-command-ticket "+(mins>=12?"late ":mins>=7?"aging ":"")+(rush?"rush":"")}><header><div><strong>#{t.queueNumber||t.orderNumber||t.id.slice(-6)}</strong><span>{t.tableNumber?"TABLE "+t.tableNumber:(t.queueReference||channelOf(t))}</span></div><b><Clock3/>{mins}m</b></header>
  <div className="kds-ticket-tags">{rush&&<b className="rush-tag">RUSH / RE-FIRE</b>}{allergy&&<b className="allergy-tag"><AlertTriangle/> ALLERGY</b>}{t.hold&&<b className="hold-tag">HOLD</b>}</div><p className="kds-ticket-guest">{t.customerName||t.guestName||"Walk-in"} · {channelOf(t)} · {done}/{t._items.length} done</p>
  <div className="kds-lines">{t._items.map(i=><div key={i._index} className={"kds-line "+(i._status==="done"?"done":"")}><div className="kds-line-head"><b>{Number(i.quantity||1)}×</b><strong>{i.kitchenName||i.shortName||i.name||"Menu item"}</strong><small>{i._station}</small></div>
- {(i.modifiers||i.addOns||[]).map((m,j)=>{const v=typeof m==="string"?m:m.name||m.label||m.option||"",remove=words(v).startsWith("no ");return <span key={j} className={remove?"remove":"add"}>{remove?"− ":"+"}{v}</span>})}{i.doneness&&<span className="kds-line-spec">DONENESS · {i.doneness}</span>}{i.notes&&<p>{i.notes}</p>}{(i.hold||i.courseStatus==="hold")&&<span className="kds-line-hold"><Pause/> COURSE HOLD</span>}
+ {[...(i.modifiers||[]),...(i.addOns||[])].map((m,j)=>{const v=typeof m==="string"?m:m.name||m.label||m.option||"",remove=words(v).startsWith("no "),quantity=Number(m.quantity||1);return <span key={j} className={remove?"remove":"add"}>{remove?"− ":m.quantity?quantity+"× ":"+"}{v}</span>})}{(i.removals||[]).map((v,j)=><span key={"remove-"+j} className="remove">− No {v}</span>)}{i.doneness&&<span className="kds-line-spec">DONENESS · {i.doneness}</span>}{i.notes&&<p>{i.notes}</p>}{(i.hold||i.courseStatus==="hold")&&<span className="kds-line-hold"><Pause/> COURSE HOLD</span>}
  {station!=="all"&&<button className="kds-line-toggle" disabled={busy===t.id||i._status==="done"||i.hold||i.courseStatus==="hold"} onClick={()=>update(t,{},i._index,{kdsStatus:i._status==="cooking"?"done":"cooking",...(i._status==="cooking"?{stationBumpedAt:Timestamp.now()}:{stationStartedAt:Timestamp.now()})})}>{i._status==="done"?"DONE":i._status==="cooking"?"MARK DONE":"START PREP"}</button>}</div>)}</div>
  <footer><button onClick={()=>setSelected(t)}>Inspect</button><button onClick={()=>update(t,{priority:"rush",isReFire:true,rushAt:serverTimestamp()})}>Rush / Re-fire</button><button className="bump" disabled={busy===t.id||(station==="all"?!allDone:t._items.every(i=>i._status==="done"||i.hold||i.courseStatus==="hold"))} onClick={()=>station==="all"?update(t,{status:"ready",expoBumpedAt:serverTimestamp(),readyAt:serverTimestamp()}):bump(t)}>{station==="all"?(allDone?"RELEASE / READY":"WAITING FOR STATIONS"):"BUMP STATION"}</button></footer></article>})
  :<div className="kds-no-tickets"><ChefHat/><b>No active tickets</b><span>Live orders will appear here when fired to kitchen.</span></div>}</div></div>
@@ -56,8 +97,8 @@ export default function KitchenDisplay(){
  <section><b>QUICK EXCEPTIONS</b><button onClick={()=>setSelected(prepared[0]||null)} disabled={!prepared.length}>Inspect / missing item</button><button onClick={()=>setError("Waste posting must be completed in Waste & Spoilage Log; no waste record was created.")}>Log burn / waste</button><button onClick={()=>setError("Runner / rider dispatch is not connected.")}>Request runner</button></section>
  <section><span><ChefHat/> {auth.currentUser?.email||"Kitchen session"}</span><span><RefreshCw/> Live Firestore feed</span><span><Printer/> Backup print unavailable</span><button onClick={()=>setMuted(v=>!v)}>{muted?<BellOff/>:<Bell/>}{muted?"Muted":"Alerts"}</button></section></footer>
  {selected&&<div className="kds-detail-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setSelected(null)}}><section className="kds-detail"><header><div><small>ORDER / EXCEPTION DETAIL</small><h2>#{selected.orderNumber||selected.queueNumber||selected.id.slice(-6)}</h2></div><button onClick={()=>setSelected(null)}><X/></button></header>
- <div className="kds-detail-meta"><span>Order ID<b>{selected.id}</b></span><span>Channel<b>{channelOf(selected)}</b></span><span>Queue / Table<b>{selected.queueNumber||selected.tableNumber||"—"}</b></span><span>Guest<b>{selected.customerName||"Walk-in"}</b></span><span>Fired / Accepted<b>{selected.firedAt?.toDate?.().toLocaleString?.()||selected.acceptedAt?.toDate?.().toLocaleString?.()||"Not recorded"}</b></span></div>
- <h3>Line items</h3>{(selected.items||selected.ticketItems||[]).map((i,j)=><div className="kds-detail-line" key={j}><b>{i.quantity||1}× {i.name||"Menu item"}</b><span>{i.kdsStatus||i.status||"queued"}</span><small>{i.notes||"No kitchen note"}</small></div>)}
+ <div className="kds-detail-meta"><span>Order ID<b>{selected.id}</b></span><span>Channel<b>{channelOf(selected)}</b></span><span>Queue / Table<b>{selected.queueNumber||selected.tableNumber||selected.queueReference||"—"}</b></span><span>Guest<b>{selected.customerName||"Walk-in"}</b></span><span>Fired / Accepted<b>{selected.firedAt?.toDate?.().toLocaleString?.()||selected.acceptedAt?.toDate?.().toLocaleString?.()||"Not recorded"}</b></span></div>
+ <h3>Line items</h3>{(selected.items||selected.ticketItems||[]).map((i,j)=><div className="kds-detail-line" key={j}><b>{i.quantity||1}× {i.name||"Menu item"}</b><span>{selected.kdsItemStates?.[String(j)]?.status||i.kdsStatus||i.status||"queued"}</span><small>{i.notes||"No kitchen note"}</small></div>)}
  <div className="kds-detail-actions"><button onClick={()=>update(selected,{priority:"rush",isReFire:true,rushAt:serverTimestamp()})}><Flame/> Send re-fire priority</button><button onClick={()=>setError("Backup chit printing is not connected to a configured printer.")}><Printer/> Print backup chit</button></div>
  <p>Waste, allergy acknowledgement, and PIN approval remain in their existing controlled workflows. No substitute records are created here.</p></section></div>}
  {locked&&<div className="kds-lock-overlay"><LockKeyhole/><b>Kitchen screen locked</b><span>PIN verification is not connected in this release.</span><button onClick={()=>setLocked(false)}>Return to board</button></div>}

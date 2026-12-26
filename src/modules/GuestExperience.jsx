@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { auth, db } from "../firebase";
+import { STORE_ID, STORE_ROOT } from "../config/store";
 import {
   addDoc, collection, doc, onSnapshot, serverTimestamp,
   updateDoc, runTransaction
@@ -11,8 +12,8 @@ import { buildGuestPurchaseHistory } from "../services/guestPurchaseHistory.js";
 import CustomersHouseAccounts from "./CustomersHouseAccounts";
 import LoyaltyRewards from "./LoyaltyRewards";
 
-const STORE = "burgr-labb";
-const base = ["stores", STORE, "guests"];
+const STORE = STORE_ID;
+const base = [...STORE_ROOT, "guests"];
 const path = (section) => collection(db, ...base, section, "records");
 const profiles = () => collection(db, ...base);
 const money = n => "₱" + Number(n || 0).toFixed(2);
@@ -584,192 +585,7 @@ export default function GuestExperience({ initialTab = 'reservations' }) {
     {tab === "guests" && <CustomersHouseAccounts sales={sales} />}
 
 
-    {tab === "tables" && <div className="ge-floor">
-      <div className="ge-panel ge-floor-toolbar">
-        <div>
-          <h2><Armchair size={18}/> Floor plan</h2>
-          <p className="ge-note">Choose a zone, then drag tables to arrange your floor. Positions save automatically when released.</p>
-        </div>
-        <div className="ge-zone-tabs">
-          {floorZones.map(zone => <button type="button" key={zone}
-            className={floorZone === zone ? "active" : ""}
-            onClick={() => { setFloorZone(zone); setFloorDrag(null); }}>{zone}</button>)}
-        </div>
-      </div>
-
-      <div className="ge-floor-layout">
-        <form className="ge-panel" onSubmit={addTable}>
-          <h2><Plus size={18}/> Add table</h2>
-          <label>Table name / number
-            <input required value={tableForm.name} onChange={e => setTableForm({...tableForm,name:e.target.value})}/>
-          </label>
-          <label>Seats
-            <input type="number" min="1" value={tableForm.seats} onChange={e => setTableForm({...tableForm,seats:e.target.value})}/>
-          </label>
-          <label>Table shape
-            <select value={tableForm.shape} onChange={e => setTableForm({...tableForm,shape:e.target.value})}>
-              <option value="round">Round</option><option value="rect">Rectangle</option>
-            </select>
-          </label>
-          <button className="ge-primary" disabled={busy}><Plus size={16}/> Add to {floorZone}</button>
-          <p className="ge-note">New tables are placed automatically. Drag them to reposition and snap them to the grid.</p>
-          <div className="ge-floor-legend">
-            {[
-              ["available","Available / Clean"],["occupied","Occupied / Ordering"],
-              ["food_in_progress","Food in Progress"],["served","Served / Dining"],
-              ["awaiting_payment","Awaiting Payment"],["dirty","Needs Bussing"],
-              ["reserved","Reserved"]
-            ].map(([key,label]) => <span key={key}><i className={"ge-floor-dot " + key}/>{label}</span>)}
-          </div>
-        </form>
-
-        <div className="ge-panel ge-floor-canvas-panel">
-          <div className="ge-floor-canvas-heading">
-            <div><h2>{floorZone}</h2><small>{tables.filter(t => (t.zoneId || "Main Dining") === floorZone).length} tables in this zone</small></div>
-            <span className="ge-floor-hint">Drag a table to move it</span>
-          </div>
-          <svg className="ge-floor-canvas" viewBox="0 0 900 520" role="img"
-            aria-label={"Interactive floor plan for " + floorZone}
-            onPointerMove={moveFloorDrag} onPointerUp={finishFloorDrag}
-            onPointerCancel={finishFloorDrag}>
-            <defs><pattern id="ge-floor-grid" width="20" height="20" patternUnits="userSpaceOnUse">
-              <path d="M 20 0 L 0 0 0 20" fill="none" stroke="currentColor" opacity=".09" strokeWidth="1"/>
-            </pattern></defs>
-            <rect x="0" y="0" width="900" height="520" rx="12" fill="url(#ge-floor-grid)"/>
-            <text x="22" y="28" className="ge-floor-zone-label">{floorZone}</text>
-            {tables.filter(t => (t.zoneId || "Main Dining") === floorZone).map((t, i) => {
-              const x = floorDrag?.id === t.id ? floorDrag.x : Number(t.x ?? (110 + (i % 5) * 145));
-              const y = floorDrag?.id === t.id ? floorDrag.y : Number(t.y ?? (100 + (Math.floor(i / 5) % 3) * 125));
-              const status = t.status || "available";
-              const round = (t.shape || "round") === "round";
-              return <g key={t.id} className={"ge-floor-table " + status}
-                transform={`translate(${x},${y})`} onPointerDown={e => startFloorDrag(e,t)}>
-                {round
-                  ? <circle r="38" className="ge-floor-table-shape"/>
-                  : <rect x="-54" y="-33" width="108" height="66" rx="10" className="ge-floor-table-shape"/>}
-                <text textAnchor="middle" y="-3" className="ge-floor-table-name">{t.name}</text>
-                <text textAnchor="middle" y="15" className="ge-floor-table-seats">{t.seats || 2} seats</text>
-              </g>;
-            })}
-            {!tables.some(t => (t.zoneId || "Main Dining") === floorZone) &&
-              <text x="450" y="260" textAnchor="middle" className="ge-floor-empty">No tables in this zone yet</text>}
-          </svg>
-          <div className="ge-floor-table-list">
-            {tables.filter(t => (t.zoneId || "Main Dining") === floorZone).map(t =>
-              <div className="ge-floor-status-row" key={t.id}>
-                <strong>{t.name}</strong><small>{t.seats || 2} seats</small>
-                <select value={t.status || "available"} onChange={e => tableStatus(t,e.target.value)} disabled={busy}>
-                  {["available","occupied","food_in_progress","served","awaiting_payment","dirty","reserved"].map(status =>
-                    <option key={status} value={status}>{status.replaceAll("_"," ")}</option>)}
-                </select>
-              </div>)}
-          </div>
-        </div>
-      </div>
-    </div>}
-
     {tab === "loyalty" && <LoyaltyRewards guests={guests} sales={sales} loyalty={loyalty} />}
 
-    {tab === "promotions" && <div className="ge-grid">
-      <form className="ge-panel" onSubmit={saveDiscountPromotion}>
-        <h2><Megaphone size={18}/> {editingPromotionId ? "Edit discount promotion" : "Create discount promotion"}</h2>
-        <label>Promotion name<input required value={promotionForm.name} onChange={e => setPromotionForm({...promotionForm,name:e.target.value})}/></label>
-        <label>Description<textarea value={promotionForm.description} onChange={e => setPromotionForm({...promotionForm,description:e.target.value})}/></label>
-        <div className="ge-row">
-          <label>Discount type<select value={promotionForm.discountType} onChange={e => setPromotionForm({...promotionForm,discountType:e.target.value})}><option value="fixed">Fixed amount (₱)</option><option value="percentage">Percentage (%)</option><option value="fixed_price">Fixed final price (₱)</option><option value="bogo">Buy X Get Y</option></select></label>
-          <label>Discount value<input type="number" min={promotionForm.discountType === "bogo" ? "0" : "0.01"} step="0.01" required value={promotionForm.discountValue} onChange={e => setPromotionForm({...promotionForm,discountValue:e.target.value})}/></label>
-        </div>
-        <div className="ge-row">
-          <label>Minimum spend (₱)<input type="number" min="0" step="0.01" value={promotionForm.minimumSpend} onChange={e => setPromotionForm({...promotionForm,minimumSpend:e.target.value})}/></label>
-          <label>Maximum discount (₱)<input type="number" min="0.01" step="0.01" value={promotionForm.maximumDiscount} onChange={e => setPromotionForm({...promotionForm,maximumDiscount:e.target.value})} placeholder="Optional"/></label>
-        </div>
-        <div className="ge-row">
-          <label>Start date<input type="date" value={promotionForm.startDate} onChange={e => setPromotionForm({...promotionForm,startDate:e.target.value})}/></label>
-          <label>End date<input type="date" value={promotionForm.endDate} onChange={e => setPromotionForm({...promotionForm,endDate:e.target.value})}/></label>
-        </div>
-        <div className="ge-row">
-          <label>Application mode<select value={promotionForm.applicationMode} onChange={e => setPromotionForm({...promotionForm,applicationMode:e.target.value})}><option value="manual">Manual</option><option value="automatic">Automatic</option><option value="both">Both</option></select></label>
-          <label>Priority<input type="number" step="1" value={promotionForm.priority} onChange={e => setPromotionForm({...promotionForm,priority:e.target.value})}/></label>
-        </div>
-        {promotionForm.discountType === "bogo" && <div className="ge-row">
-          <label>Buy quantity<input type="number" min="1" value={promotionForm.buyQuantity} onChange={e => setPromotionForm({...promotionForm,buyQuantity:e.target.value})}/></label>
-          <label>Get quantity<input type="number" min="1" value={promotionForm.getQuantity} onChange={e => setPromotionForm({...promotionForm,getQuantity:e.target.value})}/></label>
-        </div>}
-        <label>Allowed channels (comma-separated)<input value={promotionForm.channels} onChange={e => setPromotionForm({...promotionForm,channels:e.target.value})} placeholder="Dine-in,Takeaway"/></label>
-        <label>Included product IDs<input value={promotionForm.productIds} onChange={e => setPromotionForm({...promotionForm,productIds:e.target.value})} placeholder="SKU IDs; blank = all"/></label>
-        <label>Included categories<input value={promotionForm.categories} onChange={e => setPromotionForm({...promotionForm,categories:e.target.value})} placeholder="Burgers,Shakes"/></label>
-        <label>Excluded product IDs<input value={promotionForm.excludedProductIds} onChange={e => setPromotionForm({...promotionForm,excludedProductIds:e.target.value})}/></label>
-        <label>Excluded categories<input value={promotionForm.excludedCategories} onChange={e => setPromotionForm({...promotionForm,excludedCategories:e.target.value})}/></label>
-        <label><input type="checkbox" checked={promotionForm.scheduleEnabled} onChange={e => setPromotionForm({...promotionForm,scheduleEnabled:e.target.checked})}/> Enable weekly happy-hour schedule</label>
-        {promotionForm.scheduleEnabled && <>
-          <div className="ge-row">
-            <label>Start hour (0–23)<input type="number" min="0" max="23" value={promotionForm.startHour} onChange={e => setPromotionForm({...promotionForm,startHour:e.target.value})}/></label>
-            <label>End hour (1–24)<input type="number" min="1" max="24" value={promotionForm.endHour} onChange={e => setPromotionForm({...promotionForm,endHour:e.target.value})}/></label>
-          </div>
-          <label>Days of week<select multiple value={promotionForm.days.map(String)} onChange={e => setPromotionForm({...promotionForm,days:Array.from(e.target.selectedOptions).map(o=>Number(o.value))})}><option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option><option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option><option value="0">Sunday</option></select></label>
-          <label>Time rule uses<select value={promotionForm.governingTimestamp} onChange={e => setPromotionForm({...promotionForm,governingTimestamp:e.target.value})}><option value="opened">Order opened time</option><option value="paid">Payment time (future checkout integration)</option></select></label>
-        </>}
-        <label>Status<select value={promotionForm.status} onChange={e => setPromotionForm({...promotionForm,status:e.target.value})}><option value="draft">Draft</option><option value="active">Active</option></select></label>
-        <label><input type="checkbox" checked={promotionForm.stackable} onChange={e => setPromotionForm({...promotionForm,stackable:e.target.checked})}/> Can combine with other promotions</label>
-        <button className="ge-primary" disabled={busy}>{editingPromotionId ? "Update promotion" : "Save promotion"}</button>
-        {editingPromotionId && <button type="button" onClick={() => {setEditingPromotionId("");setPromotionForm({name:"",description:"",discountType:"fixed",discountValue:"",minimumSpend:"0",maximumDiscount:"",startDate:"",endDate:"",status:"draft",applicationMode:"manual",stackable:false,priority:"0"});}}>Cancel edit</button>}
-        <p className="ge-note">Firestore permissions restrict promotion changes to managers and owners.</p>
-      </form>
-
-      <div className="ge-panel"><h2>Discount promotions</h2>
-        {!discountPromotions.length && <p className="ge-empty">No discount promotions yet.</p>}
-        <div className="ge-records">{discountPromotions.map(p => <article className="ge-record" key={p.id}>
-          <div><strong>{p.name}</strong>
-            <small>{p.discountType === "percentage" ? `${p.discountValue}% off` : money(p.discountValue) + " off"}</small>
-            <small>{p.applicationMode || "manual"} · Priority {p.priority || 0} · {p.stackable ? "Stackable" : "Not stackable"}</small>
-            <small>{p.startDate || "No start date"} – {p.endDate || "No end date"}</small>
-            <div className="ge-row"><button type="button" disabled={busy} onClick={() => editDiscountPromotion(p)}>Edit</button><button type="button" disabled={busy} onClick={() => toggleDiscountPromotion(p)}>{p.status === "active" ? "Deactivate" : "Activate"}</button></div>
-          </div>
-          <span className={`ge-status ${p.status}`}>{p.status}</span>
-        </article>)}</div>
-      </div>
-
-      <form className="ge-panel" onSubmit={saveComboBundle}>
-        <h2>Slot-based combo builder</h2>
-        <p className="ge-note">Define required menu slots. Enter allowed inventory product IDs, default selections and swap upcharges as SKU:amount pairs (e.g. loaded-fries:30).</p>
-        <label>Combo name<input required value={bundleForm.name} onChange={e=>setBundleForm({...bundleForm,name:e.target.value})} placeholder="Classic Burger Meal"/></label>
-        <label>Bundle base price (₱)<input required type="number" min="0.01" step=".01" value={bundleForm.bundlePrice} onChange={e=>setBundleForm({...bundleForm,bundlePrice:e.target.value})}/></label>
-        <label>Slot 1 name / allowed burger SKUs<input required value={bundleForm.slot1Name} onChange={e=>setBundleForm({...bundleForm,slot1Name:e.target.value})}/><input required value={bundleForm.slot1Products} onChange={e=>setBundleForm({...bundleForm,slot1Products:e.target.value})} placeholder="classic-burger,signature-burger"/></label>
-        <label>Slot 2 name / allowed side SKUs<input value={bundleForm.slot2Name} onChange={e=>setBundleForm({...bundleForm,slot2Name:e.target.value})}/><input required value={bundleForm.slot2Products} onChange={e=>setBundleForm({...bundleForm,slot2Products:e.target.value})} placeholder="regular-fries,loaded-fries,onion-rings"/></label>
-        <label>Slot 2 default SKU / swaps<input value={bundleForm.slot2Default} onChange={e=>setBundleForm({...bundleForm,slot2Default:e.target.value})} placeholder="regular-fries"/><input value={bundleForm.slot2Swaps} onChange={e=>setBundleForm({...bundleForm,slot2Swaps:e.target.value})} placeholder="loaded-fries:30,onion-rings:25"/></label>
-        <label>Slot 3 name / allowed drink SKUs<input value={bundleForm.slot3Name} onChange={e=>setBundleForm({...bundleForm,slot3Name:e.target.value})}/><input required value={bundleForm.slot3Products} onChange={e=>setBundleForm({...bundleForm,slot3Products:e.target.value})} placeholder="iced-tea,soda,milkshake"/></label>
-        <label>Slot 3 default SKU / swaps<input value={bundleForm.slot3Default} onChange={e=>setBundleForm({...bundleForm,slot3Default:e.target.value})} placeholder="iced-tea"/><input value={bundleForm.slot3Swaps} onChange={e=>setBundleForm({...bundleForm,slot3Swaps:e.target.value})} placeholder="milkshake:60"/></label>
-        <button className="ge-primary" disabled={busy}>Save combo definition</button>
-      </form>
-      <form className="ge-panel" onSubmit={issuePromoVoucher}>
-        <h2>Issue a promo voucher</h2>
-        <p className="ge-note">Create a unique, single-use or capped code. Redemption is checked and consumed atomically with the POS order.</p>
-        <label>Unique code<input required value={voucherForm.code} onChange={e=>setVoucherForm({...voucherForm,code:e.target.value.toUpperCase()})} placeholder="BL-8X92K"/></label>
-        <div className="ge-row">
-          <label>Discount type<select value={voucherForm.discountType} onChange={e=>setVoucherForm({...voucherForm,discountType:e.target.value})}><option value="fixed">Peso discount</option><option value="percentage">Percentage</option></select></label>
-          <label>Discount value<input required type="number" min="0.01" step=".01" value={voucherForm.discountValue} onChange={e=>setVoucherForm({...voucherForm,discountValue:e.target.value})}/></label>
-        </div>
-        <div className="ge-row">
-          <label>Minimum spend<input type="number" min="0" value={voucherForm.minimumSpend} onChange={e=>setVoucherForm({...voucherForm,minimumSpend:e.target.value})}/></label>
-          <label>Maximum discount<input type="number" min="0" value={voucherForm.maximumDiscount} onChange={e=>setVoucherForm({...voucherForm,maximumDiscount:e.target.value})}/></label>
-        </div>
-        <div className="ge-row">
-          <label>Max redemptions<input type="number" min="1" value={voucherForm.maxRedemptions} onChange={e=>setVoucherForm({...voucherForm,maxRedemptions:e.target.value})}/></label>
-          <label>Expiry date<input required type="date" value={voucherForm.expiresAt} onChange={e=>setVoucherForm({...voucherForm,expiresAt:e.target.value})}/></label>
-        </div>
-        <label>Bind to guest (optional)<select value={voucherForm.guestId} onChange={e=>setVoucherForm({...voucherForm,guestId:e.target.value})}><option value="">Any guest</option>{guests.map(g=><option key={g.id} value={g.id}>{g.name} · {g.phone||"no phone"}</option>)}</select></label>
-        <button className="ge-primary" disabled={busy}>Issue voucher</button>
-      </form>
-      <form className="ge-panel" onSubmit={addCampaign}>
-        <h2>Legacy campaign records</h2>
-        <label>Campaign name<input required value={campaign.name} onChange={e => setCampaign({...campaign,name:e.target.value})}/></label>
-        <label>Description<textarea value={campaign.description} onChange={e => setCampaign({...campaign,description:e.target.value})}/></label>
-        <div className="ge-row"><label>Start date<input type="date" value={campaign.startDate} onChange={e => setCampaign({...campaign,startDate:e.target.value})}/></label><label>End date<input type="date" value={campaign.endDate} onChange={e => setCampaign({...campaign,endDate:e.target.value})}/></label></div>
-        <label>Status<select value={campaign.status} onChange={e => setCampaign({...campaign,status:e.target.value})}><option value="draft">Draft</option><option value="active">Active</option><option value="ended">Ended</option></select></label>
-        <button className="ge-primary" disabled={busy}><Plus size={16}/> Save campaign</button>
-        <p className="ge-note">Legacy campaign records remain separate from checkout discounts.</p>
-        <div className="ge-records">{promotions.map(p => <article className="ge-record" key={p.id}><div><strong>{p.name}</strong><small>{p.description}</small></div><span className={`ge-status ${p.status}`}>{p.status}</span></article>)}</div>
-      </form>
-    </div>}
   </section>;
 }

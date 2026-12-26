@@ -1,157 +1,156 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { addDoc, collection, doc, onSnapshot, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
+import { addDoc, collection, doc, onSnapshot, serverTimestamp, setDoc } from "firebase/firestore";
 import { auth, db } from "../firebase";
-import { DEFAULT_LOYALTY_CONFIG } from "../services/loyaltyRewards.js";
-import { Award, Gift, TicketPercent, TrendingUp, Save, PlusCircle } from "lucide-react";
+import { STORE_ID, STORE_ROOT } from "../config/store";
+import { resolveGuestMembershipTier } from "../services/guestMembershipTier.js";
+import { Award, Gift, Users, Activity, Search, Plus, Download, RefreshCw, ShieldAlert, ArrowUpRight, X } from "lucide-react";
+import "./loyalty-command-center.css";
 
-const STORE = "burgr-labb";
-const ROOT = ["stores", STORE];
-const money = n => "₱" + Number(n || 0).toFixed(2);
-const dateValue = v => v?.toDate ? v.toDate().toLocaleDateString() : v ? new Date(v).toLocaleDateString() : "—";
-const blankStamp = { name:"", target:"10", minimumSpend:"0", productIds:"", categories:"", stampsPerItem:true, maxPerOrder:"1", voucherDays:"30", status:"draft" };
-const blankOffer = { name:"", trigger:"lapsed_30", days:"30", reward:"free_fries", validityDays:"14", channel:"in_app", status:"draft" };
+const STORE = STORE_ID;
+const ROOT = STORE_ROOT;
+const money = n => "₱" + Number(n || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const dateText = v => v?.toDate ? v.toDate().toLocaleString() : v ? new Date(v).toLocaleString() : "—";
+const stampMillis = v => v?.toMillis ? v.toMillis() : v ? new Date(v).getTime() : 0;
+const csv = rows => rows.map(row => row.map(v => '"' + String(v ?? "").replaceAll('"','""') + '"').join(",")).join("\n");
 
-export default function LoyaltyRewards({ guests = [], sales = [], loyalty = [] }) {
-  const [config,setConfig] = useState(DEFAULT_LOYALTY_CONFIG);
-  const [stampCards,setStampCards] = useState([]);
+export default function LoyaltyRewards() {
+  const [mode,setMode] = useState("program");
+  const [scope,setScope] = useState("all");
+  const [branch,setBranch] = useState("all");
+  const [status,setStatus] = useState("all");
+  const [query,setQuery] = useState("");
+  const [settings,setSettings] = useState({enabled:true,spendPerPoint:100,pointsExpiryMonths:12,pesoPerPoint:1,minimumRedeemPoints:50,maxRedeemPoints:0,channelMultipliers:{dine_in:1,takeout:1,pickup:1,delivery:1,grabfood:0,foodpanda:0},excludedChannels:["grabfood","foodpanda"],tiers:[],stackWithPromotions:false});
+  const [guests,setGuests] = useState([]);
+  const [sales,setSales] = useState([]);
+  const [ledger,setLedger] = useState([]);
   const [vouchers,setVouchers] = useState([]);
-  const [offers,setOffers] = useState([]);
-  const [tab,setTab] = useState("points");
-  const [stampForm,setStampForm] = useState(blankStamp);
-  const [offerForm,setOfferForm] = useState(blankOffer);
-  const [busy,setBusy] = useState(false);
+  const [stamps,setStamps] = useState([]);
+  const [rewards,setRewards] = useState([]);
+  const [selected,setSelected] = useState(null);
+  const [showCreate,setShowCreate] = useState(false);
+  const [form,setForm] = useState({name:"",kind:"sku",skuId:"",pointsRequired:"",channels:"dine_in,takeout,pickup,delivery",stockGuardrail:"",taxTreatment:"",startAt:"",endAt:"",description:""});
   const [notice,setNotice] = useState("");
   const [error,setError] = useState("");
-  const [adjust,setAdjust] = useState({guestId:"",points:"",reason:""});
-  const [activityFilter,setActivityFilter] = useState("all");
+  const [busy,setBusy] = useState(false);
 
   useEffect(() => {
+    const watch = (ref, setter, label) => onSnapshot(ref, snap => setter(snap.docs.map(d => ({id:d.id,...d.data()}))), e => setError(label + ": " + (e.code || e.message)));
     const stops = [
-      onSnapshot(doc(db,...ROOT,"loyalty","settings"),s=>setConfig({...DEFAULT_LOYALTY_CONFIG,...(s.exists()?s.data():{})}),e=>setError("Loyalty settings access error: "+(e.code||"unknown")+" — "+e.message)),
-      onSnapshot(collection(db,...ROOT,"loyalty","settings","stampCampaigns"),s=>setStampCards(s.docs.map(d=>({id:d.id,...d.data()}))),e=>setError("Stamp campaigns: "+e.code+" — "+e.message)),
-      onSnapshot(collection(db,...ROOT,"loyalty","settings","vouchers"),s=>setVouchers(s.docs.map(d=>({id:d.id,...d.data()}))),e=>setError("Loyalty vouchers: "+e.code+" — "+e.message)),
-      onSnapshot(collection(db,...ROOT,"loyalty","settings","offers"),s=>setOffers(s.docs.map(d=>({id:d.id,...d.data()}))),e=>setError("Loyalty offers: "+e.code+" — "+e.message))
+      onSnapshot(doc(db,...ROOT,"loyalty","settings"),s=>setSettings(p=>({...p,...(s.exists()?s.data():{})})),e=>setError("Program settings: "+e.message)),
+      watch(collection(db,...ROOT,"guests"),setGuests,"Members"),
+      watch(collection(db,...ROOT,"sales"),setSales,"Sales"),
+      watch(collection(db,...ROOT,"guests","loyalty","records"),setLedger,"Points ledger"),
+      watch(collection(db,...ROOT,"loyalty","settings","vouchers"),setVouchers,"Vouchers"),
+      watch(collection(db,...ROOT,"loyalty","settings","stampCampaigns"),setStamps,"Stamp campaigns"),
+      watch(collection(db,...ROOT,"loyalty","settings","rewards"),setRewards,"Reward catalog")
     ];
-    return ()=>stops.forEach(stop=>stop());
+    return () => stops.forEach(stop=>stop());
   },[]);
 
-  const completedSales = useMemo(()=>sales.filter(s=>s.status==="completed"),[sales]);
-  const redeemed = vouchers.filter(v=>v.status==="redeemed").length;
-  const expired = vouchers.filter(v=>v.status==="expired").length;
+  const branches = useMemo(()=>["all",...new Set([...guests,...sales].map(x=>x.branchName||x.branchId).filter(Boolean))],[guests,sales]);
+  const scopedSales = useMemo(()=>sales.filter(s=>(scope==="all" || String(s.channel||s.serviceType||"").toLowerCase().replaceAll("-","_")===scope) && (branch==="all" || (s.branchName||s.branchId)===branch)),[sales,scope,branch]);
+  const memberRows = useMemo(()=>guests.filter(g=>{
+    const hay=[g.name,g.phone,g.memberId,g.id].join(" ").toLowerCase();
+    return (!query || hay.includes(query.toLowerCase())) && (branch==="all" || (g.branchName||g.branchId)===branch);
+  }).sort((a,b)=>(b.loyaltyPoints||0)-(a.loyaltyPoints||0)),[guests,query,branch]);
+  const filteredLedger = useMemo(()=>ledger.filter(l=>{
+    const channel=String(l.channel||"").toLowerCase().replaceAll("-","_");
+    const hay=[l.guestName,l.guestId,l.receiptId,l.salesOrderId,l.orderNumber,l.employeeId,l.reason,l.type].join(" ").toLowerCase();
+    return (!query||hay.includes(query.toLowerCase())) && (scope==="all"||!channel||channel===scope) && (branch==="all"||(l.branchName||l.branchId)===branch);
+  }).sort((a,b)=>stampMillis(b.createdAt)-stampMillis(a.createdAt)),[ledger,query,scope,branch]);
   const activePoints = guests.reduce((n,g)=>n+Math.max(0,Number(g.loyaltyPoints)||0),0);
-  const estimatedLiability = activePoints * Math.max(0,Number(config.pesoPerPoint)||0);
-  const filteredLedger = loyalty.filter(l=>activityFilter==="all" || (activityFilter==="earn" ? Number(l.change)>0 : Number(l.change)<0));
+  const issued = ledger.filter(l=>Number(l.change)>0).reduce((n,l)=>n+Number(l.change||0),0);
+  const redeemed = ledger.filter(l=>Number(l.change)<0).reduce((n,l)=>n+Math.abs(Number(l.change||0)),0);
+  const redemptionRate = issued ? Math.round(redeemed/issued*100) : 0;
+  const liability = activePoints * Math.max(0,Number(settings.pesoPerPoint)||0);
+  const linked = scopedSales.filter(s=>s.status==="completed"&&s.guestId);
+  const anonymous = scopedSales.filter(s=>s.status==="completed"&&!s.guestId);
+  const linkedAvg = linked.length ? linked.reduce((n,s)=>n+Number(s.total||0),0)/linked.length : 0;
+  const anonymousAvg = anonymous.length ? anonymous.reduce((n,s)=>n+Number(s.total||0),0)/anonymous.length : 0;
+  const repeatMembers = guests.filter(g=>Number(g.visitCount||g.totalVisits||0)>1).length;
 
-  async function run(action, success) {
+  async function saveProgram(e) {
+    e?.preventDefault?.(); setBusy(true); setError(""); setNotice("");
+    try {
+      await setDoc(doc(db,...ROOT,"loyalty","settings"),{...settings,spendPerPoint:Number(settings.spendPerPoint),pointsExpiryMonths:Number(settings.pointsExpiryMonths),pesoPerPoint:Number(settings.pesoPerPoint),minimumRedeemPoints:Number(settings.minimumRedeemPoints),maxRedeemPoints:Number(settings.maxRedeemPoints),updatedAt:serverTimestamp(),updatedBy:auth.currentUser?.uid||""},{merge:true});
+      setNotice("Program configuration saved.");
+    } catch(e) { setError(e.message||"Could not save program settings."); } finally { setBusy(false); }
+  }
+  async function saveReward(e) {
+    e.preventDefault(); if(!form.name.trim()||Number(form.pointsRequired)<=0) return setError("Enter a reward name and positive points requirement.");
     setBusy(true); setError(""); setNotice("");
-    try { await action(); setNotice(success); }
-    catch(e) { setError(e.message || "Could not save loyalty settings."); }
-    finally { setBusy(false); }
+    try {
+      await addDoc(collection(db,...ROOT,"loyalty","settings","rewards"),{...form,pointsRequired:Number(form.pointsRequired),channels:form.channels.split(",").map(x=>x.trim()).filter(Boolean),status:"draft",createdAt:serverTimestamp(),createdBy:auth.currentUser?.uid||""});
+      setShowCreate(false); setForm({name:"",kind:"sku",skuId:"",pointsRequired:"",channels:"dine_in,takeout,pickup,delivery",stockGuardrail:"",taxTreatment:"",startAt:"",endAt:"",description:""});
+      setNotice("Reward saved as a draft. It is not visible at POS until separately enabled and integrated.");
+    } catch(e) { setError(e.message||"Could not save reward."); } finally { setBusy(false); }
   }
-  async function saveConfig(e) {
-    e.preventDefault();
-    const next = {...config, spendPerPoint:Number(config.spendPerPoint), pointsExpiryMonths:Number(config.pointsExpiryMonths), minimumRedeemPoints:Number(config.minimumRedeemPoints), maxRedeemPoints:Number(config.maxRedeemPoints), pesoPerPoint:Number(config.pesoPerPoint)};
-    if (!(next.spendPerPoint>0) || !(next.pointsExpiryMonths>0) || next.minimumRedeemPoints<0 || next.maxRedeemPoints<0 || next.pesoPerPoint<0) return setError("Enter valid positive earn and expiry values; redemption limits cannot be negative.");
-    await run(()=>setDoc(doc(db,...ROOT,"loyalty","settings"),{...next,updatedAt:serverTimestamp(),updatedBy:auth.currentUser?.uid||""},{merge:true}),"Loyalty rules saved. New completed orders will use these settings.");
+  function exportLedger() {
+    const rows=[["created_at","member_id","member_name","change","type","reason","receipt_id","sales_order_id","employee_id","channel"],...filteredLedger.map(l=>[dateText(l.createdAt),l.guestId,l.guestName,l.change,l.type,l.reason,l.receiptId,l.salesOrderId||l.orderId,l.employeeId||l.createdBy,l.channel])];
+    const blob=new Blob([csv(rows)],{type:"text/csv;charset=utf-8"}); const url=URL.createObjectURL(blob); const a=document.createElement("a"); a.href=url; a.download="burgr-labb-loyalty-ledger.csv"; a.click(); URL.revokeObjectURL(url);
   }
-  async function saveStamp(e) {
-    e.preventDefault();
-    if(!stampForm.name.trim() || Number(stampForm.target)<2 || Number(stampForm.maxPerOrder)<1) return setError("Enter a campaign name, target of at least 2 stamps and a valid order cap.");
-    const payload={...stampForm,target:Number(stampForm.target),minimumSpend:Number(stampForm.minimumSpend),productIds:stampForm.productIds.split(",").map(x=>x.trim()).filter(Boolean),categories:stampForm.categories.split(",").map(x=>x.trim()).filter(Boolean),maxPerOrder:Number(stampForm.maxPerOrder),voucherDays:Number(stampForm.voucherDays),createdAt:serverTimestamp(),createdBy:auth.currentUser?.uid||""};
-    await run(()=>addDoc(collection(db,...ROOT,"loyalty","settings","stampCampaigns"),payload),"Stamp campaign created.");
-    setStampForm(blankStamp);
+  async function toggleProgram() {
+    const next={...settings,enabled:settings.enabled===false,updatedAt:serverTimestamp(),updatedBy:auth.currentUser?.uid||""};
+    setSettings(next); try { await setDoc(doc(db,...ROOT,"loyalty","settings"),next,{merge:true}); setNotice(next.enabled?"Loyalty program enabled. Existing balances were retained.":"Loyalty program paused. Existing balances were retained."); } catch(e) {setSettings(settings);setError(e.message);}
   }
-  async function saveOffer(e) {
-    e.preventDefault();
-    if(!offerForm.name.trim() || Number(offerForm.days)<1 || Number(offerForm.validityDays)<1) return setError("Enter an offer name and valid trigger/expiry days.");
-    await run(()=>addDoc(collection(db,...ROOT,"loyalty","settings","offers"),{...offerForm,days:Number(offerForm.days),validityDays:Number(offerForm.validityDays),status:"draft",createdAt:serverTimestamp(),createdBy:auth.currentUser?.uid||""}),"Lifecycle offer saved as a draft. Delivery requires a connected messaging provider and scheduled worker.");
-    setOfferForm(blankOffer);
-  }
-  async function adjustPoints(e) {
-    e.preventDefault();
-    const points=Number(adjust.points), guest=guests.find(g=>g.id===adjust.guestId);
-    if(!guest || !Number.isInteger(points) || points===0 || !adjust.reason.trim()) return setError("Select a guest, enter a whole-number adjustment and provide a reason.");
-    await run(async()=>{
-      const ref=doc(db,...ROOT,"guests",guest.id);
-      const {getDoc,runTransaction}=await import("firebase/firestore");
-      await runTransaction(db,async tx=>{
-        const snap=await tx.get(ref); if(!snap.exists()) throw new Error("Guest profile not found.");
-        const before=Math.max(0,Number(snap.data().loyaltyPoints)||0),after=before+points;
-        if(after<0) throw new Error("Points balance cannot be negative.");
-        const ledger=doc(collection(db,...ROOT,"guests","loyalty","records"));
-        tx.update(ref,{loyaltyPoints:after,updatedAt:serverTimestamp()});
-        tx.set(ledger,{guestId:guest.id,guestName:guest.name||"",change:points,before,after,reason:adjust.reason.trim(),type:"manual_adjustment",createdAt:serverTimestamp(),createdBy:auth.currentUser?.uid||""});
-      });
-    },"Points adjustment recorded in the ledger.");
-    setAdjust({guestId:"",points:"",reason:""});
-  }
-  async function toggleStatus(ref,item) {
-    await run(()=>updateDoc(ref,{status:item.status==="active"?"paused":"active",updatedAt:serverTimestamp(),updatedBy:auth.currentUser?.uid||""}),"Campaign status updated.");
-  }
+  const tabs=[["program","Program & Tiers"],["catalog","Rewards Catalog"],["members","Members & Balances"],["ledger","Points Ledger / Activity"],["stamps","Stamp Cards / Punch Rules"]];
+  const statusLabel = x => x || "not recorded";
 
-  return <div className="ge-loyalty">
-    <header className="ge-loyalty-head"><div><div className="eyebrow">CUSTOMER RETENTION</div><h2>Loyalty & Rewards</h2><p className="ge-note">Points, digital stamp campaigns, vouchers and lifecycle offers.</p></div></header>
-    <div className="ge-loyalty-metrics">
-      <div><Award/><small>Outstanding points</small><strong>{activePoints.toLocaleString()}</strong></div>
-      <div><TrendingUp/><small>Estimated liability</small><strong>{money(estimatedLiability)}</strong></div>
-      <div><Gift/><small>Vouchers redeemed</small><strong>{redeemed}</strong></div>
-      <div><TicketPercent/><small>Completed orders</small><strong>{completedSales.length}</strong></div>
-    </div>
-    {error&&<div className="ge-alert error">{error}</div>}{notice&&<div className="ge-alert success">{notice}</div>}
-    <nav className="ge-loyalty-tabs">{[["points","Points & rules"],["stamps","Digital stamp cards"],["offers","Comeback offers"],["vouchers","Vouchers & activity"]].map(([id,label])=><button type="button" className={tab===id?"active":""} onClick={()=>setTab(id)} key={id}>{label}</button>)}</nav>
-    {tab==="points"&&<div className="ge-grid">
-      <form className="ge-panel" onSubmit={saveConfig}><h3>Points earn & redemption rules</h3>
-        <label className="ge-check"><input type="checkbox" checked={config.enabled!==false} onChange={e=>setConfig({...config,enabled:e.target.checked})}/> Enable points earning</label>
-        <label>Base spend ratio (₱ per point)<input type="number" min="1" step="1" value={config.spendPerPoint} onChange={e=>setConfig({...config,spendPerPoint:e.target.value})}/></label>
-        <label>Points expiry (months)<input type="number" min="1" max="60" value={config.pointsExpiryMonths} onChange={e=>setConfig({...config,pointsExpiryMonths:e.target.value})}/></label>
-        <label>Value per point (₱)<input type="number" min="0" step=".01" value={config.pesoPerPoint} onChange={e=>setConfig({...config,pesoPerPoint:e.target.value})}/></label>
-        <label>Minimum points to redeem<input type="number" min="0" value={config.minimumRedeemPoints} onChange={e=>setConfig({...config,minimumRedeemPoints:e.target.value})}/></label>
-        <label>Maximum points per transaction (0 = no cap)<input type="number" min="0" value={config.maxRedeemPoints} onChange={e=>setConfig({...config,maxRedeemPoints:e.target.value})}/></label>
-        <label>Channel earning multipliers (Dine-in / Takeout / Delivery)<div className="ge-row">{["dine_in","takeout","delivery"].map(k=><span key={k}>{k.replace("_"," ")}<input type="number" min="0" step=".1" value={config.channelMultipliers?.[k]??1} onChange={e=>setConfig({...config,channelMultipliers:{...config.channelMultipliers,[k]:Number(e.target.value)}})}/></span>)}</div></label>
-        <label className="ge-check"><input type="checkbox" checked={config.stackWithPromotions===true} onChange={e=>setConfig({...config,stackWithPromotions:e.target.checked})}/> Allow stacking with promotions</label>
-        <label className="ge-check"><input type="checkbox" checked={config.stackWithSeniorPwd===true} onChange={e=>setConfig({...config,stackWithSeniorPwd:e.target.checked})}/> Allow stacking with Senior / PWD discounts</label>
-        <p className="ge-note">Earn basis is net merchandise subtotal after discounts; tax and delivery fees are excluded. Existing default remains 1 point per ₱100 until changed.</p>
-        <button className="ge-primary" disabled={busy}><Save size={15}/> Save points rules</button>
-      </form>
-      <div className="ge-panel"><h3>Manager-controlled adjustment</h3>
-        <form onSubmit={adjustPoints}>
-          <label>Guest<select required value={adjust.guestId} onChange={e=>setAdjust({...adjust,guestId:e.target.value})}><option value="">Select guest</option>{guests.map(g=><option key={g.id} value={g.id}>{g.name} · {g.loyaltyPoints||0} pts</option>)}</select></label>
-          <label>Points change<input type="number" step="1" required value={adjust.points} onChange={e=>setAdjust({...adjust,points:e.target.value})}/></label>
-          <label>Reason<input required value={adjust.reason} onChange={e=>setAdjust({...adjust,reason:e.target.value})}/></label>
-          <button className="ge-primary" disabled={busy}>Record adjustment</button>
-        </form>
-        <p className="ge-note">All changes are written to the loyalty ledger with the acting account and reason. A secure manager-PIN verification service is not yet configured, so restrict this action through staff permissions.</p>
+  return <div className="loyalty-cc">
+    <div className="lcc-topbar">
+      <div className="lcc-title"><div className="lcc-eyebrow">GUEST RETENTION · MEMBER VALUE</div><h1>Loyalty & Rewards</h1></div>
+      <div className="lcc-controls">
+        <select value={scope} onChange={e=>setScope(e.target.value)} aria-label="Channel scope"><option value="all">All channels</option>{["dine_in","takeout","pickup","delivery","grabfood","foodpanda"].map(x=><option key={x} value={x}>{x.replaceAll("_"," ")}</option>)}</select>
+        <select value={branch} onChange={e=>setBranch(e.target.value)} aria-label="Branch scope">{branches.map(x=><option key={x} value={x}>{x==="all"?"All branches":x}</option>)}</select>
+        <div className="lcc-search"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search member, phone, ID, SKU or reward"/></div>
+        <select value={status} onChange={e=>setStatus(e.target.value)} aria-label="Status"><option value="all">All statuses</option>{["active","draft","paused","expired"].map(x=><option key={x}>{x}</option>)}</select>
+        <button className="lcc-primary" onClick={()=>setShowCreate(true)}><Plus size={16}/> New Reward / Rule</button>
+        <button className="lcc-quiet" onClick={toggleProgram}>{settings.enabled===false?"Turn program on":"Pause program"}</button>
       </div>
-    </div>}
-    {tab==="stamps"&&<div className="ge-grid">
-      <form className="ge-panel" onSubmit={saveStamp}><h3><PlusCircle size={17}/> New stamp campaign</h3>
-        <label>Campaign name<input required value={stampForm.name} onChange={e=>setStampForm({...stampForm,name:e.target.value})}/></label>
-        <label>Stamps required<input type="number" min="2" value={stampForm.target} onChange={e=>setStampForm({...stampForm,target:e.target.value})}/></label>
-        <label>Qualifying product IDs (comma-separated)<input value={stampForm.productIds} onChange={e=>setStampForm({...stampForm,productIds:e.target.value})} placeholder="SKU IDs; blank = any"/></label>
-        <label>Qualifying categories (comma-separated)<input value={stampForm.categories} onChange={e=>setStampForm({...stampForm,categories:e.target.value})} placeholder="Burgers, Shakes"/></label>
-        <label>Minimum qualifying spend (₱)<input type="number" min="0" value={stampForm.minimumSpend} onChange={e=>setStampForm({...stampForm,minimumSpend:e.target.value})}/></label>
-        <label>Maximum stamps per order<input type="number" min="1" value={stampForm.maxPerOrder} onChange={e=>setStampForm({...stampForm,maxPerOrder:e.target.value})}/></label>
-        <label>Reward voucher validity (days)<input type="number" min="1" value={stampForm.voucherDays} onChange={e=>setStampForm({...stampForm,voucherDays:e.target.value})}/></label>
-        <button className="ge-primary" disabled={busy}>Save stamp campaign</button>
-      </form>
-      <div className="ge-panel"><h3>Active stamp campaigns</h3>{stampCards.length===0?<p className="ge-empty">No stamp campaigns yet.</p>:stampCards.map(c=><article className="ge-record" key={c.id}><div><strong>{c.name}</strong><small>{c.target} stamps · {c.categories?.join(", ")||"All categories"} · max {c.maxPerOrder}/order</small><small>{c.status}</small></div><button type="button" onClick={()=>toggleStatus(doc(db,...ROOT,"loyalty","settings","stampCampaigns",c.id),c)}>{c.status==="active"?"Pause":"Activate"}</button></article>)}</div>
-    </div>}
-    {tab==="offers"&&<div className="ge-grid">
-      <form className="ge-panel" onSubmit={saveOffer}><h3>Lifecycle / win-back offer</h3>
-        <label>Offer name<input required value={offerForm.name} onChange={e=>setOfferForm({...offerForm,name:e.target.value})}/></label>
-        <label>Trigger<select value={offerForm.trigger} onChange={e=>setOfferForm({...offerForm,trigger:e.target.value})}><option value="lapsed_30">Lapsed guest (30+ days)</option><option value="first_to_second">First-to-second visit</option><option value="birthday">Birthday reward</option><option value="anniversary">Guest anniversary</option><option value="points_expiring">Points expiring soon</option><option value="stamp_near_miss">One stamp from reward</option></select></label>
-        <label>Trigger days<input type="number" min="1" value={offerForm.days} onChange={e=>setOfferForm({...offerForm,days:e.target.value})}/></label>
-        <label>Reward type<select value={offerForm.reward} onChange={e=>setOfferForm({...offerForm,reward:e.target.value})}><option value="free_fries">Free fries with burger</option><option value="peso_discount">Peso discount</option><option value="free_item">Free menu item</option><option value="bonus_points">Bonus points</option></select></label>
-        <label>Voucher validity (days)<input type="number" min="1" value={offerForm.validityDays} onChange={e=>setOfferForm({...offerForm,validityDays:e.target.value})}/></label>
-        <label>Delivery channel<select value={offerForm.channel} onChange={e=>setOfferForm({...offerForm,channel:e.target.value})}><option value="in_app">In-app voucher queue</option><option value="sms">SMS (provider required)</option><option value="email">Email (provider required)</option><option value="messenger">Messenger (provider required)</option><option value="whatsapp">WhatsApp (provider required)</option></select></label>
-        <button className="ge-primary" disabled={busy}>Save offer draft</button>
-        <p className="ge-note">Draft triggers are stored for the scheduled automation phase. Messaging and scheduled execution are not active without a server-side scheduler and connected channel.</p>
-      </form>
-      <div className="ge-panel"><h3>Configured offers</h3>{offers.length===0?<p className="ge-empty">No lifecycle offers yet.</p>:offers.map(o=><article className="ge-record" key={o.id}><div><strong>{o.name}</strong><small>{o.trigger} · {o.channel} · {o.status}</small></div><button type="button" onClick={()=>toggleStatus(doc(db,...ROOT,"loyalty","settings","offers",o.id),o)}>{o.status==="active"?"Pause":"Activate"}</button></article>)}</div>
-    </div>}
-    {tab==="vouchers"&&<div className="ge-grid">
-      <div className="ge-panel"><h3>Voucher register</h3><p className="ge-note">Single-use voucher register; vouchers are created by the stamp and offer automation services.</p>{vouchers.length===0?<p className="ge-empty">No vouchers issued yet.</p>:vouchers.map(v=><article className="ge-record" key={v.id}><div><strong>{v.code||v.id}</strong><small>{v.guestName||v.guestId} · {v.reward||"Reward"} · expires {dateValue(v.expiresAt)}</small></div><span className={"ge-status "+(v.status||"issued")}>{v.status||"issued"}</span></article>)}</div>
-      <div className="ge-panel"><h3>Campaign performance</h3><div className="ge-record"><span>Voucher redemption rate</span><strong>{vouchers.length?Math.round(redeemed/vouchers.length*100):0}%</strong></div><div className="ge-record"><span>Expired / breakage</span><strong>{expired}</strong></div><div className="ge-record"><span>Completed linked orders</span><strong>{completedSales.filter(s=>s.guestId).length}</strong></div><div className="ge-record"><span>Ledger entries</span><strong>{loyalty.length}</strong></div><label>Activity filter<select value={activityFilter} onChange={e=>setActivityFilter(e.target.value)}><option value="all">All entries</option><option value="earn">Earned</option><option value="burn">Redeemed / adjusted down</option></select></label>{filteredLedger.slice(0,30).map(l=><article className="ge-record" key={l.id}><div><strong>{l.guestName||l.guestId}</strong><small>{l.reason||l.type||"Loyalty entry"}</small></div><b>{Number(l.change)>0?"+":""}{l.change} pts</b></article>)}</div>
-    </div>}
+    </div>
+    <nav className="lcc-tabs">{tabs.map(([id,label])=><button key={id} className={mode===id?"active":""} onClick={()=>{setMode(id);setSelected(null);}}>{label}</button>)}</nav>
+    {error&&<div className="lcc-alert error">{error}</div>}{notice&&<div className="lcc-alert">{notice}</div>}
+    <div className="lcc-kpis">
+      <div><span>Active members</span><strong>{guests.filter(g=>g.status!=="inactive").length.toLocaleString()}</strong><small>{scopedSales.length?Math.round(linked.length/Math.max(1,scopedSales.filter(s=>s.status==="completed").length)*100):0}% of completed orders linked</small></div>
+      <div><span>Points issued · all-time</span><strong>{issued.toLocaleString()}</strong><small>From existing loyalty ledger</small></div>
+      <div><span>Redemption rate</span><strong>{redemptionRate}%</strong><small>{redeemed.toLocaleString()} points redeemed / adjusted down</small></div>
+      <div><span>Outstanding liability</span><strong>{money(liability)}</strong><small>Based on configured peso value per point</small></div>
+      <div><span>Repeat member share</span><strong>{guests.length?Math.round(repeatMembers/guests.length*100):0}%</strong><small>Linked avg ticket {money(linkedAvg)} · guest {money(anonymousAvg)}</small></div>
+    </div>
+    <div className="lcc-workspace">
+      <section className="lcc-main">
+        {mode==="program"&&<><div className="lcc-section-head"><div><h2>Program structure & tier rules</h2><p>Configure spend-based earning and inspect existing tier definitions.</p></div><span className={"lcc-status "+(settings.enabled===false?"paused":"active")}>{settings.enabled===false?"Paused":"Active"}</span></div>
+          <form className="lcc-rule-grid" onSubmit={saveProgram}>
+            <label className="lcc-toggle"><input type="checkbox" checked={settings.enabled!==false} onChange={e=>setSettings({...settings,enabled:e.target.checked})}/> Points earning enabled</label>
+            <label>Spend per point (₱)<input type="number" min="1" value={settings.spendPerPoint??100} onChange={e=>setSettings({...settings,spendPerPoint:e.target.value})}/></label>
+            <label>Point expiry (months)<input type="number" min="1" max="60" value={settings.pointsExpiryMonths??12} onChange={e=>setSettings({...settings,pointsExpiryMonths:e.target.value})}/></label>
+            <label>Value per point (₱)<input type="number" min="0" step=".01" value={settings.pesoPerPoint??1} onChange={e=>setSettings({...settings,pesoPerPoint:e.target.value})}/></label>
+            <label>Minimum redemption<input type="number" min="0" value={settings.minimumRedeemPoints??50} onChange={e=>setSettings({...settings,minimumRedeemPoints:e.target.value})}/></label>
+            <label>Max points per order · 0 = no cap<input type="number" min="0" value={settings.maxRedeemPoints??0} onChange={e=>setSettings({...settings,maxRedeemPoints:e.target.value})}/></label>
+            <label className="lcc-wide">Channel earning multipliers<div className="lcc-multipliers">{["dine_in","takeout","pickup","delivery","grabfood","foodpanda"].map(k=><span key={k}>{k.replaceAll("_"," ")}<input type="number" min="0" step=".1" value={settings.channelMultipliers?.[k]??(settings.excludedChannels?.includes(k)?0:1)} onChange={e=>setSettings({...settings,channelMultipliers:{...settings.channelMultipliers,[k]:Number(e.target.value)}})}/></span>)}</div></label>
+            <label className="lcc-toggle"><input type="checkbox" checked={settings.stackWithPromotions===true} onChange={e=>setSettings({...settings,stackWithPromotions:e.target.checked})}/> Stack with Promotions & Discounts</label>
+            <div className="lcc-wide lcc-note">Existing tiers: {settings.tiers?.length?settings.tiers.map(t=>t.name+" · "+Number(t.annualSpend||0).toLocaleString()+" annual spend · "+(t.multiplier||1)+"×").join("  /  "):"No tier thresholds configured."} Missing tier qualification windows and perks remain unconfigured.</div>
+            <button className="lcc-primary" disabled={busy}>Save program rules</button>
+          </form>
+        </>}
+        {mode==="catalog"&&<><div className="lcc-section-head"><div><h2>Reward catalog</h2><p>SKU-linked rewards and modifiers; draft records do not change POS pricing or stock.</p></div></div>
+          <div className="lcc-table-wrap"><table><thead><tr><th>Reward</th><th>Type / SKU</th><th>Points</th><th>Channels</th><th>Stock / tax guardrail</th><th>Status</th></tr></thead><tbody>{rewards.filter(r=>status==="all"||r.status===status).map(r=><tr key={r.id} onClick={()=>setSelected(r)}><td><b>{r.name}</b><small>{r.description||"—"}</small></td><td>{r.kind} · {r.skuId||"SKU not linked"}</td><td>{Number(r.pointsRequired||0).toLocaleString()}</td><td>{(r.channels||[]).join(", ")||"—"}</td><td>{r.stockGuardrail||"Not set"} / {r.taxTreatment||"Not set"}</td><td><span className={"lcc-status "+(r.status||"draft")}>{statusLabel(r.status)}</span></td></tr>)}{!rewards.length&&<tr><td colSpan="6" className="lcc-empty">No reward catalog records found.</td></tr>}</tbody></table></div>
+        </>}
+        {mode==="members"&&<><div className="lcc-section-head"><div><h2>Member balances</h2><p>Balances are read from existing guest profiles and are not rewritten here.</p></div><span>{memberRows.length} profiles</span></div>
+          <div className="lcc-table-wrap"><table><thead><tr><th>Member</th><th>Tier</th><th>Current points</th><th>Lifetime earned</th><th>Lifetime redeemed</th><th>Expiring soon</th><th>Last activity</th></tr></thead><tbody>{memberRows.map(g=>{const rows=ledger.filter(l=>l.guestId===g.id);return <tr key={g.id} onClick={()=>setSelected(g)}><td><b>{g.name||"Unnamed member"}</b><small>{g.phone||"No phone"} · {g.memberId||g.id}</small></td><td>{resolveGuestMembershipTier(g)}</td><td><strong>{Number(g.loyaltyPoints||0).toLocaleString()}</strong></td><td>{rows.filter(l=>Number(l.change)>0).reduce((n,l)=>n+Number(l.change),0).toLocaleString()}</td><td>{rows.filter(l=>Number(l.change)<0).reduce((n,l)=>n+Math.abs(Number(l.change)),0).toLocaleString()}</td><td>—</td><td>{dateText(rows.sort((a,b)=>stampMillis(b.createdAt)-stampMillis(a.createdAt))[0]?.createdAt)}</td></tr>;})}{!memberRows.length&&<tr><td colSpan="7" className="lcc-empty">No member profiles match this search.</td></tr>}</tbody></table></div>
+        </>}
+        {mode==="ledger"&&<><div className="lcc-section-head"><div><h2>Points ledger & activity</h2><p>Existing immutable activity records, ordered newest first.</p></div><button className="lcc-quiet" onClick={exportLedger}><Download size={15}/> Export CSV</button></div>
+          <div className="lcc-table-wrap"><table><thead><tr><th>Timestamp</th><th>Member</th><th>Event</th><th>Points</th><th>Receipt / Order</th><th>Employee</th></tr></thead><tbody>{filteredLedger.map(l=><tr key={l.id} onClick={()=>setSelected(l)}><td>{dateText(l.createdAt)}</td><td><b>{l.guestName||l.guestId||"—"}</b><small>{l.guestId||""}</small></td><td>{l.type||"activity"}<small>{l.reason||"—"}</small></td><td className={Number(l.change)>=0?"positive":"negative"}>{Number(l.change)>0?"+":""}{Number(l.change||0).toLocaleString()}</td><td>{l.receiptId||l.orderNumber||l.salesOrderId||l.orderId||"—"}</td><td>{l.employeeId||l.createdBy||"—"}</td></tr>)}{!filteredLedger.length&&<tr><td colSpan="6" className="lcc-empty">No ledger activity found for this scope.</td></tr>}</tbody></table></div>
+        </>}
+        {mode==="stamps"&&<><div className="lcc-section-head"><div><h2>Stamp cards & punch rules</h2><p>Existing campaign definitions; no automatic stamp posting is claimed by this screen.</p></div></div>
+          <div className="lcc-table-wrap"><table><thead><tr><th>Campaign</th><th>Target stamps</th><th>Qualifying products / categories</th><th>Minimum spend</th><th>Reward validity</th><th>Status</th></tr></thead><tbody>{stamps.filter(s=>status==="all"||s.status===status).map(s=><tr key={s.id} onClick={()=>setSelected(s)}><td><b>{s.name}</b></td><td>{s.target||"—"}</td><td>{[...(s.productIds||[]),...(s.categories||[])].join(", ")||"All eligible catalog items"}</td><td>{money(s.minimumSpend)}</td><td>{s.voucherDays||"—"} days</td><td>{statusLabel(s.status)}</td></tr>)}{!stamps.length&&<tr><td colSpan="6" className="lcc-empty">No stamp campaigns configured.</td></tr>}</tbody></table></div>
+        </>}
+      </section>
+      <aside className="lcc-inspector"><div className="lcc-inspector-head"><div><span>DETAIL INSPECTOR</span><h2>{selected?.name||selected?.guestName||selected?.type||"Program overview"}</h2></div>{selected&&<button onClick={()=>setSelected(null)} aria-label="Clear selection"><X size={16}/></button>}</div>
+        {selected ? <><dl>{Object.entries(selected).filter(([k,v])=>!["id","createdAt","updatedAt"].includes(k)&&["string","number","boolean"].includes(typeof v)).slice(0,18).map(([k,v])=><div key={k}><dt>{k.replace(/[A-Z]/g,m=>" "+m).replaceAll("_"," ")}</dt><dd>{String(v)}</dd></div>)}</dl><p className="lcc-note">Inspector is read-only. Member tier override, manual points changes and reward activation require verified manager/admin authorization and are not enabled without the server-side PIN/RBAC flow.</p></> : <div className="lcc-overview"><div><Award/><b>{activePoints.toLocaleString()} pts</b><span>Outstanding member balance</span></div><div><Gift/><b>{vouchers.filter(v=>v.status==="issued").length}</b><span>Issued vouchers</span></div><div><Users/><b>{guests.length}</b><span>Guest profiles</span></div><div><Activity/><b>{ledger.length}</b><span>Ledger events</span></div><p>Refund / void point reversals are not performed here. They must be posted with the linked sales reversal transaction and immutable audit event.</p></div>}
+      </aside>
+    </div>
+    <footer className="lcc-dock"><div><span>LIABILITY SNAPSHOT</span><b>{money(liability)}</b><small>Estimated at {money(settings.pesoPerPoint)} per point · Accounting review</small></div><div><span>EXPIRING POINTS</span><b>Not calculated</b><small>Existing point lots are not consistently available for expiry preview.</small></div><div><span>SYNC STATUS</span><b><RefreshCw size={14}/> Live Firestore listeners</b><small>POS / CRM source records · last refresh on snapshot update</small></div><button className="lcc-quiet" onClick={exportLedger}><Download size={15}/> Export ledger</button></footer>
+    {showCreate&&<div className="lcc-modal-backdrop" onClick={()=>setShowCreate(false)}><form className="lcc-modal" onSubmit={saveReward} onClick={e=>e.stopPropagation()}><header><div><span>NEW REWARD</span><h2>Create reward draft</h2></div><button type="button" onClick={()=>setShowCreate(false)}><X size={18}/></button></header><label>Reward name<input required value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></label><label>Reward type<select value={form.kind} onChange={e=>setForm({...form,kind:e.target.value})}><option value="sku">Full SKU</option><option value="modifier">Modifier / upgrade</option><option value="combo_swap">Combo swap</option><option value="peso_credit">Fixed peso credit</option></select></label><label>Linked SKU / modifier group ID<input value={form.skuId} onChange={e=>setForm({...form,skuId:e.target.value})}/></label><label>Points required<input type="number" min="1" required value={form.pointsRequired} onChange={e=>setForm({...form,pointsRequired:e.target.value})}/></label><label>Eligible channels<input value={form.channels} onChange={e=>setForm({...form,channels:e.target.value})}/></label><label>Stock / 86 guardrail<input value={form.stockGuardrail} onChange={e=>setForm({...form,stockGuardrail:e.target.value})}/></label><label>Tax / discount treatment<input value={form.taxTreatment} onChange={e=>setForm({...form,taxTreatment:e.target.value})}/></label><label>Description<textarea value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/></label><p className="lcc-note">This creates a draft catalog definition only. It does not create vouchers, alter stock, change tax, or expose the reward in POS.</p><div className="lcc-modal-actions"><button type="button" className="lcc-quiet" onClick={()=>setShowCreate(false)}>Cancel</button><button className="lcc-primary" disabled={busy}>Save draft</button></div></form></div>}
   </div>;
 }

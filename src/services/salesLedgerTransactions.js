@@ -1,3 +1,7 @@
+import { assertStoreId } from "../config/store.js";
+import { resolveEntityId } from "../config/recordIdentity.js";
+import { buildAuditRecord } from "./auditRecords.js";
+import { buildRecordMetadata } from "./recordMetadata.js";
 import {
   collection, doc, runTransaction, serverTimestamp
 } from "firebase/firestore";
@@ -74,13 +78,16 @@ export async function postSaleToLedger({
   tips = 0, discountBreakdown = {}, taxBreakdown = {}, customerId = null,
   businessDate = new Date().toISOString().slice(0,10), invoicePrefix = "BL"
 }) {
+  assertStoreId(store);
   if (!text(actorUid) || !text(saleId) || !text(terminalId)) throw new Error("Sale, terminal and signed-in cashier are required.");
   if (!Array.isArray(tenders) || !tenders.length) throw new Error("At least one tender is required.");
   const tenderLines = tenders.map(tenderSnapshot);
   const cashAmount = round(tenderLines.filter(t=>t.type==="cash").reduce((s,t)=>s+t.amount,0));
   const tenderTotal = round(tenderLines.reduce((s,t)=>s+t.amount,0));
-  const saleRef = ref(db, `stores/${store}/sales/${saleId}`);
-  const ledgerRef = ref(db, `stores/${store}/finance/salesLedger/records/${saleId}`);
+  const transactionId = resolveEntityId("transaction", { saleId });
+  if (!transactionId) throw new Error("A valid sale transaction ID is required.");
+  const saleRef = ref(db, `stores/${store}/sales/${transactionId}`);
+  const ledgerRef = ref(db, `stores/${store}/finance/salesLedger/records/${transactionId}`);
   const counterRef = ref(db, `stores/${store}/finance/documentCounters/records/salesInvoice`);
   const shiftRef = shiftId ? ref(db, `stores/${store}/finance/cashSessions/records/${shiftId}`) : null;
   let result;
@@ -116,7 +123,7 @@ export async function postSaleToLedger({
     const documentNumber = previous+1;
     const cogsComplete = lines.every(line => line.unitCogs !== null);
     const cogs = cogsComplete ? round(lines.reduce((sum,line)=>sum+line.unitCogs*line.quantity,0)) : null;
-    const id = saleId;
+    const id = transactionId;
     const header = {
       transactionId: id, sourceSaleId: saleId,
       ledgerDocumentNumber: `${text(invoicePrefix)||"BL"}-${String(documentNumber).padStart(8,"0")}`,
@@ -124,7 +131,7 @@ export async function postSaleToLedger({
       terminalId, shiftId: shiftId || null, zCounter: null,
       openedAt: sale.createdAt || null, paidAt: serverTimestamp(),
       cashierId: actorUid, serverId: sale.createdBy || null,
-      tableId: sale.tableNumber || null, customerId: customerId || sale.guestId || null,
+      tableId: sale.tableNumber || null, customerId: resolveEntityId("customer", { customerId, guestId: sale.guestId }),
       customerName: sale.customerName || null,
       status: "completed", channel: channel || sale.serviceType || "POS",
       guestCount: Number.isInteger(guestCount) && guestCount>0 ? guestCount : null,
@@ -136,22 +143,22 @@ export async function postSaleToLedger({
       grossTender: tenderTotal,
       merchantFees: round(tenderLines.reduce((s,t)=>s+t.feeAmount,0)),
       netExpectedPayout: round(tenderLines.reduce((s,t)=>s+t.netExpectedPayout,0)),
-      businessDate, createdBy: actorUid, createdAt: serverTimestamp(),
+      businessDate, ...buildRecordMetadata({actorUid,timestamp:serverTimestamp()}),
       correctionOf: null, schemaVersion: 1
     };
     tx.set(ledgerRef, header);
     tx.set(counterRef, {lastNumber:documentNumber, updatedAt:serverTimestamp(), updatedBy:actorUid}, {merge:true});
     if (cashAmount > 0) tx.update(shiftRef, {
       cashSales: round((Number(shiftSnap.data().cashSales)||0)+cashAmount),
-      updatedAt: serverTimestamp()
+      updatedAt: serverTimestamp(), updatedBy: actorUid
     });
     const auditRef = doc(collection(db, `stores/${store}/auditLogs`));
-    tx.set(auditRef, {
+    tx.set(auditRef, buildAuditRecord({
       action:"sale_posted_to_immutable_ledger", entityType:"sales_transaction",
       entityId:id, actorUid, terminalId, shiftId:shiftId||null,
-      details:{documentNumber:header.ledgerDocumentNumber, grossSales, netSales, tenderTotal},
+      details:{documentNumber:header.ledgerDocumentNumber, grossSales, netSales, tenderTotal}, sourceModule:"sales",
       createdAt:serverTimestamp()
-    });
+    }));
     result = {id, documentNumber:header.ledgerDocumentNumber, documentSequence:documentNumber};
   });
   return result;
@@ -160,33 +167,84 @@ export async function postSaleToLedger({
 /** Corrections are append-only linked records; the original transaction is untouched. */
 export async function appendLedgerCorrection({
   db, store, transactionId, type, amount, reason, actorUid, lines = [],
-  referenceNumber = null
+  referenceNumber = null, correctionId = null
 }) {
+  assertStoreId(store);
   const allowed = ["void","refund","credit_memo","chargeback","dispute"];
   if (!allowed.includes(type)) throw new Error("Unsupported correction type.");
   const value = money(amount, "Correction amount");
   if (value <= 0 || !text(reason)) throw new Error("A positive amount and reason are required.");
+  const actor = text(actorUid);
+  if (!actor) throw new Error("A signed-in finance manager is required.");
+  const stableId = text(correctionId);
+  if (stableId && (stableId.length > 120 || stableId.includes("/"))) {
+    throw new Error("Invalid correction idempotency key.");
+  }
   const originalRef = ref(db, `stores/${store}/finance/salesLedger/records/${transactionId}`);
-  const correctionRef = doc(collection(db, `stores/${store}/finance/salesLedger/adjustments`));
+  const correctionRef = stableId
+    ? ref(db, `stores/${store}/finance/salesLedger/adjustments/${stableId}`)
+    : doc(collection(db, `stores/${store}/finance/salesLedger/adjustments`));
+  const stateRef = ref(db, `stores/${store}/finance/salesLedger/correctionState/${transactionId}`);
+  let resultId = correctionRef.id;
   await runTransaction(db, async tx => {
-    const original = await tx.get(originalRef);
+    const [original, existingCorrection, stateSnap] = await Promise.all([
+      tx.get(originalRef), tx.get(correctionRef), tx.get(stateRef)
+    ]);
     if (!original.exists()) throw new Error("Original ledger transaction not found.");
     const data = original.data();
-    if (type === "void" && data.status !== "completed") throw new Error("Only a completed transaction can be voided.");
-    if (value > Number(data.netSales || 0)+0.01) throw new Error("Correction exceeds the original net sale.");
+    if (data.status !== "completed") throw new Error("Only a completed transaction can be corrected.");
+    if (existingCorrection.exists()) {
+      const prior = existingCorrection.data();
+      if (prior.transactionId !== transactionId || prior.type !== type ||
+          Number(prior.amount) !== value || prior.reason !== text(reason)) {
+        throw new Error("This correction idempotency key is already used for a different correction.");
+      }
+      resultId = correctionRef.id;
+      return;
+    }
+    const netSales = money(data.netSales || 0, "Original net sales");
+    if (value > netSales + 0.01) throw new Error("Correction exceeds the original net sale.");
+    const state = stateSnap.exists() ? stateSnap.data() : {};
+    const refundedAmount = round(Number(state.refundedAmount || 0));
+    const voided = state.voided === true;
+    let nextRefunded = refundedAmount;
+    let nextVoided = voided;
+    if (type === "void") {
+      if (voided || refundedAmount > 0) throw new Error("This sale has already been refunded or voided.");
+      if (Math.abs(value - netSales) > 0.01) throw new Error("A void must reverse the full original net sale.");
+      nextRefunded = netSales;
+      nextVoided = true;
+    } else if (type === "refund" || type === "credit_memo") {
+      if (voided) throw new Error("A voided sale cannot receive another refund or credit memo.");
+      nextRefunded = round(refundedAmount + value);
+      if (nextRefunded > netSales + 0.01) {
+        throw new Error("Cumulative refunds and credit memos cannot exceed the original net sale.");
+      }
+    }
     tx.set(correctionRef, {
-      correctionId:correctionRef.id, transactionId, type, amount:value,
-      reason:text(reason), referenceNumber:text(referenceNumber)||null,
-      lines, status:type==="chargeback"||type==="dispute"?"disputed":"posted",
-      originalDocumentNumber:data.ledgerDocumentNumber || null,
-      createdBy:actorUid, createdAt:serverTimestamp(), schemaVersion:1
+      correctionId: correctionRef.id, transactionId, type, amount: value,
+      reason: text(reason), referenceNumber: text(referenceNumber) || null,
+      lines, status: type === "chargeback" || type === "dispute" ? "disputed" : "posted",
+      originalDocumentNumber: data.ledgerDocumentNumber || null,
+      ...buildRecordMetadata({ actorUid: actor, timestamp: serverTimestamp() }),
+      schemaVersion: 1
     });
+    tx.set(stateRef, {
+      transactionId,
+      refundedAmount: nextRefunded,
+      voided: nextVoided,
+      lastCorrectionId: correctionRef.id,
+      updatedAt: serverTimestamp(),
+      updatedBy: actor,
+      ...(!stateSnap.exists() ? { createdAt: serverTimestamp(), createdBy: actor } : {})
+    }, { merge: true });
     const auditRef = doc(collection(db, `stores/${store}/auditLogs`));
-    tx.set(auditRef, {
-      action:`sales_ledger_${type}`, entityType:"sales_ledger_adjustment",
-      entityId:correctionRef.id, actorUid, details:{transactionId,amount:value,reason:text(reason)},
-      createdAt:serverTimestamp()
-    });
+    tx.set(auditRef, buildAuditRecord({
+      action: `sales_ledger_${type}`, entityType: "sales_ledger_adjustment",
+      entityId: correctionRef.id, actorUid: actor,
+      details: { transactionId, amount: value, reason: text(reason), correctionId: correctionRef.id },
+      sourceModule: "sales", createdAt: serverTimestamp()
+    }));
   });
-  return correctionRef.id;
+  return resultId;
 }
