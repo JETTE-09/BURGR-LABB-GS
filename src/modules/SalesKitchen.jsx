@@ -156,8 +156,7 @@ export default function SalesKitchen({ initialView = 'pos' }) {
     }
     const sessionsQuery = query(
       collection(db, "stores", STORE, "finance", "cashSessions", "records"),
-      where("cashierUid", "==", uid),
-      where("status", "==", "open")
+      where("cashierUid", "==", uid)
     );
     return onSnapshot(sessionsQuery, snap => {
       const rows = snap.docs.map(d => ({ id: d.id, ...d.data() }))
