@@ -359,6 +359,30 @@ test('active employee can create a customer identity that survives employee deac
   }));
 });
 
+test('identity owner can read their own suspended website access record without active employee access', async () => {
+  const employeeDb = env.authenticatedContext('manager', {
+    email: 'manager@example.com',
+    email_verified: false
+  }).firestore();
+  const own = doc(employeeDb, `stores/${store}/websiteAccess/manager`);
+  await env.withSecurityRulesDisabled(async ctx => {
+    await setDoc(own, {
+      accountType: 'customer',
+      status: 'suspended',
+      email: 'manager@example.com'
+    });
+    await updateDoc(doc(ctx.firestore(), `stores/${store}/members/manager`), {
+      active: false
+    });
+  });
+  await assertSucceeds(getDoc(own));
+  const other = env.authenticatedContext('other-uid', {
+    email: 'other@example.com',
+    email_verified: true
+  }).firestore();
+  await assertFails(getDoc(doc(other, `stores/${store}/websiteAccess/manager`)));
+});
+
 test('owner can suspend customer website access but the customer cannot change its status', async () => {
   const ownerDb = env.authenticatedContext('owner').firestore();
   const customerDb = env.authenticatedContext('customer-uid', {
