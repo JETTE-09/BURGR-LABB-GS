@@ -8,10 +8,9 @@ import {
   Utensils, Wallet, X
 } from "lucide-react";
 import "./styles.css";
-import "./pos-redesign.css";
 import "./compact-bento.css";
 import AuthGate from "./auth/AuthGate";
-import SalesKitchen from "./modules/SalesKitchen";
+import PointOfSale from "./modules/PointOfSale";
 import OrderQueueRequests from "./modules/OrderQueueRequests";
 import KitchenDisplay from "./modules/KitchenDisplay";
 import PrepBatchLists from "./modules/PrepBatchLists";
@@ -29,7 +28,7 @@ const sections = [
   {
     id: "sales", title: "Sales & Kitchen", subtitle: "Front-of-house & production", icon: ShoppingBag,
     groups: [
-      ["Point of Sale (POS)", "Order entry", "Rapid burger modifier grids", "Split checks", "Dine-in / takeout / delivery"],
+      ["Point of Sale (POS)", "Two-column order workspace", "Modifier popup modal", "Live menu and channel price books"],
       ["Order Queue & Requests", "Incoming online / delivery requests", "Table waitlists", "Buzzer / queue numbers"],
       ["Kitchen Display (KDS)", "Grill station", "Fryer station", "Assembly / Expo station", "Drinks station", "Bump screens & prep timers"],
       ["Prep & Batch Lists", "Daily production sheets", "Par-cooked fries", "Sliced toppings", "House sauces", "Portioned patties", "Shelf-life / hold timers"],
@@ -164,7 +163,7 @@ function App() {
 
   const submenuConfig = {
     sales: [
-      ["Point of Sale", "pos"],
+      ["Point of Sale (POS)", "pos"],
       ["Order Queue & Requests", "queue"],
       ["Kitchen Display (KDS)", "kitchen"],
       ["Prep & Batch Lists", "prep"],
@@ -234,7 +233,7 @@ function App() {
       <aside className={`sidebar ${sidebarOpen ? "" : "collapsed"}`} onClick={() => { if (!sidebarOpen) setSidebarOpen(true); }}>
         <div className="brand">
           <div className="brand-mark">B</div>
-          {sidebarOpen && <div><div className="brand-name">BURGR LABB</div><div className="brand-sub">POS + ERP</div></div>}
+          {sidebarOpen && <div><div className="brand-name">BURGR LABB</div><div className="brand-sub">ERP WORKSPACE</div></div>}
           {sidebarOpen && <button className="sidebar-collapse-circle" onClick={(event) => { event.stopPropagation(); setSidebarOpen(false); }} aria-label="Collapse sidebar"><span>←</span></button>}
         </div>
         <button className={`nav-item ${activeSection === "overview" ? "active" : ""}`} onClick={() => chooseModule({ id: "overview" }, "Executive Dashboard")}>
@@ -275,7 +274,7 @@ function App() {
             <ExecutiveDashboard onNavigate={(id, module) => { const section = sections.find(x => x.id === id); if (section) chooseModule(section, module || section.groups[0][0]); }} />
           ) : (
             <>
-              {activeSection === "sales" ? (activeModule === "Order Queue & Requests" ? <OrderQueueRequests /> : activeModule === "Kitchen Display (KDS)" ? <KitchenDisplay /> : activeModule === "Prep & Batch Lists" ? <PrepBatchLists /> : activeModule === "Recent Orders & Receipts" ? <RecentOrdersReceipts /> : <SalesKitchen initialView={({ "Point of Sale":"pos", "Order Queue & Requests":"queue", "Kitchen Display (KDS)":"kitchen", "Prep & Batch Lists":"prep", "Recent Orders & Receipts":"history" })[activeModule] || "pos"} />) : activeSection === "guests" ? <GuestExperience initialTab={({ "Tables & Floor Plan":"tables", "Reservations & Waitlist":"reservations", "Customers & House Accounts":"guests", "Loyalty & Rewards":"loyalty", "Promotions & Discounts":"promotions" })[activeModule] || "reservations"} /> : activeSection === "inventory" ? <InventoryHub initialTab={({
+              {activeSection === "sales" ? (activeModule === "Point of Sale (POS)" ? <PointOfSale /> : activeModule === "Order Queue & Requests" ? <OrderQueueRequests /> : activeModule === "Kitchen Display (KDS)" ? <KitchenDisplay /> : activeModule === "Prep & Batch Lists" ? <PrepBatchLists /> : activeModule === "Recent Orders & Receipts" ? <RecentOrdersReceipts /> : <OrderQueueRequests />) : activeSection === "guests" ? <GuestExperience initialTab={({ "Tables & Floor Plan":"tables", "Reservations & Waitlist":"reservations", "Customers & House Accounts":"guests", "Loyalty & Rewards":"loyalty", "Promotions & Discounts":"promotions" })[activeModule] || "reservations"} /> : activeSection === "inventory" ? <InventoryHub initialTab={({
                 "Products & Menu Catalog":"catalog",
                 "Recipes & Costing (BOM)":"recipes",
                 "Inventory & Stocktakes":"stock",
@@ -305,7 +304,7 @@ function App() {
               </>}
             </>
           )}
-          <footer className="footer"><span>BURGR LABB · POS + ERP</span><span>FOUNDATION BUILD · 0.1.0</span></footer>
+          <footer className="footer"><span>BURGR LABB · BUSINESS OPERATIONS</span><span>FOUNDATION BUILD · 0.1.0</span></footer>
         </div>
       </main>
     </div>
