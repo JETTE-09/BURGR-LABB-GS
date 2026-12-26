@@ -317,3 +317,68 @@ test("POS split-check plans and check records are append-only and require an unp
   await assertFails(deleteDoc(checkB));
   await assertFails(updateDoc(planRef, { status: "cancelled" }));
 });
+
+
+test("POS split-check settlement atomically updates checks, sale totals and append-only payment", async () => {
+  const db = env.authenticatedContext("manager").firestore();
+  const orderId = "split-settlement-rules-test";
+  const saleRef = doc(db, `stores/${store}/sales/${orderId}`);
+  const planRef = doc(db, `stores/${store}/sales/${orderId}/splitCheckPlans/current`);
+  const checkA = doc(db, `stores/${store}/sales/${orderId}/splitChecks/A`);
+  const checkB = doc(db, `stores/${store}/sales/${orderId}/splitChecks/B`);
+  const paymentRef = doc(db, `stores/${store}/sales/${orderId}/payments/payment-0001`);
+
+  await env.withSecurityRulesDisabled(async ctx => {
+    const admin = ctx.firestore();
+    await setDoc(doc(admin, `stores/${store}/sales/${orderId}`), {
+      sourceModule: "pos", storeId: store, total: 150, paidAmount: 0,
+      balanceDue: 150, paymentStatus: "unpaid", createdBy: "cashier",
+      actorUid: "cashier"
+    });
+    await setDoc(doc(admin, `stores/${store}/sales/${orderId}/splitCheckPlans/current`), {
+      orderId, status: "active", checkIds: ["A", "B"]
+    });
+    await setDoc(doc(admin, `stores/${store}/sales/${orderId}/splitChecks/A`), {
+      checkId: "A", orderId, total: 100, paidAmount: 0, balanceDue: 100,
+      paymentStatus: "unpaid", actorUid: "manager"
+    });
+    await setDoc(doc(admin, `stores/${store}/sales/${orderId}/splitChecks/B`), {
+      checkId: "B", orderId, total: 50, paidAmount: 0, balanceDue: 50,
+      paymentStatus: "unpaid", actorUid: "manager"
+    });
+  });
+
+  await assertSucceeds(runTransaction(db, async tx => {
+    await tx.get(saleRef);
+    await tx.get(checkA);
+    await tx.get(checkB);
+    const now = serverTimestamp();
+    tx.set(paymentRef, {
+      paymentId: "payment-0001", salesOrderId: orderId, actorUid: "manager",
+      sourceModule: "pos", settlementType: "split_check", status: "captured",
+      type: "cash", amountTendered: 70, amountApplied: 70, changeDue: 0,
+      checkIds: ["A", "B"], checkAllocations: { A: 50, B: 20 },
+      createdAt: now, createdBy: "manager", updatedAt: now, updatedBy: "manager"
+    });
+    tx.update(checkA, {
+      paidAmount: 50, balanceDue: 50, paymentStatus: "partially_paid",
+      lastPaymentId: "payment-0001", updatedAt: now, updatedBy: "manager", actorUid: "manager"
+    });
+    tx.update(checkB, {
+      paidAmount: 20, balanceDue: 30, paymentStatus: "partially_paid",
+      lastPaymentId: "payment-0001", updatedAt: now, updatedBy: "manager", actorUid: "manager"
+    });
+    tx.update(saleRef, {
+      paidAmount: 70, balanceDue: 80, paymentStatus: "partially_paid",
+      paymentMethod: "cash", lastPaymentId: "payment-0001",
+      updatedAt: now, updatedBy: "manager", actorUid: "manager"
+    });
+  }));
+
+  await assertSucceeds(getDoc(paymentRef));
+  await assertSucceeds(getDoc(checkA));
+  await assertSucceeds(getDoc(checkB));
+  await assertFails(updateDoc(paymentRef, { amountApplied: 1 }));
+  await assertFails(deleteDoc(paymentRef));
+  await assertFails(updateDoc(checkA, { paidAmount: 100 }));
+});
