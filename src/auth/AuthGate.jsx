@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { cloneElement, useEffect, useState } from "react";
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
 import { auth, db } from "../firebase";
@@ -77,11 +77,5 @@ export default function AuthGate({ children }) {
     </div>
   );
 
-  return <>
-    {children}
-    <div className="auth-session">
-      <span>{user.email} · {member.role || "Staff"}</span>
-      <button onClick={() => signOut(auth)}>Sign out</button>
-    </div>
-  </>;
+  return cloneElement(children, { onSignOut: () => signOut(auth), sessionUser: user, sessionRole: member.role || "Staff" });
 }

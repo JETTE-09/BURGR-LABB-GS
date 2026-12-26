@@ -27,8 +27,6 @@
 .auth-card>button{height:43px;border:0;border-radius:8px;background:var(--gold);color:white;font-weight:700;font-size:12px;margin-top:5px}
 .auth-card small{font-size:10px;line-height:1.5;text-align:center;color:var(--muted);margin-top:6px}
 .auth-error{font-size:11px;color:#b33a2e;background:#b33a2e12;border-radius:7px;padding:10px}
-.auth-session{position:fixed;right:22px;bottom:18px;z-index:8;display:flex;align-items:center;gap:12px;padding:8px 11px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--muted);font-size:10px;box-shadow:var(--shadow)}
-.auth-session button{border:0;border-left:1px solid var(--line);padding:3px 0 3px 10px;background:transparent;color:var(--gold);font-size:10px;font-weight:700}
 
 /* Sales & Kitchen operations */
 .sk-workspace{display:flex;flex-direction:column;gap:22px}

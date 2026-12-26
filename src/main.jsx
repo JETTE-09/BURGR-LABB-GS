@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import {
   Activity, ArrowDownToLine, BarChart3, Boxes, BriefcaseBusiness, CalendarDays,
   ChefHat, ChevronRight, CircleDollarSign, ClipboardList, Clock3,
-  CreditCard, FileText, Gift, LayoutDashboard, Menu, Moon, Package, PanelLeftClose,
+  CreditCard, FileText, Gift, LayoutDashboard, LogOut, Menu, Moon, Package, PanelLeftClose,
   Search, Settings, ShieldCheck, ShoppingBag, ShoppingCart, Sun, Table2, Users,
   Utensils, Wallet, X
 } from "lucide-react";
@@ -97,6 +97,7 @@ const sections = [
     groups: [
       ["Roles & Permissions (RBAC)", "Cashier", "Kitchen", "Shift supervisor", "Owner permissions"],
       ["Audit Log", "Voids", "Refunds", "Drawer opens", "Price edits", "Manual stock adjustments"],
+      ["Settings & Hardware", "Store profile", "Tax rates", "Receipt printers", "KDS screens", "Cash drawers", "Branch syncing"],
       ["Data Management", "Automated backups", "CSV / Excel imports & exports", "System archiving"]
     ]
   },
@@ -159,8 +160,39 @@ function readSavedNavigation() {
   };
 }
 
-function App() {
+function SettingsOnly({ theme, setTheme, density, setDensity }) {
+  return (
+    <section className="settings-only">
+      <header className="settings-only-heading">
+        <div><div className="eyebrow">OTHERS · APP PREFERENCES</div><h1>Settings</h1><p className="lead">Manage your personal workspace appearance and interface preferences.</p></div>
+      </header>
+      <div className="settings-only-grid">
+        <article className="settings-only-card">
+          <div className="settings-only-card-heading"><span className="settings-only-icon"><Sun size={18}/></span><div><h2>Appearance</h2><p>Choose how BURGR LABB looks on this device.</p></div></div>
+          <div className="settings-only-control"><div><b>Dark mode</b><small>Use a darker interface for lower-light environments.</small></div>
+            <button type="button" role="switch" aria-checked={theme === "dark"} className={`settings-only-switch ${theme === "dark" ? "on" : ""}`} onClick={() => setTheme(theme === "light" ? "dark" : "light")}><span/></button>
+          </div>
+          <div className="settings-only-choice"><span>Current theme</span><b>{theme === "dark" ? "Dark" : "Light"}</b></div>
+        </article>
+        <article className="settings-only-card">
+          <div className="settings-only-card-heading"><span className="settings-only-icon"><PanelLeftClose size={18}/></span><div><h2>Interface density</h2><p>Adjust spacing for your preferred working style.</p></div></div>
+          <div className="settings-only-density">
+            <button type="button" className={density === "comfortable" ? "active" : ""} onClick={() => setDensity("comfortable")}><b>Comfortable</b><small>More breathing room</small></button>
+            <button type="button" className={density === "compact" ? "active" : ""} onClick={() => setDensity("compact")}><b>Compact</b><small>More content on screen</small></button>
+          </div>
+        </article>
+        <article className="settings-only-card settings-only-info">
+          <div className="settings-only-card-heading"><span className="settings-only-icon"><Settings size={18}/></span><div><h2>Personal preferences</h2><p>These preferences are saved locally on this device and do not change store-wide settings.</p></div></div>
+          <p>Store profile, tax rules, POS behavior, hardware, terminals, and integrations remain under <b>Control → Settings &amp; Hardware</b>.</p>
+        </article>
+      </div>
+    </section>
+  );
+}
+
+function App({ onSignOut }) {
   const [theme, setTheme] = useState(() => localStorage.getItem("burgr-theme") || "light");
+  const [density, setDensity] = useState(() => localStorage.getItem("burgr-density") || "comfortable");
   const [activeSection, setActiveSection] = useState(() => readSavedNavigation().section);
   const [activeModule, setActiveModule] = useState(() => readSavedNavigation().module);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -172,6 +204,11 @@ function App() {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem("burgr-theme", theme);
   }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.dataset.density = density;
+    localStorage.setItem("burgr-density", density);
+  }, [density]);
 
   useEffect(() => {
     const saved = { section: activeSection, module: activeModule };
@@ -251,6 +288,7 @@ function App() {
     admin: [
       ["Roles & Permissions (RBAC)", "roles"],
       ["Audit Log", "audit"],
+      ["Settings & Hardware", "settings-hardware"],
       ["Data Management", "data"]
     ],
     others: [
@@ -370,7 +408,7 @@ function App() {
           </div>
           <div className="header-menu-footer">
             <span><i className="status-dot"/> Fresh project workspace</span>
-            <button type="button" onClick={() => setTheme(theme === "light" ? "dark" : "light")}>{theme === "light" ? <Moon size={15}/> : <Sun size={15}/>} {theme === "light" ? "Dark theme" : "Light theme"}</button>
+            <button type="button" className="header-signout-button" onClick={() => onSignOut?.()}><LogOut size={15}/> Sign out</button>
             {installPrompt && <button type="button" onClick={installApp}><ArrowDownToLine size={15}/> Install app</button>}
           </div>
         </div>}
@@ -398,7 +436,7 @@ function App() {
                 "Staff / Employees":"staff",
                 "Attendance & Timekeeping":"attendance",
                 "HR & Payroll":"payroll"
-              })[activeModule] || "staff"} />) : activeSection === "admin" && activeModule === "Settings & Hardware" ? <SettingsHardwareWorkbench /> : activeSection === "admin" && activeModule === "Data Management" ? <DataManagement /> : activeSection === "admin" && activeModule === "Roles & Permissions (RBAC)" ? <RBACCommandCenter /> : activeSection === "admin" && activeModule === "Audit Log" ? <AuditLogForensics /> : activeSection === "admin" ? <AdminSecurity initialTab={({ "Audit Log":"audit", "Data Management":"data" })[activeModule] || "audit"} /> : activeSection === "others" && activeModule === "Settings" ? <SettingsHardwareWorkbench /> : activeSection === "others" ? <section className="module-heading"><div className="eyebrow">WORKSPACE RESOURCES</div><h1>{activeModule}</h1><p className="lead">{activeModule === "Knowledge Center" ? "Guides, policies, and operational references will be organized here." : "Staff profile and account information will be available here."}</p></section> : <>
+              })[activeModule] || "staff"} />) : activeSection === "admin" && activeModule === "Settings & Hardware" ? <SettingsHardwareWorkbench /> : activeSection === "admin" && activeModule === "Data Management" ? <DataManagement /> : activeSection === "admin" && activeModule === "Roles & Permissions (RBAC)" ? <RBACCommandCenter /> : activeSection === "admin" && activeModule === "Audit Log" ? <AuditLogForensics /> : activeSection === "admin" ? <AdminSecurity initialTab={({ "Audit Log":"audit", "Data Management":"data" })[activeModule] || "audit"} /> : activeSection === "others" && activeModule === "Settings" ? <SettingsOnly theme={theme} setTheme={setTheme} density={density} setDensity={setDensity} /> : activeSection === "others" ? <section className="module-heading"><div className="eyebrow">WORKSPACE RESOURCES</div><h1>{activeModule}</h1><p className="lead">{activeModule === "Knowledge Center" ? "Guides, policies, and operational references will be organized here." : "Staff profile and account information will be available here."}</p></section> : <>
               <div className="module-heading">
                 <div className="eyebrow">{current?.subtitle.toUpperCase()}</div>
                 <h1>{current?.title}</h1>
