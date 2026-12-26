@@ -40,7 +40,7 @@ function CountFields({value, onChange, prefix}) {
 }
 const countTotal = counts => DENOMS.reduce((sum,d) => sum + d * Math.max(0,Number(counts[d]) || 0),0);
 
-export default function FinanceAnalytics({initialTab = "ledger"}) {
+export default function FinanceAnalytics({initialTab = "payables"}) {
   const [tab,setTab] = useState(initialTab);
   useEffect(() => { setTab(initialTab); }, [initialTab]);
   const [sales,setSales] = useState([]);
@@ -321,49 +321,6 @@ export default function FinanceAnalytics({initialTab = "ledger"}) {
     {error && <div className="fa-alert error">{error}</div>}
     {message && <div className="fa-alert success">{message}</div>}
     {loading && <p className="fa-empty">Loading finance records…</p>}
-
-    {tab==="ledger" && <>
-      <div className="fa-toolbar"><label>Reporting period</label><select value={range} onChange={e=>setRange(e.target.value)}>
-        <option value="today">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="all">All recorded dates</option>
-      </select><span>{period}</span></div>
-      {(() => {
-        const now = new Date();
-        const start = range==="today" ? new Date(now.getFullYear(),now.getMonth(),now.getDate())
-          : range==="7" || range==="30" ? new Date(now.getFullYear(),now.getMonth(),now.getDate()-Number(range)+1) : null;
-        const inPeriod = row => { const d=asDate(row.paidAt||row.createdAt); return !!d && (!start||d>=start) && d<=now; };
-        const rows=ledgerTransactions.filter(inPeriod).sort((a,b)=>(asDate(b.paidAt)?.getTime()||0)-(asDate(a.paidAt)?.getTime()||0));
-        const corrections=ledgerAdjustments.filter(inPeriod);
-        const gross=rows.reduce((n,x)=>n+Number(x.grossSales||0),0);
-        const discounts=rows.reduce((n,x)=>n+Number(x.promoDiscount||0)+Number(x.statutoryDiscount||0),0);
-        const refunds=corrections.filter(x=>x.type==="refund"||x.type==="void"||x.type==="credit_memo").reduce((n,x)=>n+Number(x.amount||0),0);
-        const net=rows.reduce((n,x)=>n+Number(x.netSales||0),0)-refunds;
-        const cogsComplete=rows.length>0 && rows.every(x=>x.cogsComplete===true);
-        const cogs=rows.reduce((n,x)=>n+Number(x.totalCogs||0),0);
-        const profit=net-cogs;
-        return <>
-          <div className="fa-metrics">
-            <article className="fa-metric"><span>Gross sales</span><strong>{money(gross)}</strong></article>
-            <article className="fa-metric"><span>Discounts</span><strong>{money(discounts)}</strong></article>
-            <article className="fa-metric"><span>Refunds / corrections</span><strong>{money(refunds)}</strong></article>
-            <article className="fa-metric"><span>Net sales</span><strong>{money(net)}</strong></article>
-            <article className="fa-metric"><span>Total COGS</span><strong>{cogsComplete?money(cogs):"Incomplete"}</strong><small>{cogsComplete?"Recipe cost snapshots complete":"Missing item cost snapshots"}</small></article>
-            <article className="fa-metric"><span>Gross profit</span><strong>{cogsComplete?money(profit):"Unavailable"}</strong><small>{cogsComplete&&net>0?(profit/net*100).toFixed(1)+"% margin":"Requires complete COGS"}</small></article>
-            <article className="fa-metric"><span>Order count</span><strong>{rows.length}</strong></article>
-            <article className="fa-metric"><span>Average order value</span><strong>{money(rows.length?net/rows.length:0)}</strong></article>
-          </div>
-          <section className="fa-panel fa-sales-panel"><div className="fa-panel-title"><div><h2><Receipt size={18}/> Immutable settled-sales ledger</h2><p>Only posted financial transactions appear here. Kitchen completion alone is not payment.</p></div></div>
-            {!rows.length?<p className="fa-empty">No settled ledger transactions for this period. Existing POS orders are not backfilled as paid transactions.</p>:<div className="fa-record-list">
-              {rows.map(o=><div className="fa-record" key={o.id}><div><strong>{o.ledgerDocumentNumber||o.transactionId}</strong>
-                <small>{o.channel||"POS"} · Paid {dateLabel(o.paidAt)} · {o.tenders?.map(t=>t.type).join(" + ")||"Tender unavailable"} · {(o.lines||[]).length} lines</small></div><b>{money(o.netSales)}</b></div>)}
-            </div>}
-          </section>
-          <section className="fa-panel"><div className="fa-panel-title"><div><h2>Linked voids, refunds & credit memos</h2><p>Append-only adjustments; original transactions remain unchanged.</p></div></div>
-            {!corrections.length?<p className="fa-empty">No ledger corrections in this period.</p>:<div className="fa-record-list">{corrections.map(x=><div className="fa-record" key={x.id}><div><strong>{String(x.type||"adjustment").replaceAll("_"," ")} · {x.originalDocumentNumber||x.transactionId}</strong><small>{x.reason||"No reason"} · {dateLabel(x.createdAt)}</small></div><b>{money(x.amount)}</b></div>)}</div>}
-          </section>
-        </>;
-      })()}
-      <p className="fa-disclaimer">This ledger is the first settlement layer. Tax buckets, statutory discount identity evidence, official BIR document authorization, cashier/channel/category filters and accounting exports are not yet enabled. Do not use this screen as a BIR-certified report.</p>
-    </>}
 
     {tab==="payables" && <div className="fa-grid">
       <section className="fa-panel"><div className="fa-panel-title"><div><h2><Plus size={18}/> Record an expense</h2><p>Enter an actual business expense.</p></div></div>
