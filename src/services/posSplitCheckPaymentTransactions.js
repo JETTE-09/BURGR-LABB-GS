@@ -1,4 +1,4 @@
-import { collection, doc, query, runTransaction, serverTimestamp } from "firebase/firestore";
+import { collection, doc, runTransaction, serverTimestamp } from "firebase/firestore";
 import { assertStoreId } from "../config/store.js";
 import { buildAuditRecord } from "./auditRecords.js";
 import { buildRecordMetadata } from "./recordMetadata.js";
@@ -148,7 +148,6 @@ export async function settlePosSplitCheckPayment({
     doc(db, "stores", store, "sales", order, "splitChecks", row.checkId)
   );
   const auditRef = doc(collection(db, "stores", store, "auditLogs"));
-  const paymentsQuery = query(collection(db, "stores", store, "sales", order, "payments"));
   const ledgerRef = doc(db, "stores", store, "finance", "salesLedger", "records", order);
   const ledgerCounterRef = doc(db, "stores", store, "finance", "documentCounters", "records", "salesInvoice");
   const cash = tender.type === "cash";
@@ -166,11 +165,11 @@ export async function settlePosSplitCheckPayment({
     : null;
 
   return runTransaction(db, async transaction => {
-    const [saleSnapshot, planSnapshot, paymentSnapshot, paymentRowsSnapshot,
+    const [saleSnapshot, planSnapshot, paymentSnapshot,
       ledgerCounterSnapshot, cashShiftSnapshot, cashMovementSnapshot,
       ...checkSnapshots] = await Promise.all([
         transaction.get(saleRef), transaction.get(planRef), transaction.get(paymentRef),
-        transaction.get(paymentsQuery), transaction.get(ledgerCounterRef),
+        transaction.get(ledgerCounterRef),
         cash ? transaction.get(cashShiftRef) : Promise.resolve(null),
         cash ? transaction.get(cashMovementRef) : Promise.resolve(null),
         ...checkRefs.map(ref => transaction.get(ref))
@@ -183,6 +182,29 @@ export async function settlePosSplitCheckPayment({
     }
     const sale = saleSnapshot.data();
     const plan = planSnapshot.data();
+    const priorPayments = [];
+    const seenPaymentIds = new Set();
+    let previousPaymentId = String(sale.lastPaymentId || "").trim();
+    while (previousPaymentId) {
+      if (!SAFE_PAYMENT_ID.test(previousPaymentId) || seenPaymentIds.has(previousPaymentId) ||
+          priorPayments.length >= 200) {
+        throw new Error("The order payment history chain is invalid or exceeds the safe settlement limit.");
+      }
+      seenPaymentIds.add(previousPaymentId);
+      const previousRef = doc(db, "stores", store, "sales", order, "payments", previousPaymentId);
+      const previousSnapshot = await transaction.get(previousRef);
+      if (!previousSnapshot.exists()) {
+        throw new Error("A prior captured payment is missing from the order payment history.");
+      }
+      const previous = previousSnapshot.data();
+      if (previous.salesOrderId !== order || previous.settlementType !== "split_check" ||
+          previous.status !== "captured") {
+        throw new Error("A prior order payment is not a valid captured split-check tender.");
+      }
+      priorPayments.push({ paymentId: previousPaymentId, ...previous });
+      previousPaymentId = String(previous.previousPaymentId || "").trim();
+    }
+    priorPayments.reverse();
     const cashShift = cash ? cashShiftSnapshot?.data() : null;
     if (cash && (!cashShiftSnapshot?.exists() || cashShift.status !== "open" ||
         cashShift.cashierUid !== actor || cashShift.terminalId !== terminal ||
@@ -245,6 +267,7 @@ export async function settlePosSplitCheckPayment({
     const metadata = buildRecordMetadata({ actorUid: actor, timestamp: now });
     transaction.set(paymentRef, {
       paymentId: id, salesOrderId: order, orderNumber: sale.orderNumber || order,
+      previousPaymentId: sale.lastPaymentId || null,
       ...tender, checkIds: normalized.map(row => row.checkId), checkAllocations,
       shiftId: cash ? shift : null, terminalId: cash ? terminal : null,
       settlementType: "split_check", status: "captured", actorUid: actor,
@@ -283,9 +306,6 @@ export async function settlePosSplitCheckPayment({
       if (!Array.isArray(sale.items) || sale.items.length === 0) {
         throw new Error("The paid POS order has no immutable item snapshots for Sales Ledger posting.");
       }
-      const priorPayments = paymentRowsSnapshot.docs.map(snapshot => ({
-        paymentId: snapshot.id, ...snapshot.data()
-      }));
       const allPayments = [...priorPayments, {
         paymentId: id, ...tender, shiftId: cash ? shift : null,
         terminalId: cash ? terminal : null
