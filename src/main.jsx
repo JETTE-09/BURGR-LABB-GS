@@ -389,9 +389,9 @@ function App({ onSignOut }) {
           <div className="header-menu-panel-head"><strong>All business modules</strong><span>Choose a workspace</span></div>
           <div className="header-menu-grid">
             <section className="header-menu-section">
-              <button type="button" className={`header-menu-category ${activeSection === "overview" ? "active" : ""}`} onClick={() => chooseModule({ id: "overview" }, "Executive Dashboard")}>
-                <LayoutDashboard size={17}/><span>Overview</span>
-              </button>
+              <div className="header-menu-category"><LayoutDashboard size={17}/><span>Overview</span></div>
+              <button type="button" className={`header-menu-item ${activeSection === "overview" ? "active" : ""}`}
+                onClick={() => chooseModule({ id: "overview" }, "Executive Dashboard")}>Executive Dashboard</button>
             </section>
             {sections.map(section => {
               const Icon = section.icon;
