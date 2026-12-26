@@ -20,6 +20,10 @@ const timeOf = value => value?.toDate
 
 export default function SalesKitchen({ initialView = 'pos' }) {
   const [cart, setCart] = useState([]);
+  const [parkedOrders, setParkedOrders] = useState(() => { try { return JSON.parse(localStorage.getItem('burgr-pos-parked') || '[]'); } catch { return []; } });
+  const [selectedComboItem, setSelectedComboItem] = useState(null);
+  const [selectedProduct, setSelectedProduct] = useState(null);
+  const [show86, setShow86] = useState(false);
   const [service, setService] = useState("Dine-in");
   const [customer, setCustomer] = useState("");
   const [selectedGuestId, setSelectedGuestId] = useState("");
@@ -86,7 +90,7 @@ export default function SalesKitchen({ initialView = 'pos' }) {
       const catalog = all.map(data => {
         const name = data.name || data.productName || data.title;
         const price = Number(data.sellingPrice ?? data.price);
-        if (data.isMenuItem !== true || data.active === false || data.outOfStock === true ||
+        if (data.isMenuItem !== true || data.active === false ||
             !name || !Number.isFinite(price) || price < 0) return null;
         let available = null;
         if (data.stockMode === "stocked") {
@@ -107,6 +111,8 @@ export default function SalesKitchen({ initialView = 'pos' }) {
           id: data.id, name, price,
           category: data.category || data.categoryName || "Other",
           recipe: data.recipe || [],
+          outOfStock: data.outOfStock === true,
+          comboUpgradeProductId: data.comboUpgradeProductId || data.comboProductId || null,
           stockMode: data.stockMode === "stocked" ? "stocked" : "made_to_order",
           available
         };
@@ -129,11 +135,38 @@ export default function SalesKitchen({ initialView = 'pos' }) {
   }, []);
 
   const channelPrice = (product, orderType) => {
-    const key = orderType === "Takeaway" ? "Takeout" : orderType === "Delivery" ? "In-house Delivery" : orderType;
+    const key = orderType === "Takeaway" || orderType === "Pickup" ? "Takeout" : orderType === "Delivery" ? "In-house Delivery" : orderType;
     const today = new Date().toISOString().slice(0, 10);
     const scheduled = (product.priceSchedules || []).filter(x => x.channel === key && x.effectiveDate && x.effectiveDate <= today).sort((a,b) => String(b.effectiveDate).localeCompare(String(a.effectiveDate)))[0];
     return Number(scheduled?.price ?? product.prices?.[key] ?? product.sellingPrice ?? product.price ?? 0);
   };
+
+  useEffect(() => { try { localStorage.setItem('burgr-pos-parked', JSON.stringify(parkedOrders)); } catch {} }, [parkedOrders]);
+
+  function parkCurrentOrder() {
+    if (!cart.length) return setError('Add items before parking this order.');
+    const parked = { id: `park-${Date.now()}`, cart, service, customer, selectedGuestId, table, notes, parkedAt: new Date().toISOString() };
+    setParkedOrders(current => [parked, ...current]);
+    setCart([]); setCustomer(''); setSelectedGuestId(''); setTable(''); setNotes('');
+    setMessage('Order parked on this terminal.');
+  }
+
+  function resumeParkedOrder(id) {
+    if (cart.length && !window.confirm('Replace the current cart with the parked order? Park the current cart first if you need it.')) return;
+    const parked = parkedOrders.find(x => x.id === id);
+    if (!parked) return;
+    setCart(parked.cart || []); setService(parked.service || 'Dine-in'); setCustomer(parked.customer || '');
+    setSelectedGuestId(parked.selectedGuestId || ''); setTable(parked.table || ''); setNotes(parked.notes || '');
+    setParkedOrders(current => current.filter(x => x.id !== id));
+  }
+
+  function upgradeToCombo(item) {
+    const combo = products.find(p => p.id === item.comboUpgradeProductId);
+    if (!combo || combo.available === 0) return setError('The configured combo is not currently available.');
+    setCart(current => current.map(line => line.id === item.id
+      ? { ...combo, price: channelPrice(combo, service), quantity: line.quantity } : line));
+    setMessage(`${item.name} converted to ${combo.name}.`);
+  }
 
   const total = useMemo(
     () => cart.reduce((sum, item) => sum + item.price * item.quantity, 0),
@@ -806,9 +839,9 @@ export default function SalesKitchen({ initialView = 'pos' }) {
 
   const activeOrders = orders.filter(o => !["completed", "cancelled"].includes(o.status));
   const kitchenActive = tickets.filter(o => !["completed", "cancelled"].includes(o.status));
-  const categories = ["All", ...new Set(products.map(p => p.category || "Other"))];
+  const categories = ["All", "Burgers", "Combos", "Sides", "Drinks/Shakes", "Add-Ons", ...new Set(products.map(p => p.category || "Other"))].filter((v,i,a) => a.indexOf(v) === i);
   const visibleProducts = products.filter(p =>
-    (activeCategory === "All" || p.category === activeCategory) &&
+    (activeCategory === "All" || p.category === activeCategory || (activeCategory === "Drinks/Shakes" && /drink|shake/i.test(p.category))) &&
     p.name.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
@@ -819,138 +852,102 @@ export default function SalesKitchen({ initialView = 'pos' }) {
       {message && <div className="sk-alert success">{message}</div>}
 
       {view === "pos" && (
-        <div className="sk-pos-layout">
-          <main className="sk-menu-area">
-            <div className="sk-search">
-              <Search size={19}/>
-              <input value={searchTerm} onChange={e => setSearchTerm(e.target.value)} placeholder="Search menu items..."/>
-            </div>
-
-            <div className="sk-section-heading">
-              <div><h2>Our Menu</h2><p>Choose items to add to this order.</p></div>
-              <span>{visibleProducts.length} items</span>
-            </div>
-
-            <div className="sk-categories">
-              {categories.map(category => (
-                <button key={category} className={activeCategory === category ? "active" : ""} onClick={() => setActiveCategory(category)}>{category}</button>
+        <div className="sk-pos-v2">
+          <header className="sk-pos-command">
+            <div className="sk-pos-channels" aria-label="Order channel">
+              {["Dine-in","Takeaway","Pickup","In-house Delivery","GrabFood","Foodpanda"].map(channel => (
+                <button key={channel} className={service === channel ? "active" : ""} onClick={() => { setService(channel); setCart(items => items.map(item => ({...item, price: channelPrice(item, channel)}))); }}>{channel}</button>
               ))}
             </div>
-
-            <div className="sk-product-grid">
-              {productsLoading && <p className="sk-empty">Loading menu...</p>}
-              {!productsLoading && !visibleProducts.length && <p className="sk-empty">No matching menu items. Check your inventory menu settings.</p>}
-              {visibleProducts.map(product => (
-                <button className="sk-product-card" key={product.id} onClick={() => changeItem(product, 1)}>
-                  <span className="sk-product-art"><ShoppingBag size={25}/></span>
-                  <span className="sk-product-category">{product.category}</span>
-                  <strong>{product.name}</strong>
-                  <span className="sk-product-bottom"><b>{money(product.price)}</b><i><Plus size={16}/></i></span>
-                  {product.available !== null && <small>{product.available} available</small>}
-                </button>
-              ))}
+            <div className="sk-pos-context">
+              {service === "Dine-in" ? <span>TABLE <b>{table || "Not assigned"}</b></span> : service === "Takeaway" || service === "Pickup" ? <span>QUEUE <b>Assigned on order save</b></span> : <span>DELIVERY <b>Reference not assigned</b></span>}
             </div>
+            <div className="sk-pos-tools">
+              <button onClick={() => setShow86(v => !v)} className={show86 ? "active" : ""}>86'd ({products.filter(p => p.outOfStock || p.available === 0).length})</button>
+              <button onClick={parkCurrentOrder} disabled={!cart.length}>Park</button>
+              <button onClick={() => setView("history")}>Recent orders</button>
+            </div>
+          </header>
 
-            <section className="sk-ongoing">
-              <div className="sk-section-heading">
-                <div><h2>Ongoing Orders</h2><p>Track orders currently being prepared or served.</p></div>
-                <button onClick={() => setView("queue")}>View all <span>→</span></button>
+          <div className="sk-pos-columns">
+            <main className="sk-pos-catalog">
+              <div className="sk-pos-search"><Search size={18}/><input value={searchTerm} onChange={e => setSearchTerm(e.target.value)} placeholder="Search products, SKU or barcode..."/></div>
+              <div className="sk-pos-category-rail">
+                {categories.filter(category => category !== "All").map(category => (
+                  <button key={category} className={activeCategory === category ? "active" : ""} onClick={() => setActiveCategory(category)}>{category}</button>
+                ))}
+                <button className={activeCategory === "All" ? "active" : ""} onClick={() => setActiveCategory("All")}>All items</button>
               </div>
-              {!activeOrders.length && <p className="sk-empty">No ongoing orders yet. New orders will appear here.</p>}
-              <div className="sk-ongoing-grid">
-                {activeOrders.slice(0, 4).map(order => (
-                  <article className="sk-ongoing-card" key={order.id}>
-                    <div><strong>{order.orderNumber || order.id}</strong><span className={`sk-status ${order.status}`}>{order.status || "new"}</span></div>
-                    <p>{(order.items || []).map(i => `${i.quantity}× ${i.name}`).join(", ")}</p>
-                    <footer><b>{money(order.total)}</b><small>{order.serviceType}{order.tableNumber ? ` · Table ${order.tableNumber}` : ""}</small></footer>
-                  </article>
+              {parkedOrders.length > 0 && <div className="sk-pos-parked"><b>Parked orders</b>{parkedOrders.map(order => <button key={order.id} onClick={() => resumeParkedOrder(order.id)}>Resume · {order.customer || order.table || new Date(order.parkedAt).toLocaleTimeString()} · {order.cart.reduce((n,x)=>n+x.quantity,0)} items</button>)}</div>}
+              <div className="sk-pos-catalog-heading"><div><h2>Menu catalog</h2><p>Live products and active channel prices</p></div><span>{visibleProducts.filter(p => show86 ? (p.outOfStock || p.available === 0) : !(p.outOfStock || p.available === 0)).length} products</span></div>
+              <div className="sk-pos-product-grid">
+                {productsLoading && <p className="sk-empty">Loading live menu...</p>}
+                {!productsLoading && !visibleProducts.filter(p => show86 ? (p.outOfStock || p.available === 0) : !(p.outOfStock || p.available === 0)).length && <p className="sk-empty">{show86 ? "No products are currently marked 86." : "No matching active products. Configure products in Products & Menu Catalog."}</p>}
+                {visibleProducts.filter(p => show86 ? (p.outOfStock || p.available === 0) : !(p.outOfStock || p.available === 0)).map(product => (
+                  <button key={product.id} className={"sk-pos-product" + (selectedProduct?.id === product.id ? " selected" : "") + (product.outOfStock || product.available === 0 ? " unavailable" : "")} disabled={product.outOfStock || product.available === 0} onClick={() => setSelectedProduct(product)}>
+                    <small>{product.category || "Other"}</small><strong>{product.name}</strong><b>{money(channelPrice(product, service))}</b>
+                    <span>{product.available === 0 || product.outOfStock ? "86 · Unavailable" : product.available !== null ? product.available + " available" : "Available"}</span>
+                    {(product.modifierGroups?.length || product.modifiers?.length) ? <i>Modifiers configured</i> : null}
+                  </button>
                 ))}
               </div>
-            </section>
-          </main>
-
-          <aside className="sk-checkout">
-            <div className="sk-checkout-heading">
-              <div><h2>Current Order</h2><p>{cart.reduce((n, i) => n + i.quantity, 0)} items in cart</p></div>
-              <ShoppingBag size={21}/>
-            </div>
-
-            <label>Order type</label>
-            <select value={service} onChange={e => { const next=e.target.value; setService(next); setCart(items=>items.map(item=>({...item,price:channelPrice(item,next)}))); }}>
-              <option>Dine-in</option><option>Takeaway</option><option>Delivery</option><option>GrabFood</option><option>Foodpanda</option>
-            </select>
-
-            <label>Guest profile</label>
-            <select value={selectedGuestId} disabled={!guests.length} onChange={e => {
-              const id = e.target.value;
-              const guest = guests.find(g => g.id === id);
-              setSelectedGuestId(id);
-              if (guest) setCustomer(guest.name || "");
-            }}>
-              <option value="">{guests.length ? "Walk-in customer" : "No guest profiles available"}</option>
-              {guests.slice().sort((a,b) => String(a.name || "").localeCompare(String(b.name || ""))).map(g =>
-                <option key={g.id} value={g.id}>{g.name || "Unnamed guest"}{g.phone ? ` · ${g.phone}` : ""}</option>
-              )}
-            </select>
-
-            <label>Customer name</label>
-            <input value={customer} onChange={e => {
-              setCustomer(e.target.value);
-              const linked = guests.find(g => g.id === selectedGuestId);
-              if (linked && linked.name !== e.target.value) setSelectedGuestId("");
-            }} placeholder="Optional customer name"/>
-
-            {service === "Dine-in" && <>
-              <label>Table number</label>
-              <input value={table} onChange={e => setTable(e.target.value)} placeholder="e.g. 04"/>
-            </>}
-
-            <div className="sk-checkout-items">
-              {!cart.length && <div className="sk-cart-empty"><ShoppingBag size={30}/><p>Your cart is empty</p><small>Select a menu item to begin.</small></div>}
-              {cart.map(item => (
-                <div className="sk-checkout-item" key={item.id}>
-                  <div className="sk-checkout-item-info"><strong>{item.name}</strong><small>{money(item.price)} each</small></div>
-                  <div className="sk-quantity">
-                    <button onClick={() => changeItem(item, -1)} aria-label="Decrease"><Minus size={13}/></button>
-                    <b>{item.quantity}</b>
-                    <button onClick={() => changeItem(item, 1)} aria-label="Increase"><Plus size={13}/></button>
-                  </div>
-                  <strong>{money(item.price * item.quantity)}</strong>
+              <section className="sk-pos-ongoing">
+                <div><h3>Ongoing orders</h3><button onClick={() => setView("queue")}>Open queue →</button></div>
+                <div className="sk-pos-ongoing-list">
+                  {!activeOrders.length && <p>No active orders.</p>}
+                  {activeOrders.slice(0,3).map(order => <article key={order.id}><b>{order.orderNumber || order.id}</b><span className={"sk-status " + (order.status || "new")}>{order.status || "new"}</span><small>{(order.items || []).map(i => i.quantity + "× " + i.name).join(", ")}</small></article>)}
                 </div>
-              ))}
-            </div>
+              </section>
+            </main>
 
-            <label>Promo code / voucher</label>
-            <input value={voucherCode} onChange={e => setVoucherCode(e.target.value.toUpperCase())} placeholder="Enter single-use promo code"/>
-            {eligibleManualPromotions.map(p => (
-              <label key={p.id} className="sk-promotion-option">
-                <input
-                  type="checkbox"
-                  checked={selectedPromotionIds.includes(p.id)}
-                  onChange={e => setSelectedPromotionIds(current =>
-                    e.target.checked ? [...current, p.id] : current.filter(id => id !== p.id)
-                  )}
-                />
-                {p.name} ({p.discountType === "percentage" ? `${p.discountValue}%` : money(p.discountValue)})
-              </label>
-            ))}
-            {promotionPreview.appliedPromotions.map(p => (
-              <div className="sk-checkout-total" key={p.id}>
-                <span>{p.name}</span><strong>-{money(p.discountAmount)}</strong>
+            <aside className="sk-pos-modifier">
+              <div className="sk-pos-column-title"><div><small>ITEM BUILDER</small><h2>{selectedProduct ? selectedProduct.name : "Select a product"}</h2></div><button onClick={() => setSelectedProduct(null)} disabled={!selectedProduct}>×</button></div>
+              {selectedProduct ? <>
+                <div className="sk-pos-selected-price"><span>Active channel price</span><b>{money(channelPrice(selectedProduct, service))}</b></div>
+                {selectedProduct.comboUpgradeProductId && cart.some(line => line.id === selectedProduct.id) && <button className="sk-pos-meal" onClick={() => { upgradeToCombo(selectedProduct); setSelectedProduct(null); }}>Make it a meal</button>}
+                <div className="sk-pos-modifier-content">
+                  <h3>Product details</h3>
+                  <p>{selectedProduct.category || "Menu item"} · {selectedProduct.stockMode === "stocked" ? "Stock-controlled" : "Recipe-based"}</p>
+                  <div className="sk-pos-config-note">
+                    {(selectedProduct.modifierGroups?.length || selectedProduct.modifiers?.length)
+                      ? "Modifier data is present on this product. Full priced modifier/BOM application is not yet enabled for POS checkout; the item is added without altering its recipe."
+                      : "No modifier groups are configured for this product yet. Add real modifier groups in the menu catalog before using required choices or paid add-ons."}
+                  </div>
+                  <h3>Kitchen notes</h3>
+                  <p>Use the ticket note field for instructions. Standardized allergy flags and ingredient swaps require configured modifier-to-BOM rules.</p>
+                </div>
+                <div className="sk-pos-modifier-footer"><button onClick={() => setSelectedProduct(null)}>Cancel</button><button className="primary" onClick={() => { changeItem(selectedProduct, 1); setSelectedProduct(null); }}>Add to ticket</button></div>
+              </> : <div className="sk-pos-builder-empty"><ShoppingBag size={28}/><p>Choose a menu tile to inspect it and add it to the live ticket.</p></div>}
+            </aside>
+
+            <aside className="sk-pos-ticket">
+              <div className="sk-pos-column-title"><div><small>ACTIVE CHECK</small><h2>Current ticket</h2><p>{cart.reduce((n,i) => n + i.quantity, 0)} items · {service}</p></div><ShoppingBag size={20}/></div>
+              <label>Guest / house account lookup</label>
+              <select value={selectedGuestId} disabled={!guests.length} onChange={e => { const id=e.target.value; const guest=guests.find(g=>g.id===id); setSelectedGuestId(id); if(guest) setCustomer(guest.name || ""); }}>
+                <option value="">{guests.length ? "Walk-in customer" : "No guest profiles available"}</option>
+                {guests.slice().sort((a,b)=>String(a.name || "").localeCompare(String(b.name || ""))).map(g=><option key={g.id} value={g.id}>{g.name || "Unnamed guest"}{g.phone ? " · " + g.phone : ""}</option>)}
+              </select>
+              <input value={customer} onChange={e=>{setCustomer(e.target.value);const linked=guests.find(g=>g.id===selectedGuestId);if(linked && linked.name!==e.target.value)setSelectedGuestId("");}} placeholder="Customer name / phone"/>
+              {service === "Dine-in" && <label>Table number</label>}
+              {service === "Dine-in" && <input value={table} onChange={e=>setTable(e.target.value)} placeholder="Assign table"/>}
+              <div className="sk-pos-ticket-lines">
+                {!cart.length && <div className="sk-builder-empty"><ShoppingBag size={26}/><p>Ticket is empty</p><small>Select products from the catalog.</small></div>}
+                {cart.map(item => <article className="sk-pos-ticket-line" key={item.id}>
+                  <div className="sk-pos-ticket-line-head"><button onClick={()=>setSelectedProduct(products.find(p=>p.id===item.id) || item)}>{item.name}</button><b>{money(item.price * item.quantity)}</b></div>
+                  <small>{money(item.price)} each · Draft</small>
+                  {item.comboUpgradeProductId && <button className="sk-inline-upgrade" onClick={()=>upgradeToCombo(item)}>Make it a meal</button>}
+                  <div className="sk-quantity"><button onClick={()=>changeItem(item,-1)} aria-label="Decrease"><Minus size={13}/></button><b>{item.quantity}</b><button onClick={()=>changeItem(item,1)} aria-label="Increase"><Plus size={13}/></button></div>
+                </article>)}
               </div>
-            ))}
-            <div className="sk-checkout-total"><span>Subtotal</span><strong>{money(promotionPreview.subtotal)}</strong></div>
-            <div className="sk-checkout-total"><span>Promotion discount</span><strong>-{money(promotionPreview.discountAmount)}</strong></div>
-            {voucherCode.trim() && <small>Voucher is validated atomically when the order is placed.</small>}
-            <div className="sk-checkout-total"><span>Total discount</span><strong>-{money(promotionPreview.discountAmount)}</strong></div>
-            <label>Order notes</label>
-            <textarea value={notes} onChange={e => setNotes(e.target.value)} placeholder="Special instructions..." rows="2"/>
-            <div className="sk-checkout-total"><span>Total amount</span><strong>{money(promotionPreview.total)}</strong></div>
-            <button className="sk-place-order" disabled={busy || !cart.length} onClick={placeOrder}>
-              {busy ? "Placing order..." : "Place Order"}
-            </button>
-            <p className="sk-checkout-foot">Stock is deducted when the order is completed.</p>
-          </aside>
+              <label>Voucher / promo code</label><input value={voucherCode} onChange={e=>setVoucherCode(e.target.value.toUpperCase())} placeholder="Enter code"/>
+              {eligibleManualPromotions.map(p=><label key={p.id} className="sk-promotion-option"><input type="checkbox" checked={selectedPromotionIds.includes(p.id)} onChange={e=>setSelectedPromotionIds(current=>e.target.checked?[...current,p.id]:current.filter(id=>id!==p.id))}/>{p.name} ({p.discountType === "percentage" ? p.discountValue + "%" : money(p.discountValue)})</label>)}
+              <div className="sk-pos-ticket-totals"><div><span>Subtotal</span><b>{money(promotionPreview.subtotal)}</b></div><div><span>Discount</span><b>-{money(promotionPreview.discountAmount)}</b></div><div className="grand"><span>Net total</span><b>{money(promotionPreview.total)}</b></div></div>
+              <label>Order / kitchen notes</label><textarea value={notes} onChange={e=>setNotes(e.target.value)} placeholder="Allergy or preparation notes (manual note only)" rows="2"/>
+              <button className="sk-place-order" disabled={busy || !cart.length} onClick={placeOrder}>{busy ? "Saving order..." : "Send / Save order"}</button>
+              <p className="sk-checkout-foot">This saves a new order and kitchen ticket. It does not collect payment or claim a tender.</p>
+            </aside>
+          </div>
+          <footer className="sk-pos-statusbar"><span>Cloud records · signed in as {auth.currentUser?.email || "staff account"}</span><span>{activeOrders.length} active orders · {kitchenActive.length} kitchen tickets</span><button onClick={() => setView("history")}>Recent Orders & Receipts</button></footer>
         </div>
       )}
 

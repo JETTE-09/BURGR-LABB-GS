@@ -1,0 +1,154 @@
+import React,{useEffect,useMemo,useState} from "react";
+import {auth,db} from "../firebase";
+import {collection,doc,onSnapshot,runTransaction,serverTimestamp} from "firebase/firestore";
+import {Search,Printer,ReceiptText,FileDown,RefreshCw,CalendarDays,ShieldCheck,ChevronDown,ExternalLink,Clock3,Wallet,RotateCcw,FileText} from "lucide-react";
+import "./recent-orders-receipts.css";
+
+const STORE="burgr-labb",ROOT=["stores",STORE],PAGE_SIZE=40;
+const money=n=>"₱"+Number(n||0).toLocaleString("en-PH",{minimumFractionDigits:2,maximumFractionDigits:2});
+const asDate=v=>v?.toDate?.()||(v instanceof Date?v:(typeof v==="string"||typeof v==="number"?new Date(v):null));
+const stamp=v=>asDate(v)?.toLocaleString("en-PH",{dateStyle:"medium",timeStyle:"short"})||"—";
+const dayKey=v=>{const d=asDate(v);return d&&!Number.isNaN(d.getTime())?d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"):"";};
+const tenderName=t=>t?.method||t?.type||t?.provider||t?.paymentMethod||"Payment";
+const statusOf=o=>String(o?.status||o?.paymentStatus||"open").toLowerCase().replace(/[ -]/g,"_");
+const channelOf=o=>String(o?.serviceType||o?.channel||o?.orderType||"Unspecified");
+const orderLabel=o=>o?.receiptNumber||o?.invoiceNumber||o?.orNumber||o?.orderNumber||o?.id||"Unnumbered";
+const amountOf=o=>Number(o?.net_amount??o?.netTotal??o?.total??o?.grandTotal??0);
+const lineItems=o=>Array.isArray(o?.items)?o.items:Array.isArray(o?.lines)?o.lines:[];
+const tenderRows=o=>Array.isArray(o?.tenders)?o.tenders:Array.isArray(o?.payments)?o.payments:[];
+const settled=o=>["paid","settled","completed","closed"].includes(statusOf(o))||o?.paymentStatus==="paid";
+const refunded=o=>["refunded","partially_refunded","voided","cancelled","comp"].includes(statusOf(o));
+
+export default function RecentOrdersReceipts(){
+ const [orders,setOrders]=useState([]),[ledger,setLedger]=useState([]),[readings,setReadings]=useState([]),[member,setMember]=useState(null),[settings,setSettings]=useState({});
+ const [query,setQuery]=useState(""),[from,setFrom]=useState(dayKey(new Date())),[to,setTo]=useState(dayKey(new Date()));
+ const [channel,setChannel]=useState("All Channels"),[status,setStatus]=useState("All Statuses"),[shift,setShift]=useState("All Shifts"),[branch,setBranch]=useState("All Branches");
+ const [savedView,setSavedView]=useState("Custom"),[selectedId,setSelectedId]=useState(""),[page,setPage]=useState(1),[selectedRows,setSelectedRows]=useState([]);
+ const [events,setEvents]=useState([]),[control,setControl]=useState({reprintCount:0}),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
+ const [receiptOpen,setReceiptOpen]=useState(false),[reprintNo,setReprintNo]=useState(0);
+ useEffect(()=>{
+  const stops=[];
+  const watch=(path,fn,label)=>stops.push(onSnapshot(path,fn,e=>setError(label+": "+e.message)));
+  watch(collection(db,...ROOT,"sales"),s=>setOrders(s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(asDate(b.createdAt)?.getTime()||0)-(asDate(a.createdAt)?.getTime()||0))),"Sales access");
+  watch(collection(db,...ROOT,"finance","salesLedger","records"),s=>setLedger(s.docs.map(d=>({id:d.id,...d.data()}))),"Sales ledger access");
+  watch(collection(db,...ROOT,"finance","cashReadings","records"),s=>setReadings(s.docs.map(d=>({id:d.id,...d.data()}))),"Z-reading access");
+  if(auth.currentUser?.uid)watch(doc(db,...ROOT,"members",auth.currentUser.uid),s=>setMember(s.exists()?{id:s.id,...s.data()}:null),"Staff access");
+  watch(doc(db,...ROOT,"finance","accountingSettings"),s=>setSettings(s.exists()?s.data():{}),"Tax settings access");
+  return()=>stops.forEach(stop=>stop());
+ },[]);
+ const branches=useMemo(()=>["All Branches",...new Set(orders.map(o=>o.branchName||o.branchId).filter(Boolean))],[orders]);
+ const shifts=useMemo(()=>["All Shifts",...new Set([...orders.map(o=>o.shiftId||o.zReadingId),...readings.map(r=>r.shiftId||r.id)].filter(Boolean).map(String))],[orders,readings]);
+ const filtered=useMemo(()=>{
+  const q=query.trim().toLowerCase();
+  return orders.filter(o=>{
+   const date=dayKey(o.businessDate||o.createdAt),st=statusOf(o),channelMatch=channel==="All Channels"||channelOf(o).toLowerCase().includes(channel.toLowerCase());
+   const statusMatch=status==="All Statuses"||(status==="Paid / Settled"&&settled(o))||(status==="Open / Unsettled"&&!settled(o)&&!refunded(o))||(status==="Split"&&(st.includes("split")||tenderRows(o).length>1))||(status==="Partially Refunded"&&st==="partially_refunded")||(status==="Refunded"&&st==="refunded")||(status==="Voided"&&["voided","cancelled"].includes(st))||(status==="Comp"&&st==="comp");
+   const shiftId=String(o.shiftId||o.zReadingId||"");const shiftMatch=shift==="All Shifts"||shiftId===shift;
+   const branchValue=o.branchName||o.branchId||"";const branchMatch=branch==="All Branches"||String(branchValue)===branch;
+   const dateMatch=(!from||date>=from)&&(!to||date<=to);
+   const tenders=tenderRows(o).map(t=>[t.reference,t.referenceNumber,t.paymentReference,t.last4,t.cardLast4,t.authCode,t.method,t.provider].join(" ")).join(" ");
+   const items=lineItems(o).map(i=>[i.name,i.productName,i.sku,i.notes,...(i.modifiers||i.selectedModifiers||[]).map(m=>typeof m==="string"?m:m.name||m.label)].join(" ")).join(" ");
+   const hay=[o.id,orderLabel(o),o.orderNumber,o.queueNumber,o.buzzerNumber,o.dailyQueueNumber,o.externalReference,o.externalRef,o.channelReference,o.paymentReference,o.tableNumber,o.tableId,o.checkId,o.customerName,o.guestName,o.guestPhone,o.phone,o.createdByName,o.cashierName,o.serverName,channelOf(o),tenders,items].join(" ").toLowerCase();
+   return channelMatch&&statusMatch&&shiftMatch&&branchMatch&&dateMatch&&(!q||hay.includes(q));
+  });
+ },[orders,query,from,to,channel,status,shift,branch]);
+ const pageRows=filtered.slice(0,page*PAGE_SIZE);
+ const selected=filtered.find(o=>o.id===selectedId)||pageRows[0]||null;
+ const ticket=selected?ledger.find(x=>x.orderId===selected.id||x.transactionId===selected.id||x.receiptId===selected.id)||null:null;
+ const memberRole=String(member?.role||"").toLowerCase(),manager=member?.active===true&&["owner","manager"].includes(memberRole);
+ const reprintCount=Number(control.reprintCount||0);
+ useEffect(()=>{
+  if(!selected){setEvents([]);setControl({reprintCount:0});return;}
+  const a=onSnapshot(collection(db,...ROOT,"sales",selected.id,"receiptEvents"),s=>setEvents(s.docs.map(d=>({id:d.id,...d.data()})).sort((x,y)=>(asDate(y.createdAt)?.getTime()||0)-(asDate(x.createdAt)?.getTime()||0))),e=>setError("Receipt history: "+e.message));
+  const b=onSnapshot(doc(db,...ROOT,"sales",selected.id,"receiptControls","summary"),s=>setControl(s.exists()?s.data():{reprintCount:0}),()=>setControl({reprintCount:0}));
+  return()=>{a();b();};
+ },[selected?.id]);
+ const metrics=useMemo(()=>{
+  const gross=filtered.reduce((n,o)=>n+Number(o.gross_amount??o.grossTotal??o.subtotal??o.total??0),0);
+  const discounts=filtered.reduce((n,o)=>n+Number(o.discountAmount??o.discount_total??o.discountsTotal??0),0);
+  const reversals=filtered.filter(refunded),reversalValue=reversals.reduce((n,o)=>n+Number(o.refundAmount??o.refundedAmount??(statusOf(o)==="voided"?amountOf(o):0)),0);
+  const settledValue=filtered.filter(settled).reduce((n,o)=>n+amountOf(o),0),pending=filtered.filter(o=>!settled(o)&&!refunded(o)).reduce((n,o)=>n+amountOf(o),0);
+  return {gross,discounts,reversals:reversals.length,reversalValue,settledValue,pending};
+ },[filtered]);
+ const clearFilters=()=>{setQuery("");setFrom("");setTo("");setChannel("All Channels");setStatus("All Statuses");setShift("All Shifts");setBranch("All Branches");setSavedView("Custom");setPage(1);};
+ const applyView=v=>{setSavedView(v);setPage(1);if(v==="Today's Exceptions"){setFrom(dayKey(new Date()));setTo(dayKey(new Date()));setStatus("Voided");}else if(v==="SC/PWD Receipts"){setFrom("");setTo("");setStatus("All Statuses");setQuery("senior");}else if(v==="Unsettled Tenders"){setFrom("");setTo("");setStatus("Open / Unsettled");setQuery("");}else clearFilters();};
+ const exportCsv=()=>{
+  const cols=["Timestamp","Shift / Z-Day","Receipt / Invoice","Order ID","Channel","Table / Queue","Items","Cashier / Server","Payment Method","Net Total","Status"];
+  const rows=filtered.map(o=>[stamp(o.createdAt),o.shiftId||o.zReadingId||"",orderLabel(o),o.id,channelOf(o),o.tableNumber||o.queueNumber||o.buzzerNumber||"",lineItems(o).map(i=>Number(i.quantity||1)+"x "+(i.name||i.productName||"Item")).join("; "),o.cashierName||o.serverName||o.createdByName||o.createdBy||"",tenderRows(o).map(tenderName).join(" / "),amountOf(o),o.status||o.paymentStatus||"open"]);
+  const csv=[cols,...rows].map(row=>row.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");
+  const blob=new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="burgr-labb-orders-"+(from||"all")+"-"+(to||"all")+".csv";a.click();URL.revokeObjectURL(url);
+ };
+ const toggleRow=id=>setSelectedRows(prev=>prev.includes(id)?prev.filter(x=>x!==id):[...prev,id]);
+ const printReceipt=()=>{if(!selected)return;setReceiptOpen(true);setTimeout(()=>window.print(),180);};
+ async function reprint(){
+  if(!selected||!auth.currentUser||!manager){setError("Only an active manager, owner or admin can authorize a reprint.");return;}
+  setBusy(true);setError("");setNotice("");
+  try{
+   await runTransaction(db,async tx=>{
+    const memberRef=doc(db,...ROOT,"members",auth.currentUser.uid),controlRef=doc(db,...ROOT,"sales",selected.id,"receiptControls","summary");
+    const ms=await tx.get(memberRef),cs=await tx.get(controlRef);
+    if(!ms.exists()||ms.data().active!==true||!["owner","manager"].includes(String(ms.data().role||"").toLowerCase()))throw new Error("Active manager authorization is required.");
+    const next=Number(cs.exists()?cs.data().reprintCount||0:0)+1,eventRef=doc(collection(db,...ROOT,"sales",selected.id,"receiptEvents")),auditRef=doc(collection(db,...ROOT,"auditLogs"));
+    tx.set(controlRef,{receiptId:selected.id,reprintCount:next,updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid});
+    tx.set(eventRef,{type:"receipt_reprint",receiptId:selected.id,reprintCount:next,output:"receipt",actorUid:auth.currentUser.uid,createdAt:serverTimestamp()});
+    tx.set(auditRef,{action_type:"receipt_reprint",original_receipt_id:selected.id,receipt_id:selected.id,reprint_count:next,actorUid:auth.currentUser.uid,approver_manager_id:auth.currentUser.uid,output:"receipt",server_timestamp:serverTimestamp(),createdAt:serverTimestamp()});
+    setReprintNo(next);
+   });
+   setNotice("Reprint event recorded in the receipt trail and audit log. Use the browser print dialog.");
+   setReceiptOpen(true);setTimeout(()=>window.print(),180);
+  }catch(e){setError(e.message||"Reprint could not be authorized.");}finally{setBusy(false);}
+ }
+ const items=selected?lineItems(selected):[],tenders=selected?tenderRows(selected):[];
+ const trail=[...(selected?.lifecycleTrail||selected?.events||[]),...events].sort((a,b)=>(asDate(a.timestamp||a.createdAt)?.getTime()||0)-(asDate(b.timestamp||b.createdAt)?.getTime()||0));
+ const taxMode=settings.taxRegime||selected?.taxMode||selected?.tax?.mode||"Not recorded";
+ const taxAmount=Number(selected?.taxAmount??selected?.tax?.amount??selected?.vatAmount??0);
+ return <section className="ror-command">
+  <header className="ror-command-head"><div><span className="ror-kicker">SALES CONTROL / DOCUMENT MANAGEMENT</span><h1>Recent Orders & Receipts</h1><p>Search the transaction ledger, inspect receipt evidence and track controlled copies.</p></div><div className="ror-live"><i/> Live Firestore ledger <small>{filtered.length.toLocaleString()} matching</small></div></header>
+  {error&&<div className="ror-alert error">{error}</div>}{notice&&<div className="ror-alert">{notice}</div>}
+  <section className="ror-filter-panel">
+   <div className="ror-searchline"><Search size={18}/><input value={query} onChange={e=>{setQuery(e.target.value);setPage(1);}} placeholder="Search receipt / invoice, order or queue #, customer, phone, GrabFood / Foodpanda ref, payment ref, table or check ID"/><button onClick={clearFilters}>Reset filters</button></div>
+   <div className="ror-filter-controls">
+    <label><CalendarDays size={14}/> From <input type="date" value={from} onChange={e=>{setFrom(e.target.value);setPage(1);}}/></label>
+    <label>To <input type="date" value={to} onChange={e=>{setTo(e.target.value);setPage(1);}}/></label>
+    <label>Shift / Z-Day <select value={shift} onChange={e=>setShift(e.target.value)}>{shifts.map(x=><option key={x}>{x}</option>)}</select></label>
+    <label>Branch <select value={branch} onChange={e=>setBranch(e.target.value)}>{branches.map(x=><option key={x}>{x}</option>)}</select></label>
+    <label>Saved view <select value={savedView} onChange={e=>applyView(e.target.value)}><option>Custom</option><option>Today's Exceptions</option><option>SC/PWD Receipts</option><option>Unsettled Tenders</option></select></label>
+    <span className="ror-queue-state"><Printer size={14}/> Reprints logged: {filtered.reduce((n,o)=>n+Number(o.reprintCount||0),0)}</span>
+   </div>
+   <div className="ror-pills"><div>{["All Channels","Dine-In","Takeout","Pickup","In-House Delivery","GrabFood","Foodpanda"].map(x=><button key={x} className={channel===x?"active":""} onClick={()=>{setChannel(x);setPage(1);}}>{x}</button>)}</div><select value={status} onChange={e=>{setStatus(e.target.value);setPage(1);}}>{["All Statuses","Paid / Settled","Open / Unsettled","Split","Partially Refunded","Refunded","Voided","Comp"].map(x=><option key={x}>{x}</option>)}</select></div>
+  </section>
+  <section className="ror-kpis">
+   <article><span>Matching orders / gross</span><strong>{filtered.length.toLocaleString()}</strong><b>{money(metrics.gross)}</b><small>Gross value in current filters</small></article>
+   <article><span>Discounts & statutory relief</span><strong>{money(metrics.discounts)}</strong><small>Saved promo / discount fields only</small></article>
+   <article><span>Refunds & voids</span><strong>{metrics.reversals} records</strong><b>{money(metrics.reversalValue)}</b><small>Recorded reversal values only</small></article>
+   <article><span>Tender & settlement health</span><strong>{money(metrics.settledValue)}</strong><b>{money(metrics.pending)} pending</b><small>Settled vs open / unsettled</small></article>
+  </section>
+  <div className="ror-workspace">
+   <section className="ror-ledger-panel">
+    <div className="ror-panel-heading"><div><h2>Orders & receipts ledger</h2><p>Tap a row to lock its receipt in the inspector.</p></div><span>{pageRows.length} / {filtered.length} loaded</span></div>
+    <div className="ror-table-wrap"><table className="ror-table"><thead><tr><th><input aria-label="Select visible rows" type="checkbox" checked={pageRows.length>0&&pageRows.every(o=>selectedRows.includes(o.id))} onChange={e=>setSelectedRows(e.target.checked?[...new Set([...selectedRows,...pageRows.map(o=>o.id)])]:selectedRows.filter(id=>!pageRows.some(o=>o.id===id)))}/></th><th>Timestamp / shift</th><th>Receipt / order</th><th>Channel / context</th><th>Items</th><th>Cashier / tender</th><th>Net total</th><th>Status</th></tr></thead><tbody>
+    {pageRows.map(o=><tr key={o.id} className={selected?.id===o.id?"selected":""} onClick={()=>setSelectedId(o.id)} onDoubleClick={()=>{setSelectedId(o.id);setReceiptOpen(true);}}><td onClick={e=>e.stopPropagation()}><input type="checkbox" checked={selectedRows.includes(o.id)} onChange={()=>toggleRow(o.id)}/></td><td><b>{stamp(o.createdAt)}</b><small>{o.shiftId||o.zReadingId||"No shift ID"}</small></td><td><b>{orderLabel(o)}</b><small>{o.id}</small></td><td><b>{channelOf(o)}</b><small>{o.tableNumber?"Table "+o.tableNumber:o.queueNumber?"Queue "+o.queueNumber:o.externalReference||"—"}</small></td><td><b>{lineItems(o).reduce((n,i)=>n+Number(i.quantity||1),0)} items</b><small>{lineItems(o).slice(0,2).map(i=>i.name||i.productName||"Item").join(", ")||"No item detail"}</small></td><td><b>{o.cashierName||o.serverName||o.createdByName||o.createdBy||"—"}</b><small>{tenderRows(o).map(tenderName).join(" / ")||o.paymentMethod||"Tender not saved"}</small></td><td><b>{money(amountOf(o))}</b></td><td><span className={"ror-status "+(settled(o)?"settled":refunded(o)?"reversed":"pending")}>{o.status||o.paymentStatus||"Open"}</span></td></tr>)}
+    {!pageRows.length&&<tr><td colSpan="8" className="ror-empty">No saved orders match the selected filters.</td></tr>}
+    </tbody></table></div>
+    <div className="ror-ledger-foot"><span>{selectedRows.length} selected</span><button onClick={exportCsv}><FileDown size={15}/> Export filtered CSV</button><button disabled={!selectedRows.length} onClick={()=>{const rows=filtered.filter(o=>selectedRows.includes(o.id));const csv=[["Receipt","Order ID","Timestamp","Net","Status"],...rows.map(o=>[orderLabel(o),o.id,stamp(o.createdAt),amountOf(o),o.status||"open"])].map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");const blob=new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="burgr-labb-selected-orders.csv";a.click();URL.revokeObjectURL(url);}}><FileDown size={15}/> Export selected</button><button onClick={()=>window.print()}><Printer size={15}/> Print ledger</button></div>
+    {pageRows.length<filtered.length&&<button className="ror-load-more" onClick={()=>setPage(p=>p+1)}>Load more records</button>}
+   </section>
+   <aside className="ror-inspector">
+    {!selected?<div className="ror-inspector-empty"><ReceiptText size={30}/><b>Select a transaction</b><span>Receipt and audit details will appear here.</span></div>:<>
+     <div className="ror-inspector-head"><div><span className="ror-kicker">RECEIPT INSPECTOR</span><h2>{orderLabel(selected)}</h2><small>{stamp(selected.createdAt)} · {channelOf(selected)}</small></div><span className={"ror-status "+(settled(selected)?"settled":refunded(selected)?"reversed":"pending")}>{selected.status||"Open"}</span></div>
+     <div className="ror-business-head"><b>{selected.businessName||settings.businessName||"BURGR LABB"}</b><small>{selected.branchName||selected.branchId||"Branch not recorded"}</small><strong>{selected.invoiceNumber||selected.receiptNumber||selected.orNumber||"No invoice / OR number saved"}</strong><small>Tax mode: {taxMode} · Issued {stamp(selected.issuedAt||selected.createdAt)}</small><small>Cashier: {selected.cashierName||selected.serverName||selected.createdByName||selected.createdBy||"Not recorded"}</small><small>{channelOf(selected)} · {selected.tableNumber?"Table "+selected.tableNumber:selected.queueNumber?"Queue "+selected.queueNumber:"No table / queue reference"}</small></div>
+     <div className="ror-inspector-actions"><button onClick={printReceipt}><ReceiptText size={15}/> Preview / print</button><button disabled={!manager||busy} onClick={reprint}><Printer size={15}/> {busy?"Authorizing…":"Reprint copy"}</button></div>
+     {!manager&&<p className="ror-small-note"><ShieldCheck size={13}/> Reprints require an active manager / owner / admin account. Duplicate print is recorded in the audit trail.</p>}
+     <div className="ror-receipt-lines"><h3>Itemized sale</h3>{items.length?items.map((it,i)=><div className="ror-receipt-line" key={it.id||i}><div><b>{Number(it.quantity||1)}× {it.name||it.productName||"Item"}</b><small>{(it.modifiers||it.selectedModifiers||[]).map(m=>typeof m==="string"?m:m.name||m.label).join(", ")||it.notes||""}</small>{it.discount? <small>Discount: {money(it.discount)}</small>:null}</div><strong>{money(Number(it.lineTotal??(Number(it.price||0)*Number(it.quantity||1))))}</strong></div>):<p className="ror-small-note">No item lines were saved on this order.</p>}</div>
+     <div className="ror-receipt-totals">{[["Gross subtotal",selected.gross_amount??selected.subtotal??selected.total],["Promos / discounts",selected.discountAmount??selected.discount_total??0],["Senior / PWD relief",selected.seniorDiscount??selected.pwdDiscount??selected.statutoryDiscount??0],["VAT / tax",taxAmount],["Service charge",selected.serviceCharge??selected.service_charge??0],["Total due",amountOf(selected)]].map(([label,value],i)=><div className={i===5?"total":""} key={label}><span>{label}</span><b>{money(value)}</b></div>)}</div>
+     <h3 className="ror-subhead">Tender & settlement log</h3>{tenders.length?tenders.map((t,i)=><div className="ror-tender" key={i}><div><b>{tenderName(t)}</b><small>{t.reference||t.referenceNumber||t.paymentReference||t.last4||"No reference saved"} · {t.status||t.verificationStatus||"Status not saved"}</small></div><strong>{money(t.amount)}</strong></div>):<p className="ror-small-note">No split tender legs are saved on this order.</p>}
+     <div className="ror-tender-foot"><span>Amount tendered</span><b>{money(selected.amountTendered??tenders.reduce((n,t)=>n+Number(t.amount||0),0))}</b><span>Change</span><b>{money(selected.changeGiven??selected.change??0)}</b></div>
+     <h3 className="ror-subhead">Linked exceptions & audit trail</h3>{trail.length?trail.map((e,i)=><div className="ror-event" key={e.id||i}><i/><div><b>{e.type||e.action_type||e.action||"Transaction event"}</b><small>{stamp(e.timestamp||e.createdAt)} · {e.reason||e.note||e.actorName||e.actorUid||"No note"}</small></div></div>):<p className="ror-small-note">No linked lifecycle or receipt events are recorded for this order.</p>}
+     <div className="ror-locked-actions"><b>Controlled adjustments</b><p>Refund, post-sale void, comp and tax correction remain locked until a server-enforced approval and append-only reversal workflow is connected. The original sale is never edited here.</p><button disabled title="Approval workflow not yet connected"><RotateCcw size={14}/> Refund / void / adjust</button></div>
+    </>}
+   </aside>
+  </div>
+  <footer className="ror-bottom-dock"><div><b>{filtered.length.toLocaleString()} rows</b><small>Current filtered ledger</small></div><div><button onClick={()=>{const params=new URLSearchParams(window.location.search);params.set("section","finance");params.set("module","Transactions & Sales Ledger");window.history.pushState({},"",window.location.pathname+"?"+params.toString());window.dispatchEvent(new PopStateEvent("popstate"));}}><ExternalLink size={14}/> Sales ledger</button><button onClick={()=>{const params=new URLSearchParams(window.location.search);params.set("section","finance");params.set("module","Cash Management");window.history.pushState({},"",window.location.pathname+"?"+params.toString());window.dispatchEvent(new PopStateEvent("popstate"));}}><Clock3 size={14}/> Z-reading / shifts</button></div><div><span><i/> Live sync</span><button onClick={()=>{setPage(1);setNotice("The ledger is live; Firestore listeners are already active.");}}><RefreshCw size={14}/> Sync status</button></div></footer>
+  {receiptOpen&&selected&&<div className="ror-print-layer"><div className="ror-print-toolbar"><button onClick={()=>setReceiptOpen(false)}>Close</button><button onClick={()=>window.print()}><Printer size={15}/> Print receipt</button></div><article className="ror-paper"><h2>{selected.businessName||settings.businessName||"BURGR LABB"}</h2><small>{selected.branchName||selected.branchId||""}</small><hr/><b>{selected.invoiceNumber||selected.receiptNumber||selected.orNumber||orderLabel(selected)}</b><small>{stamp(selected.issuedAt||selected.createdAt)}</small><small>{channelOf(selected)} · {selected.customerName||selected.guestName||"Walk-in"}</small><hr/>{items.map((it,i)=><div className="ror-paper-line" key={i}><span>{Number(it.quantity||1)}× {it.name||it.productName||"Item"}</span><b>{money(Number(it.lineTotal??Number(it.price||0)*Number(it.quantity||1)))}</b><small>{(it.modifiers||[]).map(m=>typeof m==="string"?m:m.name).join(", ")}</small></div>)}<hr/><div className="ror-paper-line"><b>TOTAL DUE</b><b>{money(amountOf(selected))}</b></div><small>Tax mode: {taxMode}</small>{reprintNo>0&&<b className="ror-watermark">*** REPRINT #{reprintNo} ***</b>}<small>Thank you.</small></article></div>}
+ </section>;
+}
