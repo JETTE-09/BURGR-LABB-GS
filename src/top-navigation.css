@@ -143,3 +143,37 @@
   }
   .app-shell-topnav .header-menu-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+
+/* Personal app Settings: separate from store-wide Settings & Hardware. */
+.settings-only { display:flex; flex-direction:column; gap:16px; }
+.settings-only-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; }
+.settings-only-heading h1 { margin:4px 0; font-size:clamp(22px,2.2vw,30px); letter-spacing:-.7px; }
+.settings-only-heading .lead { margin:0; color:var(--muted); font-size:12px; }
+.settings-only-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.settings-only-card { min-width:0; padding:16px; border:1px solid var(--line); border-radius:13px; background:var(--panel); color:var(--text); }
+.settings-only-card-heading { display:flex; align-items:center; gap:10px; margin-bottom:15px; }
+.settings-only-icon { display:grid; place-items:center; width:36px; height:36px; flex:0 0 auto; border-radius:10px; background:var(--color-blue-soft); color:var(--color-blue-deep); }
+.settings-only-card h2 { margin:0 0 3px; font-size:14px; }
+.settings-only-card p { margin:0; color:var(--muted); font-size:10px; line-height:1.5; }
+.settings-only-control,.settings-only-choice { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:11px 0; border-top:1px solid var(--line); }
+.settings-only-control>div { display:flex; flex-direction:column; gap:4px; }
+.settings-only-control b,.settings-only-choice b { font-size:11px; }
+.settings-only-control small,.settings-only-choice span { color:var(--muted); font-size:10px; }
+.settings-only-switch { position:relative; width:42px; height:24px; padding:3px; border:1px solid var(--control-border); border-radius:20px; background:var(--line); cursor:pointer; }
+.settings-only-switch span { display:block; width:16px; height:16px; border-radius:50%; background:#fff; box-shadow:0 1px 3px #0003; transition:transform .16s ease; }
+.settings-only-switch.on { background:var(--color-blue); border-color:var(--color-blue); }
+.settings-only-switch.on span { transform:translateX(17px); }
+.settings-only-density { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.settings-only-density button { display:flex; flex-direction:column; align-items:flex-start; gap:4px; padding:11px; border:1px solid var(--line); border-radius:9px; background:var(--surface); color:var(--text); text-align:left; cursor:pointer; }
+.settings-only-density button.active { border-color:var(--color-blue); background:var(--color-blue-soft); }
+.settings-only-density b { font-size:11px; }
+.settings-only-density small { color:var(--muted); font-size:9px; }
+.settings-only-info { grid-column:1/-1; }
+.settings-only-info p { font-size:11px; }
+.settings-only-info p b { color:var(--color-blue-deep); }
+.app-shell-topnav .header-menu-footer .header-signout-button { background:var(--color-blue) !important; color:#fff !important; border-color:var(--color-blue) !important; }
+.app-shell-topnav .header-menu-footer .header-signout-button:hover { background:var(--color-blue-deep) !important; color:#fff !important; }
+html[data-density="compact"] .content { --module-density-factor:.88; }
+html[data-density="compact"] .content :where([class*="card"],[class*="panel"],[class*="tile"],[class*="widget"],[class*="kpi"]) { scroll-margin:8px; }
+@media(max-width:760px) { .settings-only-grid { grid-template-columns:1fr; } .settings-only-info { grid-column:auto; } }
