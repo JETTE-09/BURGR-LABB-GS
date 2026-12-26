@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Activity, ArrowDownToLine, BarChart3, Boxes, BriefcaseBusiness, CalendarDays,
-  ChefHat, ChevronDown, ChevronRight, CircleDollarSign, ClipboardList, Clock3,
+  ChefHat, ChevronRight, CircleDollarSign, ClipboardList, Clock3,
   CreditCard, FileText, Gift, LayoutDashboard, Menu, Moon, Package, PanelLeftClose,
   Search, Settings, ShieldCheck, ShoppingBag, ShoppingCart, Sun, Table2, Users,
   Utensils, Wallet, X
