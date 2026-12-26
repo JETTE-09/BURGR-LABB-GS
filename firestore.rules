@@ -32,6 +32,45 @@ service cloud.firestore {
       allow create, update, delete: if owner(storeId);
     }
 
+    // Shared website identity: employees reuse their existing active member UID;
+    // customers receive a separate, self-owned website access record.
+    match /stores/{storeId}/websiteAccess/{uid} {
+      allow get: if signedIn()
+        && request.auth.uid == uid
+        && request.auth.token.email_verified == true
+        && resource.data.accountType == 'customer'
+        && resource.data.status == 'active';
+      allow list: if owner(storeId);
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.auth.token.email_verified == true
+        && !exists(memberPath(storeId))
+        && request.resource.data.accountType == 'customer'
+        && request.resource.data.status == 'active'
+        && request.resource.data.keys().hasOnly([
+          'accountType', 'status', 'displayName', 'email', 'createdAt'
+        ])
+        && request.resource.data.email == request.auth.token.email;
+      allow update, delete: if false;
+    }
+
+    // CRM linking is owner-controlled. A customer can read only their own
+    // link; the link never grants access to the raw CRM profile or ERP records.
+    match /stores/{storeId}/websiteCustomerLinks/{uid} {
+      allow get: if signedIn()
+        && request.auth.uid == uid
+        && exists(/databases/$(database)/documents/stores/$(storeId)/websiteAccess/$(uid))
+        && get(/databases/$(database)/documents/stores/$(storeId)/websiteAccess/$(uid)).data.status == 'active';
+      allow list: if owner(storeId);
+      allow create, update: if owner(storeId)
+        && request.resource.data.uid == uid
+        && request.resource.data.guestId is string
+        && request.resource.data.guestId.size() > 0
+        && request.resource.data.status == 'linked'
+        && request.resource.data.updatedBy == request.auth.uid;
+      allow delete: if owner(storeId);
+    }
+
     function managerOrOwner(storeId) {
       return activeMember(storeId)
         && (
