@@ -41,6 +41,10 @@ The deployed Worker must have all three secrets configured. The GitHub deploymen
 - `CLOUDFLARE_API_TOKEN` — scoped Cloudflare API token with permission to deploy Workers.
 - `CLOUDFLARE_ACCOUNT_ID` — Cloudflare account ID containing the Worker and D1 database.
 
+## Current hardening rollout status
+
+The hardened Worker source is synchronized with the standalone deployment repository and its automated syntax/regression workflow passes. The live Worker has not yet been updated with these latest hardening changes: deployment remains intentionally manual. Run **Actions → Deploy customer push Worker → Run workflow** from the latest `main` revision in the standalone repository after reviewing the successful test workflow. The deploy workflow runs the same regression tests again before publishing. A passing test workflow alone is not proof that the live Worker has been updated.
+
 ## GitHub Actions deployment
 
 The workflow at `.github/workflows/deploy-worker.yml` is manual-only. It deploys the Worker when an authorized maintainer runs **Actions → Deploy customer push Worker → Run workflow**. It does not automatically deploy on every commit.
