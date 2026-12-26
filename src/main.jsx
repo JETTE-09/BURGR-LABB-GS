@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import "./styles.css";
 import "./compact-bento.css";
+import "./global-design-system.css";
 import AuthGate from "./auth/AuthGate";
 import PointOfSale from "./modules/PointOfSale";
 import OrderQueueRequests from "./modules/OrderQueueRequests";
@@ -20,15 +21,25 @@ import CustomersCommandCenter from "./modules/CustomersCommandCenter";
 import LoyaltyRewards from "./modules/LoyaltyRewards";
 import PromotionsCommandCenter from "./modules/PromotionsCommandCenter";
 import ReservationsCommandCenter from "./modules/ReservationsCommandCenter";
+import TablesFloorPlan from "./modules/TablesFloorPlan";
 import InventoryHub from "./modules/InventoryHub";
-import FinanceAnalytics from "./modules/FinanceAnalytics";
+import BusinessReportPerformance from "./modules/BusinessReportPerformance";
 import CashManagementCommandCenter from "./modules/CashManagementCommandCenter";
 import TransactionsSalesLedgerCommandCenter from "./modules/TransactionsSalesLedgerCommandCenter";
+import ExpensesPayablesCommandCenter from "./modules/ExpensesPayablesCommandCenter";
+import AccountingTaxCommandCenter from "./modules/AccountingTaxCommandCenter";
 import PeopleWorkforce from "./modules/PeopleWorkforce";
+import StaffEmployeesCommandCenter from "./modules/StaffEmployeesCommandCenter";
+import AttendanceTimekeepingCommandCenter from "./modules/AttendanceTimekeepingCommandCenter";
+import HRPayrollCommandCenter from "./modules/HRPayrollCommandCenter";
 import AdminSecurity from "./modules/AdminSecurity";
-import SettingsHardware from "./modules/SettingsHardware";
+import AuditLogForensics from "./modules/AuditLogForensics";
+import RBACCommandCenter from "./modules/RBACCommandCenter";
+import SettingsHardwareWorkbench from "./modules/SettingsHardwareWorkbench";
 import DataManagement from "./modules/DataManagement";
 import ExecutiveDashboard from "./modules/ExecutiveDashboard";
+import "./module-consistency.css";
+import "./top-navigation.css";
 
 const sections = [
   {
@@ -93,6 +104,34 @@ const sections = [
 
 const quickIcons = [Utensils, ClipboardList, ChefHat, Package, Wallet, Settings];
 
+class ModuleErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null, componentStack: "" };
+  }
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+  componentDidCatch(error, info) {
+    this.setState({ componentStack: info?.componentStack || "" });
+    console.error("[BURGR MODULE RENDER ERROR]", this.props.label, error, info?.componentStack);
+  }
+  render() {
+    if (this.state.error) {
+      return (
+        <section style={{ margin: 24, padding: 24, border: "1px solid #b45309", borderRadius: 12, background: "#fff8ed", color: "#251b12" }}>
+          <h2 style={{ marginTop: 0 }}>Module failed to render</h2>
+          <p><strong>Module:</strong> {this.props.label}</p>
+          <p>The app shell is running, but this module raised a render error. Please send this diagnostic to support.</p>
+          <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", padding: 12, background: "#241f1a", color: "#fff", borderRadius: 8, fontSize: 12 }}>{String(this.state.error?.stack || this.state.error)}{"\\n\\n"}{this.state.componentStack}</pre>
+          <button onClick={() => this.setState({ error: null, componentStack: "" })}>Retry module</button>
+        </section>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 function readSavedNavigation() {
   const params = new URLSearchParams(window.location.search);
   const saved = (() => {
@@ -114,9 +153,9 @@ function readSavedNavigation() {
 
 function App() {
   const [theme, setTheme] = useState(() => localStorage.getItem("burgr-theme") || "light");
-  const [activeSection, setActiveSection] = useState("overview");
-  const [activeModule, setActiveModule] = useState("Executive Dashboard");
-  const [sidebarOpen, setSidebarOpen] = useState(() => localStorage.getItem("burgr-sidebar-open") !== "false");
+  const [activeSection, setActiveSection] = useState(() => readSavedNavigation().section);
+  const [activeModule, setActiveModule] = useState(() => readSavedNavigation().module);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [expandedSection, setExpandedSection] = useState("overview");
   const [query, setQuery] = useState("");
   const [installPrompt, setInstallPrompt] = useState(null);
@@ -136,10 +175,6 @@ function App() {
   }, [activeSection, activeModule]);
 
   useEffect(() => {
-    localStorage.setItem("burgr-sidebar-open", String(sidebarOpen));
-  }, [sidebarOpen]);
-
-  useEffect(() => {
     const restore = () => {
       const saved = readSavedNavigation();
       setActiveSection(saved.section);
@@ -153,9 +188,8 @@ function App() {
   useEffect(() => {
     const handler = (event) => { event.preventDefault(); setInstallPrompt(event); };
     window.addEventListener("beforeinstallprompt", handler);
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).then(registration => registration.update()).catch(() => {});
-    }
+    // Do not register a service worker while the stale-controller cleanup
+    // is active in index.html. Always load the current deployed app shell.
     return () => window.removeEventListener("beforeinstallprompt", handler);
   }, []);
 
@@ -165,7 +199,9 @@ function App() {
     if (!q) return sections;
     return sections.map(section => ({
       ...section,
-      groups: section.groups.filter(group => group.join(" ").toLowerCase().includes(q))
+      groups: section.title.toLowerCase().includes(q)
+        ? section.groups
+        : section.groups.filter(group => group.join(" ").toLowerCase().includes(q))
     })).filter(section => section.groups.length);
   }, [query]);
 
@@ -179,7 +215,7 @@ function App() {
     ],
     guests: [
       ["Tables & Floor Plan", "tables"],
-      ["Reservations & Waitlist", "reservations"],
+      ["Reservations", "reservations"],
       ["Customers & House Accounts", "guests"],
       ["Loyalty & Rewards", "loyalty"],
       ["Promotions & Discounts", "promotions"]
@@ -197,7 +233,7 @@ function App() {
       ["Inventory & Stocktakes", "stock"],
       ["Waste & Spoilage Log", "waste"],
       ["Suppliers", "suppliers"],
-      ["Purchasing & Receiving", "purchasing"]
+      ["Purchasing (PO & GRN)", "purchasing"]
     ],
     people: [
       ["Staff / Employees", "staff"],
@@ -222,6 +258,8 @@ function App() {
     setActiveSection(nextSection);
     setActiveModule(nextModule);
     setExpandedSection(nextSection);
+    setMenuOpen(false);
+    setQuery("");
   };
 
   const chooseSubmodule = (section, label, view) => {
@@ -237,52 +275,95 @@ function App() {
   }
 
   return (
-    <div className="app-shell">
-      <aside className={`sidebar ${sidebarOpen ? "" : "collapsed"}`} onClick={() => { if (!sidebarOpen) setSidebarOpen(true); }}>
-        <div className="brand">
-          <div className="brand-mark">B</div>
-          {sidebarOpen && <div><div className="brand-name">BURGR LABB</div><div className="brand-sub">ERP WORKSPACE</div></div>}
-          {sidebarOpen && <button className="sidebar-collapse-circle" onClick={(event) => { event.stopPropagation(); setSidebarOpen(false); }} aria-label="Collapse sidebar"><span>←</span></button>}
-        </div>
-        <button className={`nav-item ${activeSection === "overview" ? "active" : ""}`} onClick={() => chooseModule({ id: "overview" }, "Executive Dashboard")}>
-          <LayoutDashboard size={19}/>{sidebarOpen && <span>Executive Dashboard</span>}
+    <div className="app-shell app-shell-topnav">
+      <header className="app-header">
+        <button className="header-brand" type="button" onClick={() => chooseModule({ id: "overview" }, "Executive Dashboard")} aria-label="BURGR LABB home">
+          <span className="brand-mark">B</span>
+          <span className="header-brand-copy"><strong>BURGR LABB</strong><small>BUSINESS WORKSPACE</small></span>
         </button>
-        {sidebarOpen && <div className="nav-label">BUSINESS MODULES</div>}
-        <nav className="nav-list">
+
+        <nav className="top-module-nav" aria-label="Business modules">
+          <button className={`top-module-link ${activeSection === "overview" ? "active" : ""}`} type="button" onClick={() => chooseModule({ id: "overview" }, "Executive Dashboard")}>
+            <LayoutDashboard size={16}/><span>Overview</span>
+          </button>
           {sections.map(section => {
             const Icon = section.icon;
-            const items = submenuConfig[section.id];
+            const items = submenuConfig[section.id] || [];
             const expanded = expandedSection === section.id;
-            return <div className="nav-group" key={section.id}>
-              <button key={section.id} className={`nav-item ${activeSection === section.id ? "active" : ""}`}
-                onClick={() => items ? setExpandedSection(expanded ? "" : section.id) : chooseModule(section, section.groups[0][0])}
-                title={section.title}>
-                <Icon size={19}/>{sidebarOpen && <span>{section.title}</span>}
-              </button>
-              {sidebarOpen && items && expanded && <div className="nav-submenu">
-                {items.map(([label, view]) => <button key={view}
-                  className={`nav-subitem ${activeSection === section.id && activeModule === label ? "active" : ""}`}
-                  onClick={() => chooseSubmodule(section, label, view)}>
-                  {label}
-                </button>)}
-              </div>}
-            </div>;
+            const labels = { sales: "Operations", guests: "Customers", inventory: "Supply", finance: "Finance", people: "Workforce", admin: "Control" };
+            return (
+              <div className="top-module-group" key={section.id}>
+                <button className={`top-module-link ${activeSection === section.id ? "active" : ""} ${expanded ? "expanded" : ""}`} type="button"
+                  aria-expanded={expanded} onClick={() => setExpandedSection(expanded ? "" : section.id)}>
+                  <Icon size={16}/><span>{labels[section.id] || section.title}</span><ChevronDown size={13}/>
+                </button>
+                {expanded && <div className="top-module-dropdown">
+                  <div className="top-dropdown-heading">{labels[section.id] || section.title}</div>
+                  {items.map(([label, view]) => (
+                    <button type="button" key={view} className={`top-dropdown-item ${activeSection === section.id && activeModule === label ? "active" : ""}`}
+                      onClick={() => chooseSubmodule(section, label, view)}>{label}</button>
+                  ))}
+                </div>}
+              </div>
+            );
           })}
         </nav>
-        <div className="sidebar-bottom">
-          <div className="status-dot"/>
-          {sidebarOpen && <span>Fresh project workspace</span>}
-        </div>
-      </aside>
 
-      {!sidebarOpen && <button className="mobile-sidebar-reopen" type="button" onClick={() => setSidebarOpen(true)} aria-label="Open navigation menu"><Menu size={19} /><span>Menu</span></button>}
+        <div className="header-tools">
+          <div className={`global-search ${query ? "has-query" : ""}`}>
+            <Search size={17}/>
+            <input aria-label="Search business modules" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search modules..." />
+            {query.trim() && <button type="button" className="search-clear" onClick={() => setQuery("")} aria-label="Clear search"><X size={15}/></button>}
+            {query.trim() && <div className="global-search-results">
+              {filtered.flatMap(section => section.groups.map(group => ({ section, label: group[0] }))).map(item => (
+                <button type="button" key={item.section.id + item.label} onClick={() => chooseModule(item.section, item.label)}>
+                  <span>{item.label}</span><small>{({ sales: "Operations", guests: "Customers", inventory: "Supply", finance: "Finance", people: "Workforce", admin: "Control" })[item.section.id] || item.section.title}</small>
+                </button>
+              ))}
+              {filtered.every(section => !section.groups.length) && <div className="search-empty">No matching modules</div>}
+            </div>}
+          </div>
+          <button className={`header-menu-button ${menuOpen ? "active" : ""}`} type="button" aria-label="Open all modules menu" aria-expanded={menuOpen} onClick={() => { setMenuOpen(open => !open); setExpandedSection(""); }}>
+            {menuOpen ? <X size={21}/> : <Menu size={22}/>}
+          </button>
+        </div>
+
+        {menuOpen && <div className="header-menu-panel">
+          <div className="header-menu-panel-head"><strong>All business modules</strong><span>Choose a workspace</span></div>
+          <div className="header-menu-grid">
+            <section className="header-menu-section">
+              <button type="button" className={`header-menu-category ${activeSection === "overview" ? "active" : ""}`} onClick={() => chooseModule({ id: "overview" }, "Executive Dashboard")}>
+                <LayoutDashboard size={17}/><span>Overview</span>
+              </button>
+            </section>
+            {sections.map(section => {
+              const Icon = section.icon;
+              const labels = { sales: "Operations", guests: "Customers", inventory: "Supply", finance: "Finance", people: "Workforce", admin: "Control" };
+              return <section className="header-menu-section" key={section.id}>
+                <div className="header-menu-category"><Icon size={17}/><span>{labels[section.id] || section.title}</span></div>
+                {section.groups.map(group => (
+                  <button type="button" className={`header-menu-item ${activeSection === section.id && activeModule === group[0] ? "active" : ""}`} key={group[0]}
+                    onClick={() => chooseModule(section, group[0])}>{group[0]}</button>
+                ))}
+              </section>;
+            })}
+          </div>
+          <div className="header-menu-footer">
+            <span><i className="status-dot"/> Fresh project workspace</span>
+            <button type="button" onClick={() => setTheme(theme === "light" ? "dark" : "light")}>{theme === "light" ? <Moon size={15}/> : <Sun size={15}/>} {theme === "light" ? "Dark theme" : "Light theme"}</button>
+            {installPrompt && <button type="button" onClick={installApp}><ArrowDownToLine size={15}/> Install app</button>}
+          </div>
+        </div>}
+      </header>
+
       <main className="main-area">
-<div className="content">
+        <div className="content">
+          <ModuleErrorBoundary label={`${activeSection} / ${activeModule}`}>
           {activeSection === "overview" ? (
             <ExecutiveDashboard onNavigate={(id, module) => { const section = sections.find(x => x.id === id); if (section) chooseModule(section, module || section.groups[0][0]); }} />
           ) : (
             <>
-              {activeSection === "sales" ? (activeModule === "Point of Sale (POS)" ? <PointOfSale /> : activeModule === "Order Queue & Requests" ? <OrderQueueRequests /> : activeModule === "Kitchen Display (KDS)" ? <KitchenDisplay /> : activeModule === "Prep & Batch Lists" ? <PrepBatchLists /> : activeModule === "Recent Orders & Receipts" ? <RecentOrdersReceipts /> : <OrderQueueRequests />) : activeSection === "guests" ? (activeModule === "Reservations & Waitlist" ? <ReservationsCommandCenter /> : activeModule === "Customers & House Accounts" ? <CustomersCommandCenter /> : activeModule === "Loyalty & Rewards" ? <LoyaltyRewards /> : activeModule === "Promotions & Discounts" ? <PromotionsCommandCenter /> : <GuestExperience initialTab={({ "Tables & Floor Plan":"tables", "Loyalty & Rewards":"loyalty", "Promotions & Discounts":"promotions" })[activeModule] || "tables"} />) : activeSection === "inventory" ? <InventoryHub initialTab={({
+              {activeSection === "sales" ? (activeModule === "Point of Sale (POS)" ? <PointOfSale /> : activeModule === "Order Queue & Requests" ? <OrderQueueRequests /> : activeModule === "Kitchen Display (KDS)" ? <KitchenDisplay /> : activeModule === "Prep & Batch Lists" ? <PrepBatchLists /> : activeModule === "Recent Orders & Receipts" ? <RecentOrdersReceipts /> : <OrderQueueRequests />) : activeSection === "guests" ? (activeModule === "Tables & Floor Plan" ? <TablesFloorPlan /> : activeModule === "Reservations" ? <ReservationsCommandCenter /> : activeModule === "Customers & House Accounts" ? <CustomersCommandCenter /> : activeModule === "Loyalty & Rewards" ? <LoyaltyRewards /> : activeModule === "Promotions & Discounts" ? <PromotionsCommandCenter /> : <GuestExperience initialTab="guests" />) : activeSection === "inventory" ? <InventoryHub initialTab={({
                 "Products & Menu Catalog":"catalog",
                 "Recipes & Costing (BOM)":"recipes",
                 "Inventory & Stocktakes":"stock",
@@ -293,23 +374,20 @@ function App() {
                 "Stock Control":"stock",
                 "Purchasing":"purchasing",
                 "Raw Materials & Recipes":"recipes"
-              })[activeModule] || "catalog"} /> : activeSection === "finance" ? (activeModule === "Cash Management" ? <CashManagementCommandCenter /> : activeModule === "Transactions & Sales Ledger" ? <TransactionsSalesLedgerCommandCenter /> : <FinanceAnalytics initialTab={({
-                "Expenses & Payables":"payables",
-                "Accounting & Tax":"accounting",
-                "Business Report & Performance":"business"
-              })[activeModule] || "ledger"} />) : activeSection === "people" ? <PeopleWorkforce initialTab={({
+              })[activeModule] || "catalog"} /> : activeSection === "finance" ? (activeModule === "Cash Management" ? <CashManagementCommandCenter /> : activeModule === "Transactions & Sales Ledger" ? <TransactionsSalesLedgerCommandCenter /> : activeModule === "Expenses & Payables" ? <ExpensesPayablesCommandCenter /> : activeModule === "Accounting & Tax" ? <AccountingTaxCommandCenter /> : <BusinessReportPerformance />) : activeSection === "people" ? (activeModule === "Staff / Employees" ? <StaffEmployeesCommandCenter /> : activeModule === "Attendance & Timekeeping" ? <AttendanceTimekeepingCommandCenter /> : activeModule === "HR & Payroll" ? <HRPayrollCommandCenter /> : <PeopleWorkforce initialTab={({
                 "Staff / Employees":"staff",
                 "Attendance & Timekeeping":"attendance",
                 "HR & Payroll":"payroll"
-              })[activeModule] || "staff"} /> : activeSection === "admin" && activeModule === "Settings & Hardware" ? <SettingsHardware /> : activeSection === "admin" && activeModule === "Data Management" ? <DataManagement /> : activeSection === "admin" ? <AdminSecurity initialTab={({ "Roles & Permissions (RBAC)":"roles", "Audit Log":"audit", "Settings & Hardware":"settings", "Data Management":"data" })[activeModule] || "roles"} /> : <>
+              })[activeModule] || "staff"} />) : activeSection === "admin" && activeModule === "Settings & Hardware" ? <SettingsHardwareWorkbench /> : activeSection === "admin" && activeModule === "Data Management" ? <DataManagement /> : activeSection === "admin" && activeModule === "Roles & Permissions (RBAC)" ? <RBACCommandCenter /> : activeSection === "admin" && activeModule === "Audit Log" ? <AuditLogForensics /> : activeSection === "admin" ? <AdminSecurity initialTab={({ "Audit Log":"audit", "Settings & Hardware":"settings", "Data Management":"data" })[activeModule] || "audit"} /> : <>
               <div className="module-heading">
                 <div className="eyebrow">{current?.subtitle.toUpperCase()}</div>
                 <h1>{current?.title}</h1>
-                <p className="lead">Select a submenu from the sidebar.</p>
+                <p className="lead">Select a module from the top navigation.</p>
               </div>
               </>}
             </>
           )}
+          </ModuleErrorBoundary>
           <footer className="footer"><span>BURGR LABB · BUSINESS OPERATIONS</span><span>FOUNDATION BUILD · 0.1.0</span></footer>
         </div>
       </main>

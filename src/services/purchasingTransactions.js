@@ -1,5 +1,6 @@
 import { collection, doc, runTransaction, serverTimestamp } from "firebase/firestore";
 const round = n => Number(Number(n || 0).toFixed(4));
+const clean = value => String(value || "").trim();
 
 export async function postGoodsReceipt({db,store,orderId=null,receiptId,lines,actorUid,supplier,direct=false,invoice={},paymentMode="terms",receivedAt=new Date().toISOString(),notes="",attachments=[]}) {
   if(!receiptId||!actorUid||!Array.isArray(lines)||!lines.length) throw new Error("Receipt details are incomplete.");
@@ -73,9 +74,71 @@ export async function recordSupplierPayment({db,store,billId,amount,paymentId,pa
     const [p,b]=await Promise.all([tx.get(paymentRef),tx.get(billRef)]);
     if(p.exists())return {duplicate:true};if(!b.exists())throw new Error("Supplier bill not found.");
     const bill=b.data(),total=Number(bill.amount),paid=Number(bill.paidAmount||0);
+    if(["disputed","pending_approval","draft"].includes(String(bill.status||"").toLowerCase()))throw new Error("A disputed, draft or unapproved bill cannot be paid.");
     if(!Number.isFinite(total)||total<=0||value>total-paid+0.000001)throw new Error("Payment exceeds the bill's outstanding balance.");
     const next=paid+value;tx.update(billRef,{paidAmount:next,balance:Math.max(0,total-next),status:next>=total-0.000001?"paid":"partially_paid",updatedAt:serverTimestamp(),updatedBy:actorUid||null});
     tx.set(paymentRef,{billId,supplierId:bill.supplierId||null,supplierName:bill.supplierName||"",amount:value,paymentDate:paymentDate||null,method:method||"",reference:reference||"",actorUid:actorUid||null,createdAt:serverTimestamp()});
+    const auditRef=doc(collection(db,"stores/"+store+"/auditLogs"));
+    tx.set(auditRef,{entityType:"supplier_bill",entityId:billId,action:"supplier_bill_payment_recorded",actorUid:actorUid||null,details:{paymentId,amount:value,method:method||""},createdAt:serverTimestamp()});
     return {duplicate:false,balance:Math.max(0,total-next)};
   });
+}
+
+
+
+/**
+ * Atomically post a manager-authorized batch of supplier payments from the
+ * recorded back-office safe. Bill balances, payment allocations, the safe
+ * balance, payment-run record and audit event commit together.
+ */
+export async function recordSupplierPaymentBatch({
+  db,store,payments,runId,method="Cash (Back-office Safe)",
+  paymentDate,reference="",actorUid
+}) {
+  if(!clean(actorUid)||!clean(runId)||!Array.isArray(payments)||!payments.length) {
+    throw new Error("A signed-in actor, payment run ID and at least one bill are required.");
+  }
+  if(method!=="Cash (Back-office Safe)") {
+    throw new Error("Batch posting is currently limited to the back-office safe because bank and e-wallet balances are not connected.");
+  }
+  if(payments.length>20) throw new Error("A payment run can contain up to 20 bills.");
+  const base="stores/"+store;
+  const safeRef=doc(db,base+"/finance/safeBalance");
+  const runRef=doc(db,base+"/purchasing/paymentRuns/records/"+runId);
+  const entries=payments.map(p=>{
+    const value=Number(p.amount);
+    if(!clean(p.billId)||!clean(p.paymentId)||!Number.isFinite(value)||value<=0) throw new Error("Every bill needs a valid positive payment allocation.");
+    return {...p,amount:round(value),billRef:doc(db,base+"/purchasing/bills/records/"+p.billId),paymentRef:doc(db,base+"/purchasing/payments/records/"+p.paymentId)};
+  });
+  if(new Set(entries.map(x=>x.billId)).size!==entries.length||new Set(entries.map(x=>x.paymentId)).size!==entries.length) {
+    throw new Error("Duplicate bills or payment IDs are not allowed in one payment run.");
+  }
+  const total=round(entries.reduce((n,p)=>n+p.amount,0));
+  await runTransaction(db,async tx=>{
+    const refs=[safeRef,runRef,...entries.flatMap(p=>[p.billRef,p.paymentRef])];
+    const snaps=await Promise.all(refs.map(ref=>tx.get(ref)));
+    const safe=snaps[0];
+    if(snaps[1].exists()) throw new Error("This payment run was already posted.");
+    const safeAmount=Number(safe.data()?.balance)||0;
+    if(total>safeAmount+0.000001) throw new Error("Insufficient back-office safe balance for this payment run.");
+    const billSnaps=entries.map((_,i)=>snaps[2+i*2]);
+    const paymentSnaps=entries.map((_,i)=>snaps[3+i*2]);
+    entries.forEach((p,i)=>{
+      if(paymentSnaps[i].exists()) throw new Error("A payment reference already exists; refresh before retrying.");
+      if(!billSnaps[i].exists()) throw new Error("A selected supplier bill no longer exists.");
+      const bill=billSnaps[i].data(),balance=Number(bill.balance??(Number(bill.amount||0)-Number(bill.paidAmount||0)));
+      if(["disputed","pending_approval","draft"].includes(String(bill.status||"").toLowerCase())) throw new Error("A disputed, draft or unapproved bill cannot be paid.");
+      if(!Number.isFinite(balance)||balance<=0||p.amount>balance+0.000001) throw new Error("A payment exceeds the latest outstanding bill balance.");
+    });
+    entries.forEach((p,i)=>{
+      const bill=billSnaps[i].data(),paid=Number(bill.paidAmount||0)+p.amount,balance=round(Math.max(0,Number(bill.amount||0)-paid));
+      tx.update(p.billRef,{paidAmount:round(paid),balance,status:balance<=0.009?"paid":"partially_paid",updatedAt:serverTimestamp(),updatedBy:actorUid});
+      tx.set(p.paymentRef,{billId:p.billId,supplierId:bill.supplierId||null,supplierName:bill.supplierName||"",amount:p.amount,paymentDate:paymentDate||null,method,reference:clean(reference),actorUid,paymentRunId:runId,createdAt:serverTimestamp()});
+    });
+    tx.set(safeRef,{balance:round(safeAmount-total),updatedAt:serverTimestamp(),updatedBy:actorUid},{merge:true});
+    tx.set(runRef,{runId,method,paymentDate:paymentDate||null,reference:clean(reference),billIds:entries.map(p=>p.billId),paymentIds:entries.map(p=>p.paymentId),total,status:"posted",actorUid,createdAt:serverTimestamp()});
+    const auditRef=doc(collection(db,base+"/auditLogs"));
+    tx.set(auditRef,{entityType:"supplier_payment_run",entityId:runId,action:"supplier_payment_batch_posted",actorUid,details:{billCount:entries.length,total,method},createdAt:serverTimestamp()});
+  });
+  return {runId,total,count:entries.length};
 }
