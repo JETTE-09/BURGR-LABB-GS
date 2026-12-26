@@ -100,6 +100,7 @@ function buildLedgerTenders(paymentRows) {
     platformOrderId: row.platformOrderId || null,
     terminalId: row.terminalId || null,
     shiftId: row.shiftId || null,
+    cashierId: row.actorUid || row.createdBy || null,
     accountId: null,
     paymentId: row.paymentId
   }));
@@ -107,9 +108,8 @@ function buildLedgerTenders(paymentRows) {
 
 /**
  * Captures one idempotent tender across one or more split checks.
- * All check balances, the parent sale balance and the immutable payment record
- * are committed atomically. Cash-drawer and Sales Ledger posting are intentionally
- * separate follow-up integrations; this transaction never claims those are posted.
+ * All check balances, the parent sale balance, payment history, cash drawer event,
+ * and final immutable Sales Ledger header are committed atomically.
  */
 export async function settlePosSplitCheckPayment({
   db, store, actorUid, orderId, paymentId, allocations, payment,
@@ -324,12 +324,14 @@ export async function settlePosSplitCheckPayment({
       const businessDate = sale.businessDate ||
         (sale.createdAt?.toDate ? sale.createdAt.toDate().toISOString().slice(0, 10) :
           new Date().toISOString().slice(0, 10));
+      const tenderShiftIds = [...new Set(ledgerTenders.map(row => row.shiftId).filter(Boolean))];
+      const tenderTerminalIds = [...new Set(ledgerTenders.map(row => row.terminalId).filter(Boolean))];
       transaction.set(ledgerRef, {
         transactionId: order, sourceSaleId: order,
         ledgerDocumentNumber: "BL-" + String(counter).padStart(8, "0"),
         documentSequence: counter, documentType: "internal_sales_record",
-        terminalId: terminal || ledgerTenders.find(row => row.terminalId)?.terminalId || null,
-        shiftId: shift || ledgerTenders.find(row => row.shiftId)?.shiftId || null,
+        terminalId: tenderTerminalIds.length === 1 ? tenderTerminalIds[0] : null,
+        shiftId: tenderShiftIds.length === 1 ? tenderShiftIds[0] : null,
         zCounter: null, openedAt: sale.createdAt || null, paidAt: now,
         cashierId: actor, serverId: sale.createdBy || null,
         tableId: sale.tableNumber || null, customerId: sale.guestId || null,
