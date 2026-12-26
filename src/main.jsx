@@ -97,8 +97,15 @@ const sections = [
     groups: [
       ["Roles & Permissions (RBAC)", "Cashier", "Kitchen", "Shift supervisor", "Owner permissions"],
       ["Audit Log", "Voids", "Refunds", "Drawer opens", "Price edits", "Manual stock adjustments"],
-      ["Settings & Hardware", "Store profile", "Tax rates", "Receipt printers", "KDS screens", "Cash drawers", "Branch syncing"],
       ["Data Management", "Automated backups", "CSV / Excel imports & exports", "System archiving"]
+    ]
+  },
+  {
+    id: "others", title: "Others", subtitle: "Workspace resources & account", icon: BriefcaseBusiness,
+    groups: [
+      ["Settings", "Store profile", "Preferences", "System configuration"],
+      ["Knowledge Center", "Guides", "Policies", "Operational references"],
+      ["User Details", "Staff profile", "Account information", "Access role"]
     ]
   }
 ];
@@ -246,6 +253,11 @@ function App() {
       ["Audit Log", "audit"],
       ["Settings & Hardware", "settings"],
       ["Data Management", "data"]
+    ],
+    others: [
+      ["Settings", "settings"],
+      ["Knowledge Center", "knowledge"],
+      ["User Details", "user"]
     ]
   };
 
@@ -279,8 +291,7 @@ function App() {
     <div className="app-shell app-shell-topnav">
       <header className="app-header">
         <button className="header-brand" type="button" onClick={() => chooseModule({ id: "overview" }, "Executive Dashboard")} aria-label="BURGR LABB home">
-          <span className="brand-mark">B</span>
-          <span className="header-brand-copy"><strong>BURGR LABB</strong><small>BUSINESS WORKSPACE</small></span>
+          <span className="header-brand-copy"><strong>BURGR LABB</strong></span>
         </button>
 
         <nav className="top-module-nav" aria-label="Business modules">
@@ -290,7 +301,7 @@ function App() {
           {sections.map(section => {
             const Icon = section.icon;
             const expanded = expandedSection === section.id;
-            const labels = { sales: "Operations", guests: "Customers", inventory: "Supply", finance: "Finance", people: "Workforce", admin: "Control" };
+            const labels = { sales: "Operations", guests: "Customers", inventory: "Supply", finance: "Finance", people: "Workforce", admin: "Control", others: "Others" };
             return (
               <div className="top-module-group" key={section.id}>
                 <button className={`top-module-link ${activeSection === section.id ? "active" : ""} ${expanded ? "expanded" : ""}`} type="button"
@@ -387,7 +398,7 @@ function App() {
                 "Staff / Employees":"staff",
                 "Attendance & Timekeeping":"attendance",
                 "HR & Payroll":"payroll"
-              })[activeModule] || "staff"} />) : activeSection === "admin" && activeModule === "Settings & Hardware" ? <SettingsHardwareWorkbench /> : activeSection === "admin" && activeModule === "Data Management" ? <DataManagement /> : activeSection === "admin" && activeModule === "Roles & Permissions (RBAC)" ? <RBACCommandCenter /> : activeSection === "admin" && activeModule === "Audit Log" ? <AuditLogForensics /> : activeSection === "admin" ? <AdminSecurity initialTab={({ "Audit Log":"audit", "Settings & Hardware":"settings", "Data Management":"data" })[activeModule] || "audit"} /> : <>
+              })[activeModule] || "staff"} />) : activeSection === "admin" && activeModule === "Settings & Hardware" ? <SettingsHardwareWorkbench /> : activeSection === "admin" && activeModule === "Data Management" ? <DataManagement /> : activeSection === "admin" && activeModule === "Roles & Permissions (RBAC)" ? <RBACCommandCenter /> : activeSection === "admin" && activeModule === "Audit Log" ? <AuditLogForensics /> : activeSection === "admin" ? <AdminSecurity initialTab={({ "Audit Log":"audit", "Data Management":"data" })[activeModule] || "audit"} /> : activeSection === "others" && activeModule === "Settings" ? <SettingsHardwareWorkbench /> : activeSection === "others" ? <section className="module-heading"><div className="eyebrow">WORKSPACE RESOURCES</div><h1>{activeModule}</h1><p className="lead">{activeModule === "Knowledge Center" ? "Guides, policies, and operational references will be organized here." : "Staff profile and account information will be available here."}</p></section> : <>
               <div className="module-heading">
                 <div className="eyebrow">{current?.subtitle.toUpperCase()}</div>
                 <h1>{current?.title}</h1>
