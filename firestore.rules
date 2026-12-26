@@ -86,6 +86,7 @@ service cloud.firestore {
         && request.resource.data.type == 'receipt_reprint';
       allow update, delete: if false;
     }
+
     match /stores/{storeId}/sales/{orderId}/receiptControls/{controlId} {
       allow read: if permitted(storeId, 'sales', 'read');
       allow create, update: if managerOrOwner(storeId)
@@ -96,6 +97,7 @@ service cloud.firestore {
         && request.resource.data.updatedBy == request.auth.uid;
       allow delete: if false;
     }
+
     match /stores/{storeId}/kitchen/{orderId} {
       allow read: if permitted(storeId, 'kitchen', 'read');
       allow create: if permitted(storeId, 'kitchen', 'write')
