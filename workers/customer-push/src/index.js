@@ -170,6 +170,14 @@ async function sendPush(env, row) {
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(result.errors?.[0] || "OneSignal delivery request failed.");
+  // HTTP 200 can still mean no subscribed recipients. Do not mark that as sent.
+  if (typeof result.id !== "string" || !result.id) {
+    throw new Error(
+      Array.isArray(result.errors) && result.errors.length
+        ? String(result.errors[0])
+        : "OneSignal accepted the request but returned no notification ID; no subscribed recipient was confirmed."
+    );
+  }
   await env.DB.prepare(
     "UPDATE push_outbox SET status='sent', sent_at=?, attempts=attempts+1, last_error=NULL WHERE event_id=?"
   ).bind(Date.now(), row.event_id).run();
@@ -185,7 +193,8 @@ async function queueOrderEvent(request, env) {
   const guestId = field(sale, "guestId");
   if (!guestId) return json({ accepted: true, skipped: "No linked customer profile." });
   const externalId = await guestExternalId(env, guestId);
-  const eventId = `order_completed:${orderId}:${field(sale, "updatedAt") || field(sale, "completedAt") || "completed"}`;
+  // One logical completion event per sales order, independent of later metadata updates.
+  const eventId = `order_completed:${orderId}`;
   const title = "Your BURGR LABB order is complete";
   const orderNumber = field(sale, "orderNumber") || orderId;
   const message = `Order ${String(orderNumber).slice(0, 48)} has been marked completed. Thank you!`;
