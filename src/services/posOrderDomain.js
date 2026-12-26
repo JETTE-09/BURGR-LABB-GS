@@ -2,6 +2,88 @@ const asArray = value => Array.isArray(value) ? value : value == null ? [] : [va
 const optionLabel = option => String(option?.name || option?.label || "").trim();
 const money = value => Number(Number(value).toFixed(2));
 
+
+/**
+ * Calculate the number of sellable menu units from the current inventory snapshot.
+ * Recipe components may be raw materials or prepared sub-recipes; both are consumed
+ * from their own on-hand balance by POS completion. Repeated recipe lines are combined
+ * before calculating availability so stock is never overstated.
+ */
+export function calculatePosProductAvailability(product, inventoryItems = []) {
+  if (product?.outOfStock === true) {
+    return { available: 0, reason: "This menu item has been manually marked 86." };
+  }
+
+  if (product?.stockMode === "stocked") {
+    const stock = Number(product.stockOnHand);
+    if (!Number.isFinite(stock) || stock < 0) {
+      return { available: 0, reason: "Finished-product stock has not been counted." };
+    }
+    const available = Math.floor(stock);
+    return {
+      available,
+      reason: available === 0 ? "No finished-product stock is currently on hand." : ""
+    };
+  }
+
+  const recipe = Array.isArray(product?.recipe) ? product.recipe : [];
+  if (!recipe.length) {
+    return { available: 0, reason: "A valid recipe is required before this item can be ordered." };
+  }
+
+  const inventoryById = new Map(inventoryItems.map(item => [String(item.id), item]));
+  const requirements = new Map();
+  for (const line of recipe) {
+    const ingredientId = String(line?.ingredientId || "").trim();
+    const quantity = Number(line?.quantity);
+    if (!ingredientId || !Number.isFinite(quantity) || quantity <= 0) {
+      return { available: 0, reason: "The recipe contains a missing ingredient or invalid quantity." };
+    }
+    const existing = requirements.get(ingredientId);
+    requirements.set(ingredientId, {
+      quantity: (existing?.quantity || 0) + quantity,
+      name: line.ingredientName || existing?.name || ingredientId
+    });
+  }
+
+  let available = Infinity;
+  let limiting = null;
+  for (const [ingredientId, requirement] of requirements) {
+    const material = inventoryById.get(ingredientId);
+    if (!material || !["raw_material", "sub_recipe"].includes(material.recordType)) {
+      return {
+        available: 0,
+        reason: `Recipe component ${requirement.name} is missing or is not a raw material / prepared sub-recipe.`
+      };
+    }
+    const stock = Number(material.stockOnHand);
+    if (!Number.isFinite(stock) || stock < 0) {
+      return {
+        available: 0,
+        reason: `Stock has not been counted for ${material.name || requirement.name}.`
+      };
+    }
+    const componentLimit = Math.floor(stock / requirement.quantity);
+    if (componentLimit < available) {
+      available = componentLimit;
+      limiting = {
+        name: material.name || requirement.name,
+        stock,
+        required: requirement.quantity,
+        unit: material.unit || ""
+      };
+    }
+  }
+
+  const count = Number.isFinite(available) ? available : 0;
+  return {
+    available: count,
+    reason: count === 0 && limiting
+      ? `Insufficient ${limiting.name}: ${limiting.stock} ${limiting.unit} on hand; ${limiting.required} ${limiting.unit} required per menu item.`
+      : ""
+  };
+}
+
 export function normalizePosLineSelections(product, line = {}) {
   const modifierGroups = Array.isArray(product.modifierGroups) ? product.modifierGroups
     : Array.isArray(product.modifiers) ? product.modifiers : [];
