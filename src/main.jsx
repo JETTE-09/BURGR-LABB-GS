@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { createPortal } from "react-dom";
 import {
   Activity, ArrowDownToLine, BarChart3, Boxes, BriefcaseBusiness, CalendarDays,
   ChefHat, ChevronRight, CircleDollarSign, ClipboardList, Clock3,
@@ -388,7 +389,7 @@ function App({ onSignOut }) {
           </button>
         </div>
 
-        {menuOpen && <button type="button" className="menu-modal-backdrop" aria-label="Close modules menu" onClick={() => setMenuOpen(false)} />}
+        {menuOpen && createPortal(<button type="button" className="menu-modal-backdrop" aria-label="Close modules menu" onClick={() => setMenuOpen(false)} />, document.body)}
         {menuOpen && <div className="header-menu-panel" role="dialog" aria-modal="true" aria-label="Business modules">
           <div className="header-menu-panel-head"><strong>All business modules</strong><span>Choose a workspace</span></div>
           <div className="header-menu-grid">
