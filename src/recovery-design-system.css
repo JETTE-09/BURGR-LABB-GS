@@ -615,3 +615,38 @@ html body .app-shell-topnav .header-brand .header-brand-copy strong {
   font-weight: 800 !important;
   letter-spacing: .4px !important;
 }
+
+
+/* The menu scrim is portaled directly to body so app-shell stacking/paint
+   contexts cannot trap it behind the white workspace. Keep the header/menu
+   above the scrim while darkening and blurring the entire page beneath. */
+html body > button.menu-modal-backdrop {
+  display: block !important;
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: rgba(0, 0, 0, .72) !important;
+  background-color: rgba(0, 0, 0, .72) !important;
+  background-image: none !important;
+  backdrop-filter: blur(8px) !important;
+  -webkit-backdrop-filter: blur(8px) !important;
+  opacity: 1 !important;
+  transform: none !important;
+  z-index: 9999 !important;
+}
+html body .app-shell-topnav > header.app-header {
+  position: relative !important;
+  z-index: 10000 !important;
+}
+html body .app-shell-topnav .header-menu-panel {
+  z-index: 10001 !important;
+  background: #fff !important;
+  background-color: #fff !important;
+  color: #111 !important;
+}
