@@ -190,7 +190,7 @@ function SettingsOnly({ theme, setTheme, density, setDensity }) {
   );
 }
 
-function App({ onSignOut, sessionUser, sessionRole }) {
+function App({ onSignOut, sessionUser, sessionMember, sessionRole }) {
   const [theme, setTheme] = useState(() => localStorage.getItem("burgr-theme") || "light");
   const [density, setDensity] = useState(() => localStorage.getItem("burgr-density") || "comfortable");
   const [activeSection, setActiveSection] = useState(() => readSavedNavigation().section);
@@ -408,9 +408,9 @@ function App({ onSignOut, sessionUser, sessionRole }) {
         {(menuOpen || accountOpen) && createPortal(<button type="button" className="menu-modal-backdrop account-menu-backdrop" aria-label="Close header menu" onClick={() => { setMenuOpen(false); setAccountOpen(false); }} />, document.body)}
         {accountOpen && <div className="account-menu-panel" role="dialog" aria-modal="true" aria-label="Account menu">
           <div className="account-menu-profile">
-            <div className="account-menu-avatar">{(sessionUser?.displayName || sessionUser?.email || "U").trim().charAt(0).toUpperCase()}</div>
+            <div className="account-menu-avatar">{(sessionMember?.name || sessionMember?.fullName || sessionMember?.displayName || sessionUser?.displayName || sessionUser?.email || "U").trim().charAt(0).toUpperCase()}</div>
             <div className="account-menu-identity">
-              <strong>{sessionUser?.displayName || sessionUser?.email?.split("@")[0] || "User"}</strong>
+              <strong>{sessionMember?.name || sessionMember?.fullName || sessionMember?.displayName || sessionUser?.displayName || sessionUser?.email?.split("@")[0] || "User"}</strong>
               <span>{sessionRole || "Staff"}</span>
               <small>{sessionUser?.email || "Email unavailable"}</small>
             </div>
