@@ -12,3 +12,5 @@
 .cf-record p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;color:var(--text-primary,#302a24)}
 .cf-record-meta{font-size:11px;color:var(--text-secondary,#766d64)}
 @media(max-width:640px){.cf-form{grid-template-columns:minmax(0,1fr)}.cf-wide{grid-column:auto}}
+
+.cc-push-link{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px;border-bottom:1px solid var(--cc-border,#ded8d0);background:#fff}.cc-push-link input{flex:1;min-width:0;padding:7px;border:1px solid #ded8d0;border-radius:6px;font-size:11px}.cc-push-link button{display:inline-flex;align-items:center;justify-content:center;padding:7px 10px;border:1px solid #ded8d0;border-radius:6px;background:#f2f1ef;color:#302b26}.cc-push-link small{flex-basis:100%;color:#756b60;font-size:10px}
