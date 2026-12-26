@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizePosLineSelections, validatePosCheckAllocations } from "../src/services/posOrderDomain.js";
+import { normalizePosLineSelections, validatePosCheckAllocations, calculatePosProductAvailability } from "../src/services/posOrderDomain.js";
 
 test("modifier groups support bounded multi-select choices with server-authoritative prices", () => {
   const result = normalizePosLineSelections({
@@ -200,4 +200,56 @@ test("split-check payment planning rejects corrupt existing paid balances", () =
   assert.throws(() => buildPosCheckPaymentPlan(
     [{ checkId: "A", total: 50, paidAmount: 51 }]
   ), /invalid existing paid amount/);
+});
+
+
+test("POS availability includes prepared sub-recipe stock and aggregates duplicate recipe lines", () => {
+  const result = calculatePosProductAvailability({
+    stockMode: "made_to_order",
+    recipe: [
+      { ingredientId: "patty-batch", ingredientName: "Prepared patties", quantity: 1 },
+      { ingredientId: "patty-batch", ingredientName: "Prepared patties", quantity: 0.5 },
+      { ingredientId: "bun", ingredientName: "Buns", quantity: 1 }
+    ]
+  }, [
+    { id: "patty-batch", recordType: "sub_recipe", stockOnHand: 9, unit: "pcs" },
+    { id: "bun", recordType: "raw_material", stockOnHand: 20, unit: "pcs" }
+  ]);
+  assert.equal(result.available, 6);
+  assert.equal(result.reason, "");
+});
+
+test("POS availability reports the limiting ingredient when stock is exhausted", () => {
+  const result = calculatePosProductAvailability({
+    stockMode: "made_to_order",
+    recipe: [{ ingredientId: "lettuce", ingredientName: "Lettuce", quantity: 0.05 }]
+  }, [{ id: "lettuce", recordType: "raw_material", stockOnHand: 0, unit: "kg" }]);
+  assert.equal(result.available, 0);
+  assert.match(result.reason, /Insufficient Lettuce/);
+});
+
+test("POS availability fails closed for missing recipes, invalid components and uncounted stock", () => {
+  assert.equal(calculatePosProductAvailability({ stockMode: "made_to_order", recipe: [] }, []).available, 0);
+  assert.equal(calculatePosProductAvailability({
+    stockMode: "made_to_order", recipe: [{ ingredientId: "missing", quantity: 1 }]
+  }, []).available, 0);
+  const uncounted = calculatePosProductAvailability({
+    stockMode: "made_to_order", recipe: [{ ingredientId: "x", quantity: 1 }]
+  }, [{ id: "x", recordType: "raw_material", stockOnHand: null }]);
+  assert.equal(uncounted.available, 0);
+  assert.match(uncounted.reason, /Stock has not been counted/);
+});
+
+test("POS availability respects manual 86 flags and finished-product stock", () => {
+  assert.equal(calculatePosProductAvailability({
+    outOfStock: true, stockMode: "stocked", stockOnHand: 20
+  }, []).available, 0);
+  assert.equal(calculatePosProductAvailability({
+    stockMode: "stocked", stockOnHand: 3.8
+  }, []).available, 3);
+  const uncountedFinished = calculatePosProductAvailability({
+    stockMode: "stocked", stockOnHand: null
+  }, []);
+  assert.equal(uncountedFinished.available, 0);
+  assert.match(uncountedFinished.reason, /has not been counted/);
 });
