@@ -221,9 +221,15 @@ OneSignalDeferred.push(async function(OneSignal){
 button.addEventListener("click",async()=>{
  button.disabled=true;
  try{
-  await OneSignal.Notifications.requestPermission();
-  if(!OneSignal.Notifications.permission)throw new Error("Notification permission was not granted. No subscription was created.");
+  const requestGranted=await OneSignal.Notifications.requestPermission();
+  const nativePermission=window.Notification?window.Notification.permission:"unsupported";
+  const sdkNativePermission=OneSignal.Notifications.permissionNative||"unknown";
+  const pushSupported=OneSignal.Notifications.isPushSupported();
+  if(!(requestGranted||OneSignal.Notifications.permission||nativePermission==="granted")){
+   throw new Error("Permission diagnostic — browser: "+nativePermission+"; OneSignal: "+sdkNativePermission+"; push supported: "+pushSupported+". No subscription was created.");
+  }
   await OneSignal.login(externalId);
+  await OneSignal.User.PushSubscription.optIn();
   const started=Date.now();let subscribed=false;
   while(Date.now()-started<12000){const id=OneSignal.User.PushSubscription.id;if(id){subscribed=true;break;}await new Promise(resolve=>setTimeout(resolve,400));}
   if(!subscribed)throw new Error("The browser did not confirm a push subscription. Please try again.");
