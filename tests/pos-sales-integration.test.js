@@ -2,7 +2,7 @@ import { before, after, test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
-import { collection, doc, getDoc, onSnapshot, setDoc } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, onSnapshot, setDoc } from "firebase/firestore";
 import { createPosOrderTransaction } from "../src/services/posOrderTransactions.js";
 import { updateOrderStatusTransaction } from "../src/services/orderTransactions.js";
 import { buildGuestPurchaseHistory } from "../src/services/guestPurchaseHistory.js";
@@ -355,6 +355,15 @@ test("POS captures a tender atomically with the Sales and Kitchen order", async 
   assert.equal(ledger.tenders[0].referenceNumber, "GC-POS-001");
   assert.equal(ledger.shiftId, "pos-wallet-shift");
   assert.equal(ledger.terminalId, "tablet-register-02");
+  assert.equal(ledger.amountDue, sales.total);
+  assert.equal(ledger.netSales, sales.total);
+  assert.equal(ledger.cashierId, "cashier");
+  assert.equal(ledger.sourceModule, "pos");
+  assert.equal(ledger.tenders.length, 1);
+  assert.equal(ledger.tenders[0].amount, payment.amountApplied);
+  assert.equal(ledger.tenderTotal, payment.amountApplied);
+  const shift = (await getDoc(doc(db, `stores/${store}/finance/cashSessions/records/pos-wallet-shift`))).data();
+  assert.equal(shift.cashSales || 0, 0, "non-cash tender must not increase drawer cash sales");
   await env.withSecurityRulesDisabled(async context => {
     await setDoc(doc(context.firestore(), `stores/${store}/finance/cashSessions/records/pos-wallet-shift`), { status: "closed" }, { merge: true });
   });
@@ -476,3 +485,68 @@ test("completed POS orders appear once in the linked guest purchase history", as
   assert.equal(history[guestId].latestOrders[0].orderNumber, sale.orderNumber);
 });
 
+
+
+test("paid POS reconciliation links one captured payment, one ledger tender and the correct cash drawer", async () => {
+  const productId = await fixture({ price: 125 });
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), `stores/${store}/finance/cashSessions/records/reconcile-shift`), {
+      cashierUid: "cashier", cashierName: "Cashier", terminalId: "reconcile-register",
+      status: "open", cashSales: 0, businessDate: "2026-12-26"
+    });
+  });
+
+  const db = env.authenticatedContext("cashier").firestore();
+  const result = await createPosOrderTransaction({
+    db, store, actorUid: "cashier", channel: "Takeout",
+    cart: [{ id: productId, quantity: 1 }],
+    payment: { type: "cash", amount: 200 }
+  });
+
+  const saleRef = doc(db, `stores/${store}/sales/${result.orderId}`);
+  const sale = (await getDoc(saleRef)).data();
+  const payments = await getDocs(collection(db, `stores/${store}/sales/${result.orderId}/payments`));
+  const payment = payments.docs[0]?.data();
+  const kitchen = (await getDoc(doc(db, `stores/${store}/kitchen/${result.orderId}`))).data();
+  const shift = (await getDoc(doc(db, `stores/${store}/finance/cashSessions/records/reconcile-shift`))).data();
+  let ledger;
+  await env.withSecurityRulesDisabled(async context => {
+    ledger = (await getDoc(doc(context.firestore(), `stores/${store}/finance/salesLedger/records/${result.orderId}`))).data();
+  });
+
+  assert.equal(payments.size, 1, "one POS checkout must create exactly one payment record");
+  assert.equal(sale.paymentStatus, "paid");
+  assert.equal(sale.paidAmount, sale.total);
+  assert.equal(sale.balanceDue, 0);
+  assert.equal(sale.lastPaymentId, payments.docs[0].id);
+  assert.equal(payment.paymentId, sale.lastPaymentId);
+  assert.equal(payment.salesOrderId, result.orderId);
+  assert.equal(payment.orderNumber, sale.orderNumber);
+  assert.equal(payment.status, "captured");
+  assert.equal(payment.type, "cash");
+  assert.equal(payment.amountTendered, 200);
+  assert.equal(payment.amountApplied, sale.total);
+  assert.equal(payment.changeDue, 200 - sale.total);
+  assert.equal(kitchen.salesOrderId, result.orderId);
+  assert.equal(kitchen.paymentStatus, sale.paymentStatus);
+  assert.equal(kitchen.paidAmount, sale.paidAmount);
+  assert.equal(ledger.sourceSaleId, result.orderId);
+  assert.equal(ledger.transactionId, result.orderId);
+  assert.equal(ledger.status, "completed");
+  assert.equal(ledger.amountDue, sale.total);
+  assert.equal(ledger.netSales, sale.total);
+  assert.equal(ledger.tenderTotal, sale.total);
+  assert.equal(ledger.grossTender, sale.total);
+  assert.equal(ledger.tenders.length, 1);
+  assert.equal(ledger.tenders[0].type, "cash");
+  assert.equal(ledger.tenders[0].amount, payment.amountApplied);
+  assert.equal(ledger.shiftId, "reconcile-shift");
+  assert.equal(ledger.terminalId, "reconcile-register");
+  assert.equal(shift.cashSales, sale.total);
+  assert.equal(shift.lastPosSaleId, result.orderId);
+  assert.equal(result.changeDue, payment.changeDue);
+
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), `stores/${store}/finance/cashSessions/records/reconcile-shift`), { status: "closed" }, { merge: true });
+  });
+});
