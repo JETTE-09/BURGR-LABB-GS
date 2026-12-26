@@ -78,5 +78,5 @@ export default function AuthGate({ children }) {
     </div>
   );
 
-  return cloneElement(children, { onSignOut: () => signOut(auth), sessionUser: user, sessionRole: member.role || "Staff" });
+  return cloneElement(children, { onSignOut: () => signOut(auth), sessionUser: user, sessionMember: member, sessionRole: member.role || "Staff" });
 }
