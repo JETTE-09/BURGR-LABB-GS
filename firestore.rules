@@ -229,16 +229,26 @@ service cloud.firestore {
 
     function cashierPaymentCreate(storeId, orderId, paymentId) {
       let salesPath = /databases/$(database)/documents/stores/$(storeId)/sales/$(orderId);
-      return cashierMember(storeId)
+      let saleAfter = getAfter(salesPath).data;
+      return permitted(storeId, 'sales', 'write')
         && request.resource.data.paymentId == paymentId
         && request.resource.data.salesOrderId == orderId
         && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.sourceModule == 'pos'
         && request.resource.data.status == 'captured'
+        && request.resource.data.type in ['cash', 'card', 'gcash', 'maya', 'qrph', 'grabfood', 'foodpanda']
+        && request.resource.data.amountTendered is number
         && request.resource.data.amountApplied is number
         && request.resource.data.amountApplied > 0
-        && getAfter(salesPath).data.paymentStatus == 'paid'
-        && getAfter(salesPath).data.lastPaymentId == paymentId
-        && getAfter(salesPath).data.paidAmount == request.resource.data.amountApplied;
+        && request.resource.data.amountTendered >= request.resource.data.amountApplied
+        && request.resource.data.changeDue is number
+        && request.resource.data.changeDue == request.resource.data.amountTendered - request.resource.data.amountApplied
+        && saleAfter.createdBy == request.auth.uid
+        && saleAfter.actorUid == request.auth.uid
+        && saleAfter.sourceModule == 'pos'
+        && saleAfter.paymentStatus == 'paid'
+        && saleAfter.lastPaymentId == paymentId
+        && saleAfter.paidAmount == request.resource.data.amountApplied;
     }
 
     function cashierOrderStatusUpdate(storeId, orderId) {
