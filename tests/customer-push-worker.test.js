@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker, {
-  oneSignalIdempotencyKey, retryPending, subscribePage
+  oneSignalIdempotencyKey, retryPending, sendPush, subscribePage
 } from "../workers/customer-push/src/index.js";
 
 class FakeStatement {
@@ -255,6 +255,46 @@ test("revocation suppresses queued retries and later completed-order events", as
     assert.equal(notifications.length, 0);
     assert.ok(DB.pairings.get(hash).claimed_at);
   } finally { restore(); }
+});
+
+test("a revocation observed at the final pre-send check suppresses the provider request", async () => {
+  const DB = new FakeDB();
+  const row = {
+    event_id: "order_completed:revoked-during-queue",
+    guest_external_id: "guest_external_test",
+    title: "Order complete",
+    body: "Thank you",
+    status: "pending",
+    attempts: 0
+  };
+  DB.consents.set(row.guest_external_id, { consent_status: "opted_in" });
+  DB.outbox.set(row.event_id, { ...row, created_at: 1, sent_at: null, last_error: null });
+  const prepare = DB.prepare.bind(DB);
+  let consentReads = 0;
+  DB.prepare = sql => {
+    const statement = prepare(sql);
+    if (!sql.includes("SELECT consent_status FROM customer_consents")) return statement;
+    return {
+      bind(...values) {
+        statement.bind(...values);
+        return {
+          async first() {
+            consentReads++;
+            return { consent_status: consentReads === 1 ? "opted_in" : "revoked" };
+          }
+        };
+      }
+    };
+  };
+  const original = globalThis.fetch;
+  let sends = 0;
+  globalThis.fetch = async () => { sends++; return jsonResponse({ id: "must-not-send" }); };
+  try {
+    await sendPush(env(DB), row);
+    assert.equal(consentReads, 2);
+    assert.equal(sends, 0);
+    assert.equal(DB.outbox.get(row.event_id).status, "skipped");
+  } finally { globalThis.fetch = original; }
 });
 
 test("permission denial cannot claim the opt-in token or record consent", async () => {
