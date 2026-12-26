@@ -492,6 +492,7 @@ export async function createPosOrderTransaction({
       if (cashShiftRef && cashShiftSnapshot) {
         transaction.update(cashShiftRef, {
           cashSales: roundMoney((Number(cashShiftSnapshot.data().cashSales) || 0) + tenderAmount),
+          lastPosSaleId: salesRef.id,
           updatedAt: now,
           updatedBy: actor
         });
