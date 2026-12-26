@@ -235,7 +235,7 @@
 .sk-pos-product b{font-size:14px}
 .sk-pos-product span{font-size:10px;color:#78837b}
 .sk-pos-product i{font-style:normal;font-size:9px;color:#4c7258}
-.sk-pos-product.unavailable{opacity:.5;filter:grayscale(1)}
+.sk-pos-product.unavailable{opacity:.82;filter:grayscale(.55);border-style:dashed;cursor:pointer}
 .sk-pos-ongoing{margin-top:auto;border-top:1px solid #e8ece9;padding-top:10px}
 .sk-pos-ongoing h3{font-size:12px;margin:0}
 .sk-pos-ongoing>div:first-child button{border:0;background:transparent;color:#486b52;font-size:10px;font-weight:750}
