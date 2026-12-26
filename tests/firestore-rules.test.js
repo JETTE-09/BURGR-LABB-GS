@@ -366,7 +366,7 @@ test('identity owner can read their own suspended website access record without 
   }).firestore();
   const own = doc(employeeDb, `stores/${store}/websiteAccess/manager`);
   await env.withSecurityRulesDisabled(async ctx => {
-    await setDoc(own, {
+    await setDoc(doc(ctx.firestore(), `stores/${store}/websiteAccess/manager`), {
       accountType: 'customer',
       status: 'suspended',
       email: 'manager@example.com'
