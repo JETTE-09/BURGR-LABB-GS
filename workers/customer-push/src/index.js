@@ -174,7 +174,7 @@ async function sendPush(env, row) {
     "SELECT consent_status FROM customer_consents WHERE guest_external_id = ?"
   ).bind(row.guest_external_id).first();
   if (consent?.consent_status !== "opted_in") {
-    await env.DB.prepare("UPDATE push_outbox SET status='skipped' WHERE event_id=?")
+    await env.DB.prepare("UPDATE push_outbox SET status='skipped' WHERE event_id=? AND status='pending'")
       .bind(row.event_id).run();
     return;
   }
@@ -204,7 +204,7 @@ async function sendPush(env, row) {
     );
   }
   await env.DB.prepare(
-    "UPDATE push_outbox SET status='sent', sent_at=?, attempts=attempts+1, last_error=NULL WHERE event_id=?"
+    "UPDATE push_outbox SET status='sent', sent_at=?, attempts=attempts+1, last_error=NULL WHERE event_id=? AND status='pending'"
   ).bind(Date.now(), row.event_id).run();
 }
 async function queueOrderEvent(request, env) {
@@ -299,6 +299,11 @@ async function revokeConsent(request, env) {
   await env.DB.prepare(
     "INSERT INTO customer_consents(guest_external_id,consent_status,revoked_at,customer_origin,updated_at) VALUES(?,'revoked',?,?,?) ON CONFLICT(guest_external_id) DO UPDATE SET consent_status='revoked',revoked_at=excluded.revoked_at,updated_at=excluded.updated_at"
   ).bind(row.guest_external_id, now, env.CUSTOMER_ORIGIN, now).run();
+  // Revoke is authoritative on the server: immediately suppress every queued
+  // event for this customer. A delivery already in flight cannot be recalled.
+  await env.DB.prepare(
+    "UPDATE push_outbox SET status='skipped',last_error='Consent revoked before delivery' WHERE guest_external_id=? AND status='pending'"
+  ).bind(row.guest_external_id).run();
   return json({ consent: "revoked" });
 }
 function subscribePage(env) {
@@ -326,12 +331,25 @@ button.addEventListener("click",async()=>{
  button.disabled=true;
  try{
   say("Step 1 of 4: Checking browser notification permission…");
-  const requestGranted=await withTimeout(OneSignal.Notifications.requestPermission(),"Browser permission request",30000);
   const nativePermission=window.Notification?window.Notification.permission:"unsupported";
   const sdkNativePermission=OneSignal.Notifications.permissionNative||"unknown";
   const pushSupported=OneSignal.Notifications.isPushSupported();
-  if(!(requestGranted||OneSignal.Notifications.permission||nativePermission==="granted")){
-   throw new Error("Permission diagnostic — browser: "+nativePermission+"; OneSignal: "+sdkNativePermission+"; push supported: "+pushSupported+". No subscription was created.");
+  if(nativePermission==="denied"){
+   button.disabled=true;
+   throw new Error("Notifications are blocked for this site in your browser. No subscription or consent was created. To opt in later, allow notifications for this site in Chrome settings, then reload this link.");
+  }
+  if(!pushSupported||nativePermission==="unsupported"){
+   button.disabled=true;
+   throw new Error("This browser or device does not support Web Push notifications. No subscription or consent was created.");
+  }
+  const requestGranted=nativePermission==="granted"||
+   await withTimeout(OneSignal.Notifications.requestPermission(),"Browser permission request",30000);
+  const permissionAfterRequest=window.Notification?window.Notification.permission:"unsupported";
+  if(!(requestGranted||OneSignal.Notifications.permission||permissionAfterRequest==="granted")){
+   if(permissionAfterRequest==="denied")button.disabled=true;
+   throw new Error(permissionAfterRequest==="denied"
+    ? "Notifications were blocked in the browser. No subscription or consent was created. Allow notifications for this site in Chrome settings, then reload this link."
+    : "Notification permission was not granted. No subscription or consent was created. You can choose Enable order updates again if you change your mind.");
   }
   say("Step 2 of 4: Linking this browser to your customer profile…");
   await withTimeout(OneSignal.login(externalId),"OneSignal customer linking");
@@ -350,18 +368,25 @@ button.addEventListener("click",async()=>{
   say("You're subscribed to BURGR LABB order updates. You can turn them off at any time.");
   stop.hidden=false;
  }catch(error){
+  const permission=window.Notification?window.Notification.permission:"unsupported";
+  if(permission==="denied")button.disabled=true;
   say(error.message||"Subscription could not be completed. Reload the page and try again.");
-  button.disabled=false;
+  if(permission!=="denied")button.disabled=false;
  }
 });
 stop.addEventListener("click",async()=>{
  stop.disabled=true;
  try{
-  await OneSignal.User.PushSubscription.optOut();
+  // Revoke server-side first so an SDK/browser failure cannot leave consent active.
   const response=await fetch("${apiOrigin}/api/revoke",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token})});
   const data=await response.json();if(!response.ok)throw new Error(data.error||"Consent could not be revoked.");
-  say("Order update notifications are turned off. You can also manage browser permissions in your device settings.");
   stop.hidden=true;
+  try{
+   await OneSignal.User.PushSubscription.optOut();
+   say("Order update notifications are turned off. You can also manage browser permissions in your device settings.");
+  }catch(_error){
+   say("Order update messages are disabled for your customer profile. To remove this browser subscription too, turn off notifications for this site in your browser settings.");
+  }
  }catch(error){say(error.message||"Unable to turn off notifications.");stop.disabled=false;}
 });
 </script></body></html>`;
@@ -415,6 +440,7 @@ async function retryPending(env) {
     }
   }
 }
+export { handle, oneSignalIdempotencyKey, retryPending, sendPush, subscribePage };
 export default {
   fetch(request, env) { return handle(request, env); },
   scheduled(_event, env, ctx) { ctx.waitUntil(retryPending(env)); }
