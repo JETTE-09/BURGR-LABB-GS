@@ -83,7 +83,7 @@ function normalizePosCheckAllocations(orderLines, allocations) {
 
   const expected = new Map();
   for (const line of orderLines) {
-    const lineId = String(line?.id || line?.productId || "").trim();
+    const lineId = String(line?.lineId || line?.id || line?.productId || "").trim();
     const quantity = Number(line?.quantity);
     if (!lineId || !Number.isInteger(quantity) || quantity <= 0) {
       throw new Error("The original order contains an invalid line for split checks.");
@@ -138,7 +138,7 @@ export function validatePosCheckAllocations(orderLines, allocations) {
 export function buildPosSplitCheckPlan(orderLines, allocations, discountAmount = 0) {
   const normalized = normalizePosCheckAllocations(orderLines, allocations);
   const linesById = new Map(orderLines.map(line => [
-    String(line.id || line.productId || "").trim(), line
+    String(line.lineId || line.id || line.productId || "").trim(), line
   ]));
   const checkSubtotals = new Map(normalized.checkIds.map(id => [id, 0]));
 
