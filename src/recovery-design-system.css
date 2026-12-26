@@ -496,3 +496,21 @@ select, textarea {
   outline-color: var(--color-blue) !important;
 }
 ::selection { background: var(--color-blue-soft) !important; color: var(--text) !important; }
+
+
+/* Final shell overrides: transparent area around the menu and translucent menu surface. */
+.app-shell-topnav .menu-modal-backdrop {
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.app-shell-topnav .header-menu-panel {
+  background: rgba(255,255,255,.82) !important;
+  background-color: rgba(255,255,255,.82) !important;
+  backdrop-filter: blur(14px) saturate(125%) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(125%) !important;
+}
+:root[data-theme="dark"] .app-shell-topnav .header-menu-panel {
+  background: rgba(24,38,49,.84) !important;
+  background-color: rgba(24,38,49,.84) !important;
+}
