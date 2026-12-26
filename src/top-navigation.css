@@ -1,0 +1,255 @@
+/* BURGR LABB — full-width top navigation shell */
+.app-shell-topnav{display:flex;flex-direction:column;min-height:100vh}
+.app-shell-topnav .app-header{position:sticky;top:0;z-index:40;display:flex;align-items:center;gap:clamp(12px,1.5vw,24px);width:100%;min-height:76px;padding:10px clamp(14px,2vw,30px);background:#fff;color:#30271f;border-bottom:1px solid #e7e2dc;box-shadow:0 2px 12px rgba(40,30,22,.045)}
+.app-shell-topnav .header-brand{display:flex;align-items:center;gap:10px;flex:0 0 auto;padding:0;border:0;background:transparent;color:#30271f;text-align:left;cursor:pointer}
+.app-shell-topnav .brand-mark{width:40px;height:40px;flex:0 0 40px;border-radius:11px;background:linear-gradient(145deg,#e2c47e,#9b702e);color:#201a11;display:grid;place-items:center;font-size:24px;font-weight:800}
+.app-shell-topnav .header-brand-copy{display:flex;flex-direction:column;gap:3px;white-space:nowrap}
+.app-shell-topnav .header-brand-copy strong{font-size:13px;letter-spacing:1.2px;font-weight:800}
+.app-shell-topnav .header-brand-copy small{font-size:8px;letter-spacing:1.35px;color:#8b8178;font-weight:700}
+.app-shell-topnav .top-module-nav{display:flex;align-items:center;gap:3px;flex:1 1 auto;min-width:0;overflow:visible}
+.app-shell-topnav .top-module-link{display:flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:0 9px;border:1px solid transparent;border-radius:8px;background:transparent;color:#61574e;font-size:11px;font-weight:700;white-space:nowrap;cursor:pointer}
+.app-shell-topnav .top-module-link:hover,.app-shell-topnav .top-module-link{position:relative}
+.app-shell-topnav .top-module-link.expanded{background:#f5f2ee;color:#46372c}
+.app-shell-topnav .top-module-link.active{background:#f0e9e2;border-color:#e3d7cc;color:#723e31}
+.app-shell-topnav .top-module-group{position:relative;flex:0 0 auto}
+.app-shell-topnav .top-module-dropdown{position:absolute;top:calc(100% + 9px);left:0;z-index:55;display:flex;flex-direction:column;gap:3px;width:245px;max-height:min(70vh,520px);overflow:auto;padding:9px;border:1px solid #e7e0d8;border-radius:11px;background:#fff;box-shadow:0 16px 40px rgba(40,30,22,.16)}
+.app-shell-topnav .top-dropdown-heading{padding:7px 9px 9px;color:#8b8178;font-size:9px;font-weight:800;letter-spacing:1px;text-transform:uppercase;border-bottom:1px solid #eee9e4;margin-bottom:3px}
+.app-shell-topnav .top-dropdown-item{width:100%;padding:9px 10px;border:0;border-radius:7px;background:transparent;color:#51463d;text-align:left;font-size:11px;font-weight:600;cursor:pointer}
+.app-shell-topnav .top-dropdown-item:hover,.app-shell-topnav .top-dropdown-item.active{background:#f3eee9;color:#723e31}
+.app-shell-topnav .header-tools{display:flex;align-items:center;gap:8px;flex:0 0 auto}
+.app-shell-topnav .global-search{position:relative;display:flex;align-items:center;gap:8px;width:clamp(150px,16vw,230px);height:38px;padding:0 10px;border:1px solid #e5dfd8;border-radius:9px;background:#faf9f7;color:#8b8178}
+.app-shell-topnav .global-search:focus-within{border-color:#b99b83;box-shadow:0 0 0 3px rgba(166,117,100,.12)}
+.app-shell-topnav .global-search input{width:100%;min-width:0;height:100%;min-height:0;padding:0;border:0;outline:0;background:transparent;color:#30271f;font-size:11px}
+.app-shell-topnav .global-search input::placeholder{color:#9a9188}
+.app-shell-topnav .search-clear{display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:transparent;color:#786d63;cursor:pointer}
+.app-shell-topnav .global-search-results{position:absolute;top:calc(100% + 8px);left:0;right:0;z-index:60;display:flex;flex-direction:column;max-height:340px;overflow:auto;padding:6px;border:1px solid #e7e0d8;border-radius:10px;background:#fff;box-shadow:0 14px 32px rgba(40,30,22,.16)}
+.app-shell-topnav .global-search-results button{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:9px;border:0;border-radius:7px;background:transparent;color:#40352d;text-align:left;font-size:10px;font-weight:650;cursor:pointer}
+.app-shell-topnav .global-search-results button:hover{background:#f4f0eb}
+.app-shell-topnav .global-search-results small{color:#92877d;font-size:9px;white-space:nowrap}
+.app-shell-topnav .search-empty{padding:12px;color:#8b8178;font-size:10px}
+.app-shell-topnav .header-menu-button{display:grid;place-items:center;width:40px;height:40px;padding:0;border:1px solid #e7e0d8;border-radius:9px;background:#fff;color:#51463d;cursor:pointer}
+.app-shell-topnav .header-menu-button:hover,.app-shell-topnav .header-menu-button.active{background:#f3eee9;border-color:#d9c9bb;color:#723e31}
+.app-shell-topnav .header-menu-panel{position:absolute;top:calc(100% + 1px);right:clamp(10px,2vw,28px);z-index:50;width:min(920px,calc(100vw - 24px));max-height:calc(100vh - 90px);overflow:auto;padding:17px;border:1px solid #e7e0d8;border-radius:0 0 14px 14px;background:#fff;color:#30271f;box-shadow:0 18px 42px rgba(40,30,22,.17)}
+.app-shell-topnav .header-menu-panel-head{display:flex;align-items:baseline;gap:10px;padding:0 2px 12px;border-bottom:1px solid #eee9e4}
+.app-shell-topnav .header-menu-panel-head strong{font-size:13px}
+.app-shell-topnav .header-menu-panel-head span{color:#92877d;font-size:10px}
+.app-shell-topnav .header-menu-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 18px;padding:14px 0}
+.app-shell-topnav .header-menu-section{display:flex;flex-direction:column;align-items:stretch;gap:3px;min-width:0}
+.app-shell-topnav .header-menu-category{display:flex;align-items:center;gap:7px;padding:7px 8px;border:0;border-radius:7px;background:transparent;color:#493b31;font-size:11px;font-weight:800;text-align:left}
+.app-shell-topnav button.header-menu-category{cursor:pointer}
+.app-shell-topnav .header-menu-category.active{background:#f0e9e2;color:#723e31}
+.app-shell-topnav .header-menu-item{padding:7px 8px;border:0;border-radius:6px;background:transparent;color:#756a60;text-align:left;font-size:10px;font-weight:550;cursor:pointer}
+.app-shell-topnav .header-menu-item:hover,.app-shell-topnav .header-menu-item.active{background:#f5f1ed;color:#723e31}
+.app-shell-topnav .header-menu-footer{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding-top:11px;border-top:1px solid #eee9e4}
+.app-shell-topnav .header-menu-footer>span{display:flex;align-items:center;gap:7px;margin-right:auto;color:#82776d;font-size:9px}
+.app-shell-topnav .header-menu-footer .status-dot{width:7px;height:7px;box-shadow:none}
+.app-shell-topnav .header-menu-footer button{display:flex;align-items:center;gap:6px;min-height:32px;padding:6px 9px;border:1px solid #e7e0d8;border-radius:7px;background:#fff;color:#5b5047;font-size:10px;font-weight:650;cursor:pointer}
+.app-shell-topnav .main-area{width:100%;min-width:0;flex:1}
+.app-shell-topnav .content{width:100%;max-width:1600px;margin:0 auto}
+.app-shell-topnav .footer{margin-top:26px}
+@media(max-width:1320px){
+ .app-shell-topnav .app-header{flex-wrap:wrap;gap:8px 14px;padding:9px 16px}
+ .app-shell-topnav .header-brand{min-width:180px}
+ .app-shell-topnav .top-module-nav{order:3;flex:1 1 100%;overflow-x:auto;overflow-y:visible;padding:2px 0 3px;scrollbar-width:thin}
+ .app-shell-topnav .header-tools{margin-left:auto}
+ .app-shell-topnav .top-module-nav .top-module-link{min-height:36px}
+}
+@media(max-width:720px){
+ .app-shell-topnav .app-header{position:sticky;gap:8px;padding:8px 11px}
+ .app-shell-topnav .header-brand{min-width:0;flex:1}
+ .app-shell-topnav .brand-mark{width:36px;height:36px;flex-basis:36px}
+ .app-shell-topnav .header-brand-copy strong{font-size:12px}
+ .app-shell-topnav .header-tools{gap:6px}
+ .app-shell-topnav .global-search{width:min(36vw,180px);height:36px}
+ .app-shell-topnav .global-search input{font-size:10px}
+ .app-shell-topnav .header-menu-button{width:37px;height:37px}
+ .app-shell-topnav .top-module-nav{gap:2px}
+ .app-shell-topnav .top-module-link{padding:0 8px;font-size:10px}
+ .app-shell-topnav .top-module-link svg:first-child{display:none}
+ .app-shell-topnav .header-menu-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .app-shell-topnav .header-menu-panel{right:0;width:100%;max-height:calc(100vh - 80px);border-radius:0 0 12px 12px}
+ .app-shell-topnav .content{padding:16px 12px 14px}
+}
+@media(max-width:390px){
+ .app-shell-topnav .header-brand-copy small{display:none}
+ .app-shell-topnav .global-search{width:118px}
+ .app-shell-topnav .global-search input::placeholder{color:transparent}
+ .app-shell-topnav .header-menu-grid{grid-template-columns:1fr}
+}
+
+
+/* Inline second-row module navigation: no floating submenu dropdowns. */
+.app-shell-topnav .app-header{flex-wrap:wrap;align-content:flex-start;min-height:0;height:auto;row-gap:5px}
+.app-shell-topnav .top-module-nav{order:2;flex:1 1 auto;min-width:0}
+.app-shell-topnav .header-tools{order:3}
+.app-shell-topnav .top-module-subnav{order:4;display:flex;align-items:center;gap:5px;flex:1 1 100%;min-width:0;min-height:38px;padding:5px 0 1px;border-top:1px solid #eee9e4;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
+.app-shell-topnav .top-module-subnav-label{flex:0 0 auto;padding:0 10px 0 2px;color:#9a8c80;font-size:9px;font-weight:800;letter-spacing:.8px;text-transform:uppercase}
+.app-shell-topnav .top-subnav-item{flex:0 0 auto;min-height:29px;padding:5px 10px;border:1px solid transparent;border-radius:7px;background:transparent;color:#6e6258;font-size:10px;font-weight:650;white-space:nowrap;cursor:pointer}
+.app-shell-topnav .top-subnav-item:hover{background:#f6f2ee;color:#563d31}
+.app-shell-topnav .top-subnav-item.active{border-color:#e2d5ca;background:#f0e9e2;color:#723e31}
+.app-shell-topnav .top-module-group{position:static}
+.app-shell-topnav .top-module-dropdown{display:none}
+.app-shell-topnav .top-module-link.expanded{background:#f5f2ee;color:#46372c}
+.app-shell-topnav .top-module-link.expanded::after{content:"";position:absolute;bottom:-7px;left:12px;right:12px;height:2px;border-radius:2px;background:#a67564}
+@media(max-width:1320px){
+ .app-shell-topnav .app-header{row-gap:4px}
+ .app-shell-topnav .top-module-nav{order:3;flex:1 1 100%;padding:2px 0 1px}
+ .app-shell-topnav .header-tools{order:2;margin-left:auto}
+ .app-shell-topnav .top-module-subnav{order:4;min-height:36px}
+}
+@media(max-width:720px){
+ .app-shell-topnav .app-header{row-gap:3px;padding-bottom:7px}
+ .app-shell-topnav .top-module-nav{order:3;flex:1 1 100%;padding:1px 0 2px}
+ .app-shell-topnav .top-module-subnav{min-height:35px;gap:4px;padding-top:4px}
+ .app-shell-topnav .top-module-subnav-label{padding-right:5px;font-size:8px}
+ .app-shell-topnav .top-subnav-item{min-height:28px;padding:5px 8px;font-size:9px}
+}
+
+
+/* Compact header with a centered, non-header-overlapping module modal. */
+.app-shell-topnav .top-module-nav,
+.app-shell-topnav .top-module-subnav { display: none !important; }
+.app-shell-topnav .app-header { min-height: 72px; height: auto; flex-wrap: nowrap; }
+.app-shell-topnav .header-brand { min-width: 0; }
+.app-shell-topnav .header-brand-copy { gap: 0; }
+.app-shell-topnav .header-brand-copy small,
+.app-shell-topnav .brand-mark { display: none !important; }
+.app-shell-topnav .header-tools { margin-left: auto; }
+.app-shell-topnav .global-search input,
+.app-shell-topnav .global-search input:focus,
+.app-shell-topnav .global-search input:focus-visible {
+  border: 0 !important; outline: 0 !important; box-shadow: none !important;
+}
+.app-shell-topnav .global-search:focus-within { border-color: #009fdb; box-shadow: 0 0 0 3px rgba(0,159,219,.12); }
+.app-shell-topnav .menu-modal-backdrop {
+  display: block; width: 100%; height: auto; margin: 0; padding: 0; border: 0; border-radius: 0;
+  position: fixed; inset: 72px 0 0; z-index: 49;
+  background: rgba(19, 39, 53, .18); backdrop-filter: blur(2px);
+}
+.app-shell-topnav .header-menu-panel {
+  position: fixed; top: 86px; left: 50%; right: auto; transform: translateX(-50%);
+  z-index: 50; width: min(1040px, calc(100vw - 32px));
+  max-height: calc(100dvh - 104px); overflow: auto;
+  border: 1px solid #dce6ec; border-radius: 16px;
+  box-shadow: 0 24px 70px rgba(18, 47, 66, .22);
+}
+.app-shell-topnav .header-menu-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 720px) {
+  .app-shell-topnav .app-header { min-height: 64px; padding: 8px 12px; }
+  .app-shell-topnav .menu-modal-backdrop { inset-block-start: 64px; }
+  .app-shell-topnav .header-menu-panel {
+    top: 76px; width: calc(100vw - 20px); max-height: calc(100dvh - 88px);
+    border-radius: 14px; padding: 14px;
+  }
+  .app-shell-topnav .header-menu-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+
+/* Personal app Settings: separate from store-wide Settings & Hardware. */
+.settings-only { display:flex; flex-direction:column; gap:16px; }
+.settings-only-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; }
+.settings-only-heading h1 { margin:4px 0; font-size:clamp(22px,2.2vw,30px); letter-spacing:-.7px; }
+.settings-only-heading .lead { margin:0; color:var(--muted); font-size:12px; }
+.settings-only-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.settings-only-card { min-width:0; padding:16px; border:1px solid var(--line); border-radius:13px; background:var(--panel); color:var(--text); }
+.settings-only-card-heading { display:flex; align-items:center; gap:10px; margin-bottom:15px; }
+.settings-only-icon { display:grid; place-items:center; width:36px; height:36px; flex:0 0 auto; border-radius:10px; background:var(--color-blue-soft); color:var(--color-blue-deep); }
+.settings-only-card h2 { margin:0 0 3px; font-size:14px; }
+.settings-only-card p { margin:0; color:var(--muted); font-size:10px; line-height:1.5; }
+.settings-only-control,.settings-only-choice { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:11px 0; border-top:1px solid var(--line); }
+.settings-only-control>div { display:flex; flex-direction:column; gap:4px; }
+.settings-only-control b,.settings-only-choice b { font-size:11px; }
+.settings-only-control small,.settings-only-choice span { color:var(--muted); font-size:10px; }
+.settings-only-switch { position:relative; width:42px; height:24px; padding:3px; border:1px solid var(--control-border); border-radius:20px; background:var(--line); cursor:pointer; }
+.settings-only-switch span { display:block; width:16px; height:16px; border-radius:50%; background:#fff; box-shadow:0 1px 3px #0003; transition:transform .16s ease; }
+.settings-only-switch.on { background:var(--color-blue); border-color:var(--color-blue); }
+.settings-only-switch.on span { transform:translateX(17px); }
+.settings-only-density { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.settings-only-density button { display:flex; flex-direction:column; align-items:flex-start; gap:4px; padding:11px; border:1px solid var(--line); border-radius:9px; background:var(--surface); color:var(--text); text-align:left; cursor:pointer; }
+.settings-only-density button.active { border-color:var(--color-blue); background:var(--color-blue-soft); }
+.settings-only-density b { font-size:11px; }
+.settings-only-density small { color:var(--muted); font-size:9px; }
+.settings-only-info { grid-column:1/-1; }
+.settings-only-info p { font-size:11px; }
+.settings-only-info p b { color:var(--color-blue-deep); }
+.app-shell-topnav .header-menu-footer .header-signout-button { background:var(--color-blue) !important; color:#fff !important; border-color:var(--color-blue) !important; }
+.app-shell-topnav .header-menu-footer .header-signout-button:hover { background:var(--color-blue-deep) !important; color:#fff !important; }
+html[data-density="compact"] .content :where([class*="card"],[class*="panel"],[class*="tile"],[class*="widget"],[class*="metric"],[class*="kpi"],[class*="stat"]) { padding:10px !important; }
+@media(max-width:760px) { .settings-only-grid { grid-template-columns:1fr; } .settings-only-info { grid-column:auto; } }
+
+
+/* Search is one control: only the outer wrapper carries a border. */
+.app-shell-topnav .global-search > input,
+.app-shell-topnav .global-search > input:hover,
+.app-shell-topnav .global-search > input:focus,
+.app-shell-topnav .global-search > input:focus-visible,
+.app-shell-topnav .global-search > input:active {
+  border: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  appearance: none !important;
+  -webkit-appearance: none !important;
+}
+.app-shell-topnav .global-search:focus-within {
+  border: 1px solid var(--color-blue) !important;
+  outline: none !important;
+  box-shadow: 0 0 0 3px var(--focus-ring) !important;
+}
+
+
+/* Translucent module popup keeps the workspace visible behind the menu. */
+.app-shell-topnav .menu-modal-backdrop { background: rgba(19, 39, 53, .09) !important; backdrop-filter: blur(1px); }
+.app-shell-topnav .header-menu-panel { background: rgba(255, 255, 255, .84) !important; backdrop-filter: blur(12px) saturate(125%); }
+
+
+/* Icon-only header controls: no button borders, outlines or filled chrome. */
+.app-shell-topnav .header-tools { gap: 14px; }
+.app-shell-topnav .header-search-button,
+.app-shell-topnav .header-menu-button {
+  display: grid; place-items: center; width: 38px; height: 38px; min-width: 38px;
+  padding: 0; border: 0 !important; border-radius: 0; outline: 0; box-shadow: none !important;
+  background: transparent !important; color: var(--text); cursor: pointer;
+}
+.app-shell-topnav .header-search-button:hover,
+.app-shell-topnav .header-search-button:focus-visible,
+.app-shell-topnav .header-menu-button:hover,
+.app-shell-topnav .header-menu-button:focus-visible {
+  border: 0 !important; background: transparent !important; box-shadow: none !important; color: var(--color-blue-deep);
+}
+.app-shell-topnav .header-menu-button.active { background: transparent !important; border: 0 !important; }
+.app-shell-topnav .global-search { position: absolute; top: calc(100% + 8px); right: 52px; z-index: 61; width: min(320px, calc(100vw - 32px)); height: auto; min-height: 40px; padding: 5px 9px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); box-shadow: 0 10px 28px rgba(0,0,0,.12); }
+.app-shell-topnav .global-search input { min-height: 30px; font-size: 12px; }
+
+
+/* Unified header/menu typography: +2px across categories, never below 11px. */
+.app-shell-topnav .header-brand-copy strong { font-size: 15px !important; }
+.app-shell-topnav .header-brand-copy small { font-size: 11px !important; }
+.app-shell-topnav .top-module-link,
+.app-shell-topnav .top-dropdown-item { font-size: 13px !important; }
+.app-shell-topnav .top-dropdown-heading,
+.app-shell-topnav .top-module-subnav-label { font-size: 11px !important; }
+.app-shell-topnav .top-subnav-item { font-size: 12px !important; }
+.app-shell-topnav .global-search input { font-size: 14px !important; }
+.app-shell-topnav .global-search-results button { font-size: 12px !important; }
+.app-shell-topnav .global-search-results small { font-size: 11px !important; }
+.app-shell-topnav .search-empty { font-size: 12px !important; }
+.app-shell-topnav .header-menu-panel-head strong { font-size: 15px !important; }
+.app-shell-topnav .header-menu-panel-head span { font-size: 12px !important; }
+.app-shell-topnav .header-menu-category { font-size: 13px !important; }
+.app-shell-topnav .header-menu-item { font-size: 12px !important; }
+.app-shell-topnav .header-menu-footer > span { font-size: 11px !important; }
+.app-shell-topnav .header-menu-footer button { font-size: 12px !important; }
+.app-shell-topnav .settings-only-heading h1 { font-size: clamp(24px, calc(2.2vw + 2px), 32px) !important; }
+.app-shell-topnav .settings-only-heading .lead { font-size: 14px !important; }
+.app-shell-topnav .settings-only-card h2 { font-size: 16px !important; }
+.app-shell-topnav .settings-only-card p,
+.app-shell-topnav .settings-only-control small,
+.app-shell-topnav .settings-only-choice span,
+.app-shell-topnav .settings-only-density small { font-size: 12px !important; }
+.app-shell-topnav .settings-only-control b,
+.app-shell-topnav .settings-only-choice b,
+.app-shell-topnav .settings-only-density b,
+.app-shell-topnav .settings-only-info p { font-size: 13px !important; }
+/* Catch remaining header and popup microcopy, including responsive legacy rules. */
+/* All popup text selectors above are explicitly set to 11px or larger. */

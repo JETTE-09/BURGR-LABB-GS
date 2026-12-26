@@ -1,26 +1,20 @@
 import {
   collection, doc, runTransaction, serverTimestamp
 } from "firebase/firestore";
+import { resolveBranchIdentity } from "../config/branch.js";
+import { assertStoreId } from "../config/store.js";
+import { buildAuditRecord } from "./auditRecords.js";
+import { buildRecordMetadata } from "./recordMetadata.js";
+import { ATTENDANCE_STATUS_BY_EVENT, ATTENDANCE_TRANSITIONS, PAYROLL_TRANSITIONS } from "../config/transactionLifecycle.js";
 
-const attendanceStatus = {
-  clock_in: "working",
-  break_start: "break",
-  break_end: "working",
-  clock_out: "out"
-};
+// Preserve the legacy export consumed by the People & Workforce UI.
+export { PAYROLL_TRANSITIONS as payrollTransitions };
 
-const attendanceTransitions = {
-  out: ["clock_in"],
-  working: ["break_start", "clock_out"],
-  break: ["break_end"]
-};
-
-export const payrollTransitions = {
-  "Draft": ["Review Exceptions", "Approved"],
-  "Review Exceptions": ["Draft", "Approved"],
-  "Approved": ["Review Exceptions", "Paid"],
-  "Paid": []
-};
+function writeWorkforceAudit(tx, db, store, { action, entityType, entityId, actorUid, details = {} }) {
+  assertStoreId(store);
+  const ref = doc(collection(db, `stores/${store}/auditLogs`));
+  tx.set(ref, buildAuditRecord({ action, entityType, entityId, actorUid, details, sourceModule: "workforce", createdAt: serverTimestamp() }));
+}
 
 export async function recordAttendanceTransaction({
   db, store, employeeUid, employeeName, type, note = "", actorUid
@@ -28,7 +22,7 @@ export async function recordAttendanceTransaction({
   if (!employeeUid || !actorUid || employeeUid !== actorUid) {
     throw new Error("Attendance can only be recorded by the signed-in employee.");
   }
-  if (!Object.hasOwn(attendanceStatus, type)) {
+  if (!Object.hasOwn(ATTENDANCE_STATUS_BY_EVENT, type)) {
     throw new Error("Invalid attendance event.");
   }
 
@@ -42,15 +36,16 @@ export async function recordAttendanceTransaction({
     const stateSnap = await tx.get(stateRef);
     const current = stateSnap.exists() ? stateSnap.data().status : "out";
 
-    if (!attendanceTransitions[current]?.includes(type)) {
+    if (!ATTENDANCE_TRANSITIONS[current]?.includes(type)) {
       throw new Error(`Cannot record ${type.replaceAll("_", " ")} while status is ${current}.`);
     }
 
-    const next = attendanceStatus[type];
+    const next = ATTENDANCE_STATUS_BY_EVENT[type];
+    const now = serverTimestamp();
     tx.set(eventRef, {
       employeeUid, employeeName: employeeName || employeeUid,
-      type, note: String(note).trim(),
-      createdAt: serverTimestamp()
+      type, note: String(note).trim(), actorUid,
+      ...buildRecordMetadata({ actorUid, timestamp: now })
     });
 
     tx.set(stateRef, {
@@ -58,8 +53,9 @@ export async function recordAttendanceTransaction({
       status: next,
       lastEventId: eventRef.id,
       lastEventType: type,
-      updatedAt: serverTimestamp()
+      ...buildRecordMetadata({ actorUid, timestamp: now, existing: stateSnap.exists() ? stateSnap.data() : null })
     });
+    writeWorkforceAudit(tx, db, store, { action: "attendance_event_recorded", entityType: "attendance_event", entityId: eventRef.id, actorUid, details: { employeeUid, type, status: next } });
 
     return { eventId: eventRef.id, status: next };
   });
@@ -68,7 +64,7 @@ export async function recordAttendanceTransaction({
 export async function updatePayrollStatusTransaction({
   db, store, runId, status, actorUid
 }) {
-  if (!runId || !actorUid || !Object.hasOwn(payrollTransitions, status)) {
+  if (!runId || !actorUid || !Object.hasOwn(PAYROLL_TRANSITIONS, status)) {
     throw new Error("Invalid payroll status request.");
   }
 
@@ -80,14 +76,14 @@ export async function updatePayrollStatusTransaction({
 
     const current = snap.data().status || "Draft";
     if (current === status) return "unchanged";
-    if (!payrollTransitions[current]?.includes(status)) {
+    if (!PAYROLL_TRANSITIONS[current]?.includes(status)) {
       throw new Error(`Payroll cannot move from ${current} to ${status}.`);
     }
 
+    const now = serverTimestamp();
     const update = {
       status,
-      updatedAt: serverTimestamp(),
-      updatedBy: actorUid
+      ...buildRecordMetadata({ actorUid, timestamp: now, existing: snap.data() })
     };
 
     if (status === "Approved") {
@@ -100,6 +96,7 @@ export async function updatePayrollStatusTransaction({
     }
 
     tx.update(ref, update);
+    writeWorkforceAudit(tx, db, store, { action: "payroll_status_changed", entityType: "payroll_run", entityId: runId, actorUid, details: { from: current, to: status } });
     return status;
   });
 }
@@ -122,16 +119,20 @@ export async function saveEmployeeProfileTransaction({
     }
 
     const now = serverTimestamp();
+    const branch = resolveBranchIdentity({
+      branchId: existing?.branchId,
+      branchName: profile.branchName || profile.branch,
+      branchCode: profile.branchCode
+    });
     const data = {
       ...profile,
+      ...(branch ? { branchId: branch.branchId, branchName: branch.branchName, branch: branch.branchName } : {}),
       active: existing ? existing.active === true : !["Resigned", "Terminated"].includes(profile.employmentStatus),
-      createdAt: existing?.createdAt || now,
-      createdBy: existing?.createdBy || actorUid,
-      updatedAt: now,
-      updatedBy: actorUid
+      ...buildRecordMetadata({ actorUid, timestamp: now, existing })
     };
 
     tx.set(ref, data, { merge: true });
+    writeWorkforceAudit(tx, db, store, { action: existing ? "employee_profile_updated" : "employee_profile_created", entityType: "employee", entityId: employeeUid, actorUid, details: { changedFields: Object.keys(profile), branchId: branch?.branchId || null } });
     return "saved";
   });
 }
@@ -158,9 +159,9 @@ export async function setEmployeeActiveTransaction({
 
     tx.update(ref, {
       active,
-      updatedAt: serverTimestamp(),
-      updatedBy: actorUid
+      ...buildRecordMetadata({ actorUid, timestamp: serverTimestamp(), existing: member })
     });
+    writeWorkforceAudit(tx, db, store, { action: active ? "employee_activated" : "employee_deactivated", entityType: "employee", entityId: employeeUid, actorUid, details: { active } });
     return active ? "active" : "inactive";
   });
 }

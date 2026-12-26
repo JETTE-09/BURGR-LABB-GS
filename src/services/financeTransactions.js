@@ -1,6 +1,11 @@
 import {
   collection, doc, getDocs, runTransaction, serverTimestamp
 } from "firebase/firestore";
+import { resolveBranchIdentity } from "../config/branch.js";
+import { CASH_SHIFT_TRANSITIONS } from "../config/transactionLifecycle.js";
+import { assertStoreId } from "../config/store.js";
+import { buildAuditRecord } from "./auditRecords.js";
+import { buildRecordMetadata } from "./recordMetadata.js";
 
 const round = value => Number(Number(value || 0).toFixed(2));
 const clean = value => String(value || "").trim();
@@ -24,6 +29,7 @@ function drawerKey(name) {
   return `${slug}-${hash.toString(36)}`;
 }
 function refs(db,store) {
+  assertStoreId(store);
   const root=`stores/${store}/finance`;
   return {
     sessions:collection(db,`${root}/cashSessions/records`),
@@ -42,17 +48,18 @@ function assertMoney(value,label="Amount") {
   return round(n);
 }
 function audit(tx,db,store,{action,entityType,entityId,actorUid,terminalId,shiftId,managerApprovalId=null,details={}}) {
+  assertStoreId(store);
   const ref=doc(collection(db,`stores/${store}/auditLogs`));
-  tx.set(ref,{action,entityType,entityId,actorUid,terminalId:terminalId||null,shiftId:shiftId||null,managerApprovalId,details,createdAt:serverTimestamp()});
+  tx.set(ref,buildAuditRecord({action,entityType,entityId,actorUid,terminalId:terminalId||null,shiftId:shiftId||null,managerApprovalId,details,sourceModule:"finance",createdAt:serverTimestamp()}));
 }
-function sessionPath(db,store,id){return doc(db,`stores/${store}/finance/cashSessions/records/${id}`);}
-function movementPath(db,store,id){return doc(db,`stores/${store}/finance/cashMovements/records/${id}`);}
+function sessionPath(db,store,id){assertStoreId(store);return doc(db,`stores/${store}/finance/cashSessions/records/${id}`);}
+function movementPath(db,store,id){assertStoreId(store);return doc(db,`stores/${store}/finance/cashMovements/records/${id}`);}
 
 /** Open a cashier shift on a terminal. The terminal lock enforces one drawer owner. */
 export async function openCashDrawerTransaction({
   db,store,drawerName,cashierName,openingCounts,openingFloat,actorUid,
   terminalId="default",managerApprovalId=null,previousLeftInDrawer=null,
-  businessDate=new Date().toISOString().slice(0,10)
+  businessDate=new Date().toISOString().slice(0,10),branchName="Main",branchId=null
 }) {
   assertActor(actorUid);
   const name=clean(drawerName).replace(/\s+/g," ");
@@ -63,6 +70,7 @@ export async function openCashDrawerTransaction({
   if(previousLeftInDrawer!==null && Math.abs(total-assertMoney(previousLeftInDrawer,"Previous drawer balance"))>0.01 && !managerApprovalId) {
     throw new Error("Manager approval is required when the opening float differs from the previous shift's left-in-drawer amount.");
   }
+  const branch = resolveBranchIdentity({ branchId, branchName });
   const key=drawerKey(terminalId), base=`stores/${store}/finance`;
   const lockRef=doc(db,`${base}/cashDrawerLocks/records/${key}`);
   const zLockRef=doc(db,`${base}/zLocks/records/${businessDate}`);
@@ -76,12 +84,12 @@ export async function openCashDrawerTransaction({
       drawerName:name,cashierName:cashier,cashierUid:actorUid,terminalId,
       openingCounts:openingCounts||{},openingFloat:total,leftInDrawer:total,
       cashSales:0,cashRefunds:0,payIns:0,cashDrops:0,payouts:0,
-      businessDate,status:"open",startedAt:serverTimestamp(),startedBy:actorUid,
-      managerApprovalId:managerApprovalId||null,createdAt:serverTimestamp()
+      businessDate,branchId:branch?.branchId||null,branchName:branch?.branchName||null,status:"open",startedAt:serverTimestamp(),startedBy:actorUid,
+      managerApprovalId:managerApprovalId||null,...buildRecordMetadata({actorUid,timestamp:serverTimestamp(),branchId:branch?.branchId,branchName:branch?.branchName})
     });
-    tx.set(lockRef,{active:true,sessionId:sessionRef.id,terminalId,drawerName:name,updatedAt:serverTimestamp(),updatedBy:actorUid});
-    tx.set(dateStateRef,{activeShiftCount:(Number(dateState.data()?.activeShiftCount)||0)+1,businessDate,updatedAt:serverTimestamp(),updatedBy:actorUid},{merge:true});
-    audit(tx,db,store,{action:"cash_shift_opened",entityType:"cash_shift",entityId:sessionRef.id,actorUid,terminalId,shiftId:sessionRef.id,managerApprovalId,details:{openingFloat:total,businessDate}});
+    tx.set(lockRef,{active:true,sessionId:sessionRef.id,terminalId,drawerName:name,...buildRecordMetadata({actorUid,timestamp:serverTimestamp(),existing:lock.exists()?lock.data():null})});
+    tx.set(dateStateRef,{activeShiftCount:(Number(dateState.data()?.activeShiftCount)||0)+1,businessDate,...buildRecordMetadata({actorUid,timestamp:serverTimestamp(),existing:dateState.exists()?dateState.data():null})},{merge:true});
+    audit(tx,db,store,{action:"cash_shift_opened",entityType:"cash_shift",entityId:sessionRef.id,actorUid,terminalId,shiftId:sessionRef.id,managerApprovalId,details:{openingFloat:total,businessDate,branchId:branch?.branchId||null,branchName:branch?.branchName||null}});
   });
   return sessionRef.id;
 }
@@ -113,13 +121,13 @@ export async function recordCashMovement({
     if(type==="payout"&&!receiptUrl) throw new Error("Upload the payout receipt before recording this payout.");
     if(type==="no_sale"&&!managerApprovalId) throw new Error("Manager approval is required to open the drawer without a sale.");
     const change={pay_in:"payIns",safe_drop:"cashDrops",payout:"payouts",cash_refund:"cashRefunds"}[type];
-    if(change) tx.update(sessionRef,{[change]:(Number(s[change])||0)+value,updatedAt:serverTimestamp()});
+    if(change) tx.update(sessionRef,{[change]:(Number(s[change])||0)+value,...buildRecordMetadata({actorUid,timestamp:serverTimestamp(),existing:s})});
     if(type==="safe_drop") {
       const safe=await tx.get(r.safe);
       const balance=Number(safe.data()?.balance)||0;
-      tx.set(r.safe,{balance:round(balance+value),updatedAt:serverTimestamp(),updatedBy:actorUid},{merge:true});
+      tx.set(r.safe,{balance:round(balance+value),...buildRecordMetadata({actorUid,timestamp:serverTimestamp(),existing:safe.exists()?safe.data():null})},{merge:true});
     }
-    tx.set(movementRef,{type,amount:value,reason:clean(reason),category:clean(category),accountCode,receiptUrl,reference:clean(reference),shiftId,terminalId,actorUid,managerApprovalId:managerApprovalId||null,businessDate:businessDate||s.businessDate||null,createdAt:serverTimestamp()});
+    tx.set(movementRef,{type,amount:value,reason:clean(reason),category:clean(category),accountCode,receiptUrl,reference:clean(reference),shiftId,terminalId,actorUid,managerApprovalId:managerApprovalId||null,businessDate:businessDate||s.businessDate||null,...buildRecordMetadata({actorUid,timestamp:serverTimestamp()})});
     audit(tx,db,store,{action:`cash_${type}`,entityType:"cash_movement",entityId:movementRef.id,actorUid,terminalId,shiftId,managerApprovalId,details:{amount:value,reason:clean(reason),category:clean(category)}});
   });
   return movementRef.id;
@@ -137,8 +145,8 @@ export async function recordCashTender({db,store,shiftId,orderId,cashTendered=0,
     if(existing.exists()) return;
     if(!session.exists()||session.data().status!=="open") throw new Error("Cash tender requires an open cashier shift.");
     if(session.data().terminalId!==terminalId) throw new Error("POS terminal does not own this shift.");
-    tx.update(sessionRef,{cashSales:(Number(session.data().cashSales)||0)+tender,cashRefunds:(Number(session.data().cashRefunds)||0)+refund,updatedAt:serverTimestamp()});
-    tx.set(movementRef,{type:"pos_tender",orderId,cashTendered:tender,cashRefund:refund,shiftId,terminalId,actorUid,createdAt:serverTimestamp()});
+    tx.update(sessionRef,{cashSales:(Number(session.data().cashSales)||0)+tender,cashRefunds:(Number(session.data().cashRefunds)||0)+refund,...buildRecordMetadata({actorUid,timestamp:serverTimestamp(),existing:session.data()})});
+    tx.set(movementRef,{type:"pos_tender",orderId,cashTendered:tender,cashRefund:refund,shiftId,terminalId,actorUid,...buildRecordMetadata({actorUid,timestamp:serverTimestamp()})});
     audit(tx,db,store,{action:"pos_cash_tender_recorded",entityType:"cash_tender",entityId:id,actorUid,terminalId,shiftId,details:{orderId,cashTendered:tender,cashRefund:refund}});
   });
   return id;
@@ -154,7 +162,7 @@ export async function createXReading({db,store,shiftId,actorUid,terminalId="defa
     const s=snap.data();
     if(s.terminalId!==terminalId) throw new Error("Shift terminal mismatch.");
     const expected=round((Number(s.openingFloat)||0)+(Number(s.cashSales)||0)+(Number(s.payIns)||0)-(Number(s.cashRefunds)||0)-(Number(s.cashDrops)||0)-(Number(s.payouts)||0));
-    tx.set(readingRef,{readingType:"X",shiftId,terminalId,businessDate:businessDate||s.businessDate||null,totals,openingFloat:Number(s.openingFloat)||0,movementTotals:{payIns:Number(s.payIns)||0,cashDrops:Number(s.cashDrops)||0,payouts:Number(s.payouts)||0,cashRefunds:Number(s.cashRefunds)||0},expectedDrawerCash:expected,createdBy:actorUid,createdAt:serverTimestamp()});
+    tx.set(readingRef,{readingType:"X",shiftId,terminalId,businessDate:businessDate||s.businessDate||null,totals,openingFloat:Number(s.openingFloat)||0,movementTotals:{payIns:Number(s.payIns)||0,cashDrops:Number(s.cashDrops)||0,payouts:Number(s.payouts)||0,cashRefunds:Number(s.cashRefunds)||0},expectedDrawerCash:expected,...buildRecordMetadata({actorUid,timestamp:serverTimestamp()})});
     audit(tx,db,store,{action:"x_reading_created",entityType:"cash_reading",entityId:readingRef.id,actorUid,terminalId,shiftId,details:{expectedDrawerCash:expected}});
   });
   return readingRef.id;
@@ -169,16 +177,16 @@ export async function closeCashShiftTransaction({db,store,sessionId,closingCount
   let result;
   await runTransaction(db,async tx=>{
     const sessionRef=sessionPath(db,store,sessionId),[snap,lock]=await Promise.all([tx.get(sessionRef),tx.get(lockRef)]);
-    if(!snap.exists()||snap.data().status!=="open") throw new Error("This shift is already closed or does not exist.");
+    if(!snap.exists()||!CASH_SHIFT_TRANSITIONS[snap.data().status]?.includes("closed")) throw new Error("This shift is already closed or does not exist.");
     const s=snap.data();
     if(s.terminalId!==terminalId||!lock.exists()||lock.data().sessionId!==sessionId) throw new Error("Terminal lock mismatch.");
     const expected=round((Number(s.openingFloat)||0)+(Number(s.cashSales)||0)+(Number(s.payIns)||0)-(Number(s.cashRefunds)||0)-(Number(s.cashDrops)||0)-(Number(s.payouts)||0));
     const variance=round(actual-expected);
     const dateStateRef=doc(db,`${base}/businessDates/records/${s.businessDate}`);
     const dateState=await tx.get(dateStateRef);
-    tx.update(sessionRef,{closingCounts,actualCash:actual,expectedCash:expected,cashVariance:variance,nonCashReconciliation,status:"closed",closedAt:serverTimestamp(),closedBy:actorUid});
-    tx.set(lockRef,{active:false,sessionId:null,terminalId,updatedAt:serverTimestamp(),updatedBy:actorUid});
-    tx.set(dateStateRef,{activeShiftCount:Math.max(0,(Number(dateState.data()?.activeShiftCount)||0)-1),businessDate:s.businessDate,updatedAt:serverTimestamp(),updatedBy:actorUid},{merge:true});
+    tx.update(sessionRef,{closingCounts,actualCash:actual,expectedCash:expected,cashVariance:variance,nonCashReconciliation,status:"closed",closedAt:serverTimestamp(),closedBy:actorUid,...buildRecordMetadata({actorUid,timestamp:serverTimestamp(),existing:s})});
+    tx.set(lockRef,{active:false,sessionId:null,terminalId,...buildRecordMetadata({actorUid,timestamp:serverTimestamp(),existing:lock.data()})},{merge:true});
+    tx.set(dateStateRef,{activeShiftCount:Math.max(0,(Number(dateState.data()?.activeShiftCount)||0)-1),businessDate:s.businessDate,...buildRecordMetadata({actorUid,timestamp:serverTimestamp(),existing:dateState.exists()?dateState.data():null})},{merge:true});
     audit(tx,db,store,{action:"cash_shift_closed",entityType:"cash_shift",entityId:sessionId,actorUid,terminalId,shiftId:sessionId,details:{actualCash:actual,expectedCash:expected,cashVariance:variance}});
     result={actualCash:actual,expectedCash:expected,cashVariance:variance};
   });
@@ -209,9 +217,9 @@ export async function createZReading({
     const retained=assertMoney(retainedFloat,"Retained float"),deposit=assertMoney(safeDeposit,"Safe deposit");
     const netCash=round(Number(totals.cashTendered||0)-Number(totals.cashRefunds||0));
     if(retained+deposit>netCash+0.01) throw new Error("Retained float plus safe deposit cannot exceed net cash tendered.");
-    tx.set(zRef,{readingType:"Z",zNumber,zLabel:`Z-${String(zNumber).padStart(4,"0")}`,businessDate,totals,invoiceRange,retainedFloat:retained,safeDeposit:deposit,netCashDeposit:round(netCash-retained),openUnpaidChecks:Math.max(Number(openUnpaidChecks)||0,openChecks.length),rollover:!!allowRollover,rolloverNote:clean(rolloverNote),createdBy:actorUid,createdAt:serverTimestamp()});
-    tx.set(lockRef,{readingId:zRef.id,zNumber,locked:true,createdBy:actorUid,createdAt:serverTimestamp()});
-    tx.set(r.counter,{lastNumber:zNumber,updatedAt:serverTimestamp(),updatedBy:actorUid});
+    tx.set(zRef,{readingType:"Z",zNumber,zLabel:`Z-${String(zNumber).padStart(4,"0")}`,businessDate,totals,invoiceRange,retainedFloat:retained,safeDeposit:deposit,netCashDeposit:round(netCash-retained),openUnpaidChecks:Math.max(Number(openUnpaidChecks)||0,openChecks.length),rollover:!!allowRollover,rolloverNote:clean(rolloverNote),...buildRecordMetadata({actorUid,timestamp:serverTimestamp()})});
+    tx.set(lockRef,{readingId:zRef.id,zNumber,locked:true,...buildRecordMetadata({actorUid,timestamp:serverTimestamp()})});
+    tx.set(r.counter,{lastNumber:zNumber,...buildRecordMetadata({actorUid,timestamp:serverTimestamp(),existing:counter.exists()?counter.data():null})},{merge:true});
     audit(tx,db,store,{action:"z_reading_issued",entityType:"cash_reading",entityId:zRef.id,actorUid,terminalId:null,shiftId:null,details:{zNumber,businessDate}});
   });
   return {id:zRef.id,zNumber,zLabel:`Z-${String(zNumber).padStart(4,"0")}`};
@@ -225,9 +233,26 @@ export async function recordSafeDeposit({db,store,amount,depositSlipUrl,bankRefe
   await runTransaction(db,async tx=>{
     const safe=await tx.get(r.safe),balance=Number(safe.data()?.balance)||0;
     if(value>balance+0.001) throw new Error("Deposit exceeds the recorded safe balance.");
-    tx.set(r.safe,{balance:round(balance-value),updatedAt:serverTimestamp(),updatedBy:actorUid},{merge:true});
-    tx.set(depositRef,{amount:value,depositSlipUrl,bankReference:clean(bankReference),status:"deposited",actorUid,createdAt:serverTimestamp()});
+    tx.set(r.safe,{balance:round(balance-value),...buildRecordMetadata({actorUid,timestamp:serverTimestamp(),existing:safe.exists()?safe.data():null})},{merge:true});
+    tx.set(depositRef,{amount:value,depositSlipUrl,bankReference:clean(bankReference),status:"deposited",actorUid,...buildRecordMetadata({actorUid,timestamp:serverTimestamp()})});
     audit(tx,db,store,{action:"safe_to_bank_deposit",entityType:"safe_deposit",entityId:depositRef.id,actorUid,details:{amount:value,bankReference:clean(bankReference)}});
   });
   return depositRef.id;
+}
+
+/** Manager approval is a separate immutable audit event; the closed count and variance are never rewritten. */
+export async function approveCashVariance({db,store,sessionId,actorUid,explanation}) {
+  assertActor(actorUid);
+  const note=clean(explanation);
+  if(!note) throw new Error("A written variance explanation is required.");
+  const sessionRef=sessionPath(db,store,sessionId);
+  await runTransaction(db,async tx=>{
+    const snap=await tx.get(sessionRef);
+    if(!snap.exists()||snap.data().status!=="closed") throw new Error("Only a closed shift can have its variance approved.");
+    const s=snap.data();
+    if(Math.abs(Number(s.cashVariance)||0)<0.005) throw new Error("This shift has no cash variance to approve.");
+    if(s.varianceApproval?.approvedAt) throw new Error("This variance has already been approved.");
+    tx.update(sessionRef,{varianceApproval:{approvedBy:actorUid,explanation:note,approvedAt:serverTimestamp()},...buildRecordMetadata({actorUid,timestamp:serverTimestamp(),existing:s})});
+    audit(tx,db,store,{action:"cash_variance_approved",entityType:"cash_shift",entityId:sessionId,actorUid,terminalId:s.terminalId,shiftId:sessionId,managerApprovalId:actorUid,details:{cashVariance:Number(s.cashVariance)||0,explanation:note}});
+  });
 }

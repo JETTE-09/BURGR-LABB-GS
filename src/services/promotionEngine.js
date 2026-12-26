@@ -9,9 +9,19 @@ function dateOf(value) {
   const d=value instanceof Date?value:new Date(value || Date.now());
   return Number.isNaN(d.getTime())?new Date():d;
 }
+function normalizedChannel(value) {
+  const key = norm(value).replace(/[^a-z0-9]/g, "");
+  if (["dinein", "dining"].includes(key)) return "dinein";
+  if (["takeout", "takeaway"].includes(key)) return "takeout";
+  if (key === "pickup") return "pickup";
+  if (["delivery", "inhouse delivery", "inhousedelivery"].includes(key)) return "delivery";
+  if (key === "grabfood") return "grabfood";
+  if (key === "foodpanda") return "foodpanda";
+  return key;
+}
 function channelAllowed(promotion, channel) {
   const channels=promotion.channels || [];
-  return !channels.length || channels.map(norm).includes(norm(channel));
+  return !channels.length || channels.map(normalizedChannel).includes(normalizedChannel(channel));
 }
 function scheduleAllowed(promotion, date) {
   const today=localDate(date);

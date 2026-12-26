@@ -1,5 +1,5 @@
 import { initializeApp } from "firebase/app";
-import { getAuth } from "firebase/auth";
+import { browserLocalPersistence, initializeAuth } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
 
 const config = {
@@ -21,10 +21,13 @@ if (expectedProjectId && config.projectId !== expectedProjectId) {
   );
 }
 
-if (!config.apiKey || !config.appId) {
-  throw new Error("Firebase configuration missing. Check .env.local.");
+const requiredConfig = ["apiKey", "authDomain", "projectId", "appId"];
+const missingConfig = requiredConfig.filter((key) => !config[key]);
+
+if (missingConfig.length) {
+  throw new Error(`Firebase configuration missing: ${missingConfig.join(", ")}. Check the environment file.`);
 }
 
 const app = initializeApp(config);
-export const auth = getAuth(app);
+export const auth = initializeAuth(app, { persistence: browserLocalPersistence });
 export const db = getFirestore(app);

@@ -1,18 +1,21 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import "./sales-kitchen-layout.css";
 import { auth, db } from "../firebase";
+import { notifyCompletedOrder } from "../services/customerPush.js";
+import { STORE_ID, STORE_ROOT } from "../config/store";
 import {
   collection, doc, onSnapshot, writeBatch, serverTimestamp, runTransaction, updateDoc
 } from "firebase/firestore";
 import { prepareLoyaltyReward, applyLoyaltyReward } from "../services/loyaltyTransaction.js";
 import { DEFAULT_LOYALTY_CONFIG } from "../services/loyaltyRewards.js";
+import { buildReservationOrderLink } from "../services/reservationOrderLink.js";
 import { calculateOrderPromotions, isPromotionEligible, validateVoucher, calculateVoucherDiscount } from "../services/promotionEngine.js";
 import {
   Plus, Minus, ShoppingBag, ChefHat, Clock3, CheckCircle2,
   RefreshCw, ClipboardList, Search
 } from "lucide-react";
 
-const STORE = "burgr-labb";
+const STORE = STORE_ID;
 const money = n => "₱" + Number(n || 0).toFixed(2);
 const timeOf = value => value?.toDate
   ? value.toDate().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
@@ -24,15 +27,17 @@ export default function SalesKitchen({ initialView = 'pos' }) {
   const [selectedComboItem, setSelectedComboItem] = useState(null);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [show86, setShow86] = useState(false);
+  const [reservationId, setReservationId] = useState(() => new URLSearchParams(window.location.search).get("reservationId") || "");
+  const [reservationTableId, setReservationTableId] = useState(() => new URLSearchParams(window.location.search).get("tableId") || "");
   const [service, setService] = useState("Dine-in");
-  const [customer, setCustomer] = useState("");
-  const [selectedGuestId, setSelectedGuestId] = useState("");
+  const [customer, setCustomer] = useState(() => new URLSearchParams(window.location.search).get("customerName") || "");
+  const [selectedGuestId, setSelectedGuestId] = useState(() => new URLSearchParams(window.location.search).get("guestId") || "");
   const [guests, setGuests] = useState([]);
   const [promotions, setPromotions] = useState([]);
   const [loyaltyConfig, setLoyaltyConfig] = useState(DEFAULT_LOYALTY_CONFIG);
   const [selectedPromotionIds, setSelectedPromotionIds] = useState([]);
   const [voucherCode, setVoucherCode] = useState("");
-  const [table, setTable] = useState("");
+  const [table, setTable] = useState(() => new URLSearchParams(window.location.search).get("table") || "");
   const [notes, setNotes] = useState("");
   const [orders, setOrders] = useState([]);
   const [products, setProducts] = useState([]);
@@ -235,13 +240,21 @@ export default function SalesKitchen({ initialView = 'pos' }) {
       const voucherRef = normalizedVoucherCode
         ? doc(db, "stores", STORE, "promotions", "vouchers", "records", normalizedVoucherCode)
         : null;
+      const reservationRef = reservationId
+        ? doc(db, "stores", STORE, "guests", "reservations", "records", reservationId)
+        : null;
+      const reservationTableRef = reservationTableId
+        ? doc(db, "stores", STORE, "guests", "tables", "records", reservationTableId)
+        : null;
 
       await runTransaction(db, async transaction => {
         const reads = await Promise.all([
           ...menuRefs.map(ref => transaction.get(ref)),
           ...(guestRef ? [transaction.get(guestRef)] : []),
           ...promotionRefs.map(ref => transaction.get(ref)),
-          ...(voucherRef ? [transaction.get(voucherRef)] : [])
+          ...(voucherRef ? [transaction.get(voucherRef)] : []),
+          ...(reservationRef ? [transaction.get(reservationRef)] : []),
+          ...(reservationTableRef ? [transaction.get(reservationTableRef)] : [])
         ]);
 
         const items = menuRefs.map((ref, index) => {
@@ -282,6 +295,31 @@ export default function SalesKitchen({ initialView = 'pos' }) {
         }
 
         const orderNumber = "BL-" + salesRef.id.slice(-7).toUpperCase();
+        const now = serverTimestamp();
+        let reservationLink = null;
+        if (reservationRef) {
+          if (!reservationTableRef) throw new Error("The reservation has no assigned table.");
+          const reservationIndex = menuRefs.length + (guestRef ? 1 : 0) +
+            promotionRefs.length + (voucherRef ? 1 : 0);
+          const reservationSnap = reads[reservationIndex];
+          const reservationTableSnap = reads[reservationIndex + 1];
+          if (!reservationSnap?.exists() || !reservationTableSnap?.exists()) {
+            throw new Error("The linked reservation or assigned table no longer exists.");
+          }
+          reservationLink = buildReservationOrderLink({
+            reservation: reservationSnap.data(),
+            tableRecord: reservationTableSnap.data(),
+            reservationId,
+            tableId: reservationTableId,
+            tableName: table.trim(),
+            guestId: guest?.id || null,
+          reservationId: reservationId || null,
+            orderId: salesRef.id,
+            orderNumber,
+            actorUid: user.uid,
+            now
+          });
+        }
         const verifiedTotal = items.reduce(
           (sum, item) => sum + item.price * item.quantity, 0
         );
@@ -299,7 +337,8 @@ export default function SalesKitchen({ initialView = 'pos' }) {
         let voucher = null;
         let voucherDiscount = 0;
         if (voucherRef) {
-          const voucherSnap = reads[reads.length - 1];
+          const voucherIndex = menuRefs.length + (guestRef ? 1 : 0) + promotionRefs.length;
+          const voucherSnap = reads[voucherIndex];
           if (!voucherSnap.exists()) throw new Error("Promo code was not found.");
           voucher = { id: voucherSnap.id, ...voucherSnap.data() };
           const validation = validateVoucher(voucher, {
@@ -323,6 +362,7 @@ export default function SalesKitchen({ initialView = 'pos' }) {
         const discountAmount = Number((verifiedPromotions.discountAmount + voucherDiscount).toFixed(2));
         const netAmount = Math.max(0, Number((grossAmount - discountAmount).toFixed(2)));
         const payload = {
+          transactionId: salesRef.id,
           orderNumber,
           items: items.map(item => ({
             ...item,
@@ -348,18 +388,28 @@ export default function SalesKitchen({ initialView = 'pos' }) {
           net_amount: netAmount,
           promotionTimeBasis: "opened", promotionEvaluatedAt: new Date(),
           status: "new",
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-          createdBy: user.uid
+          createdAt: now,
+          updatedAt: now,
+          createdBy: user.uid,
+          updatedBy: user.uid,
+          actorUid: user.uid,
+          sourceModule: "sales-kitchen",
+          schemaVersion: 1
         };
 
         transaction.set(salesRef, payload);
         transaction.set(kitchenRef, { ...payload, salesOrderId: salesRef.id });
+        if (reservationRef && reservationLink) transaction.update(reservationRef, reservationLink);
       });
 
       setCart([]);
       setCustomer("");
       setSelectedGuestId("");
+      setReservationId("");
+      setReservationTableId("");
+      const params = new URLSearchParams(window.location.search);
+      ["reservationId","guestId","customerName","table","tableId"].forEach(key => params.delete(key));
+      window.history.replaceState({}, "", window.location.pathname + (params.toString() ? "?" + params.toString() : ""));
       setSelectedPromotionIds([]);
       setVoucherCode("");
       setTable("");
@@ -367,6 +417,30 @@ export default function SalesKitchen({ initialView = 'pos' }) {
       setMessage("Order placed successfully. Prices verified against the current menu.");
     } catch (err) {
       setError("Could not place order: " + err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function retryCustomerOrderNotification(order) {
+    if (!order?.id || order.status !== "completed" || !order.guestId) {
+      setError("Only completed orders linked to a customer profile can be retried.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const result = await notifyCompletedOrder(order.id);
+      if (result?.accepted && !result?.skipped) {
+        setMessage(`Customer notification event submitted for ${order.orderNumber || order.id}. Existing event IDs are idempotent; this does not create or change an order.`);
+      } else if (result?.skipped) {
+        setMessage(`Customer notification was skipped: ${result.skipped}`);
+      } else {
+        setError(result?.error || "Customer notification request was not accepted.");
+      }
+    } catch (err) {
+      setError("Could not retry customer notification: " + (err?.message || err));
     } finally {
       setBusy(false);
     }
@@ -393,6 +467,13 @@ export default function SalesKitchen({ initialView = 'pos' }) {
         const current = salesSnap.data();
         const currentStatus = current.status || "new";
         const kitchenStatus = kitchenSnap.data().status || "new";
+        const reservationRef = current.reservationId
+          ? doc(db, "stores", STORE, "guests", "reservations", "records", current.reservationId)
+          : null;
+        const reservationSnap = reservationRef ? await transaction.get(reservationRef) : null;
+        if (reservationRef && (!reservationSnap?.exists() || reservationSnap.data().salesOrderId !== order.id)) {
+          throw new Error("The linked reservation no longer references this POS order.");
+        }
 
         if (!["new", "preparing", "ready", "completed", "cancelled"].includes(status))
           throw new Error("Invalid order status.");
@@ -441,10 +522,11 @@ export default function SalesKitchen({ initialView = 'pos' }) {
             })
           : null;
 
+        const actorUid = auth.currentUser?.uid || "";
         const now = serverTimestamp();
-        const updates = { status, updatedAt: now };
+        const updates = { status, updatedAt: now, updatedBy: actorUid, actorUid };
         if (status === "completed") {
-          updates.completedBy = auth.currentUser?.uid || null;
+          updates.completedBy = actorUid;
         }
 
         if (status === "completed") {
@@ -615,7 +697,18 @@ export default function SalesKitchen({ initialView = 'pos' }) {
         }
         transaction.update(salesRef, updates);
         transaction.update(kitchenRef, updates);
+        if (reservationRef) transaction.update(reservationRef, {
+          orderStatus: status,
+          orderUpdatedAt: now,
+          updatedAt: now,
+          updatedBy: actorUid,
+          ...(status === "completed" ? { orderCompletedAt: now } : {}),
+          ...(status === "cancelled" ? { orderCancelledAt: now } : {})
+        });
       });
+      if (status === "completed" && order.guestId) {
+        void notifyCompletedOrder(order.id);
+      }
 
       setMessage(
         status === "completed"
@@ -828,10 +921,17 @@ export default function SalesKitchen({ initialView = 'pos' }) {
     }
   }
 
+  const guestById = useMemo(
+    () => new Map(guests.map(guest => [guest.id, guest])),
+    [guests]
+  );
+
   const historyOrders = orders.filter(order => {
+    const linkedGuest = order.guestId ? guestById.get(order.guestId) : null;
     const q = historySearch.trim().toLowerCase();
     const matchesText = !q || [
       order.orderNumber, order.customerName, order.guestPhone,
+      linkedGuest?.name, linkedGuest?.phone,
       order.serviceType, order.status, order.tableNumber
     ].some(value => String(value || "").toLowerCase().includes(q));
     return matchesText && (historyStatus === "all" || order.status === historyStatus);
@@ -1076,22 +1176,39 @@ export default function SalesKitchen({ initialView = 'pos' }) {
           </div>
           <div className="sk-order-list">
             {!historyOrders.length && <p className="sk-empty">No matching orders found.</p>}
-            {historyOrders.map(order => (
-              <article className="sk-history-order" key={order.id}>
-                <div className="sk-history-order-top">
-                  <strong>{order.orderNumber || order.id}</strong>
-                  <span className={`sk-status ${order.status}`}>{order.status || "new"}</span>
-                  <b>{money(order.total)}</b>
-                </div>
-                <p>{(order.items || []).map(item => `${item.quantity}× ${item.name}`).join(", ")}</p>
-                <small>
-                  {order.customerName || "Walk-in"} · {order.serviceType || "Order"}
-                  {order.tableNumber ? ` · Table ${order.tableNumber}` : ""}
-                  {order.guestPhone ? ` · ${order.guestPhone}` : ""}
-                  {" · "}{timeOf(order.createdAt)}
-                </small>
-              </article>
-            ))}
+            {historyOrders.map(order => {
+              const linkedGuest = order.guestId ? guestById.get(order.guestId) : null;
+              const guestName = order.customerName || linkedGuest?.name ||
+                (order.guestId ? "Linked customer profile" : "Walk-in");
+              const guestPhone = order.guestPhone || linkedGuest?.phone || "";
+              const isCompleted = String(order.status || "").toLowerCase() === "completed";
+              return (
+                <article className="sk-history-order" key={order.id}>
+                  <div className="sk-history-order-top">
+                    <strong>{order.orderNumber || order.id}</strong>
+                    <span className={`sk-status ${order.status}`}>{order.status || "new"}</span>
+                    <b>{money(order.total)}</b>
+                  </div>
+                  <p>{(order.items || []).map(item => `${item.quantity}× ${item.name}`).join(", ")}</p>
+                  <small>
+                    {guestName} · {order.serviceType || "Order"}
+                    {order.tableNumber ? ` · Table ${order.tableNumber}` : ""}
+                    {guestPhone ? ` · ${guestPhone}` : ""}
+                    {" · "}{timeOf(order.createdAt)}
+                  </small>
+                  {isCompleted && order.guestId && (
+                    <button
+                      type="button"
+                      className="sk-secondary-action"
+                      disabled={busy}
+                      onClick={() => retryCustomerOrderNotification(order)}
+                    >
+                      Retry customer notification
+                    </button>
+                  )}
+                </article>
+              );
+            })}
           </div>
           <p className="sk-history-note">Receipt printing, reprints, refunds and payment-provider reconciliation require their respective printer and payment integrations.</p>
         </div>

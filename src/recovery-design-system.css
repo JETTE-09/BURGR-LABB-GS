@@ -1,0 +1,653 @@
+/* BURGR LABB — Neutral Sophisticated global design layer.
+   Ivory, taupe, sand, clay and brown palette with compact shared hierarchy.
+   This is an independent BURGR LABB system; no AT&T marks or proprietary assets are used. */
+:root {
+  color-scheme: light;
+  --font-sans: "Inter", "Arial", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Core palette */
+  --color-white: #FFFFFF;
+  --color-workspace: #F2F1EF;
+  --color-blue: #723E31; /* legacy alias: brand brown */
+  --color-blue-strong: #723E31; /* legacy alias: brand brown */
+  --color-blue-deep: #5B3027; /* legacy alias: deep brown */
+  --color-blue-soft: #EDE5DF; /* legacy alias: warm neutral */
+  --color-text: #3F332E;
+  --color-muted: #7A6D65;
+  --color-border: #D9D2CC;
+
+  /* Compatibility aliases for older module styles */
+  --color-green: var(--color-blue);
+  --color-green-dark: var(--color-blue-deep);
+  --color-green-soft: var(--color-blue-soft);
+  --color-brown: #723E31;
+  --color-clay: #A67564;
+  --color-taupe: #D9D2CC;
+  --color-sand: #D9B18E;
+  --bg: var(--color-workspace);
+  --panel: var(--color-white);
+  --panel2: #EAE5E0;
+  --text: var(--color-text);
+  --muted: var(--color-muted);
+  --line: var(--color-border);
+  --gold: var(--color-blue);
+  --gold2: var(--color-blue-deep);
+  --goldwash: var(--color-blue-soft);
+  --sidebar: var(--color-white);
+  --side-text: var(--color-text);
+  --hero: var(--color-blue-deep);
+  --hero-text: #FFFFFF;
+  --control-bg: #FFFFFF;
+  --control-hover: #F7F3EF;
+  --control-text: var(--color-text);
+  --control-border: var(--color-border);
+  --primary-bg: var(--color-blue-strong);
+  --primary-text: #FFFFFF;
+  --focus-ring: rgba(0,159,219,.25);
+  --shadow: 0 2px 10px rgba(29,35,41,.055);
+
+  /* Shared geometry */
+  --sidebar-width: 232px;
+  --sidebar-collapsed-width: 64px;
+  --topbar-height: 58px;
+  --page-max-width: 1600px;
+  --page-gutter-x: 22px;
+  --page-gutter-y: 20px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --radius-sm: 7px;
+  --radius-md: 9px;
+  --radius-lg: 11px;
+  --radius-xl: 13px;
+  --control-height: 36px;
+  --button-height: 36px;
+  --button-radius: 8px;
+  --card-padding: 12px;
+  --panel-padding: 12px;
+  --section-gap: 16px;
+  --card-gap: 9px;
+  --filter-height: 30px;
+  --icon-control-size: 34px;
+  --table-cell-padding-y: 9px;
+  --table-cell-padding-x: 10px;
+
+  /* Clear, compact type scale */
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-base: 15px;
+  --text-lg: 17px;
+  --heading-sm: 16px;
+  --heading-md: 19px;
+  --heading-lg: 23px;
+  --heading-xl: 26px;
+  --module-font: var(--font-sans);
+  --module-page-title: 26px;
+  --module-section-title: 19px;
+  --module-card-title: 16px;
+  --module-body: 15px;
+  --module-secondary: 13px;
+  --module-label: 13px;
+  --module-card-padding: var(--card-padding);
+  --module-panel-padding: var(--panel-padding);
+  --module-section-gap: var(--section-gap);
+  --module-card-gap: var(--card-gap);
+  --module-button-height: var(--button-height);
+  --module-control-height: var(--control-height);
+  --module-filter-height: var(--filter-height);
+  --module-icon-control: var(--icon-control-size);
+  --module-control-radius: var(--button-radius);
+  --module-card-radius: var(--radius-xl);
+  --module-table-cell-y: var(--table-cell-padding-y);
+  --module-table-cell-x: var(--table-cell-padding-x);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #F2F1EF;
+  --panel: #FFFFFF;
+  --panel2: #EAE5E0;
+  --text: #3F332E;
+  --muted: #7A6D65;
+  --line: #D9D2CC;
+  --gold: #723E31;
+  --gold2: #5B3027;
+  --goldwash: #EDE5DF;
+  --sidebar: #FFFFFF;
+  --side-text: #3F332E;
+  --hero: #5B3027;
+  --hero-text: #FFFFFF;
+  --control-bg: #FFFFFF;
+  --control-hover: #F7F3EF;
+  --control-text: #3F332E;
+  --control-border: #D9D2CC;
+  --primary-bg: #723E31;
+  --primary-text: #FFFFFF;
+  --focus-ring: rgba(0,159,219,.25);
+  --shadow: 0 2px 10px rgba(29,35,41,.055);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #1E1916;
+  --panel: #2A2420;
+  --panel2: #342B26;
+  --text: #F5F1ED;
+  --muted: #C8BDB5;
+  --line: #59483F;
+  --gold: #C49A7B;
+  --gold2: #D9B18E;
+  --goldwash: #4A352D;
+  --sidebar: #251D19;
+  --side-text: #F5F1ED;
+  --hero: #5B3027;
+  --hero-text: #FFFFFF;
+  --control-bg: #2A2420;
+  --control-hover: #342B26;
+  --control-text: #F5F1ED;
+  --control-border: #6A574D;
+  --primary-bg: #8A5140;
+  --primary-text: #FFFFFF;
+  --focus-ring: rgba(57,188,235,.32);
+  --shadow: 0 2px 12px rgba(0,0,0,.22);
+}
+
+html, body, button, input, select, textarea { font-family: var(--font-sans); }
+html { font-synthesis: none; text-rendering: optimizeLegibility; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-size: var(--text-base);
+  line-height: 1.5;
+}
+button { color: inherit; border-radius: var(--button-radius); }
+::selection { background: var(--goldwash); color: var(--text); }
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+select, textarea {
+  border-color: var(--control-border);
+  color: var(--control-text);
+  font-family: var(--font-sans);
+}
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+/* Unified typography across every command center */
+.content :where(*, *::before, *::after) { font-family: var(--font-sans); }
+.content :where(h1, .page-title, .module-title, .command-title) {
+  color: var(--text);
+  font-size: var(--module-page-title) !important;
+  line-height: 1.2 !important;
+  font-weight: 650 !important;
+  letter-spacing: -.55px !important;
+}
+.content :where(h2, .section-title, .panel-title, .module-heading-title) {
+  color: var(--text);
+  font-size: var(--module-section-title) !important;
+  line-height: 1.3 !important;
+  font-weight: 650 !important;
+  letter-spacing: -.25px !important;
+}
+.content :where(h3, .card-title, .metric-title, .subsection-title) {
+  color: var(--text);
+  font-size: var(--module-card-title) !important;
+  line-height: 1.35 !important;
+  font-weight: 650 !important;
+}
+.content :where(p, li, td, dd) { color: inherit; }
+.content :where(small, .helper-text, .supporting-text, .secondary-text, .muted) { color: var(--muted); }
+.content :where(label, th, .eyebrow, .field-label, .table-label) { font-weight: 650; }
+.content button:not([class*="icon"]):not([class*="product"]):not([class*="table"]):not([class*="node"]) {
+  min-height: var(--button-height);
+  border-radius: var(--button-radius);
+  font-family: var(--font-sans);
+}
+.content :where(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea) {
+  min-height: var(--control-height);
+  border-radius: var(--button-radius);
+  font-family: var(--font-sans);
+}
+.content :where(button[class*="primary"], .primary-button, .btn-primary, [data-variant="primary"]) {
+  background: var(--primary-bg);
+  border-color: var(--primary-bg);
+  color: var(--primary-text);
+}
+.content :where(button[class*="secondary"], .secondary-button, .btn-secondary) {
+  background: var(--control-bg);
+  border-color: var(--control-border);
+  color: var(--control-text);
+}
+.content :where([class*="active"], [aria-current="page"], [aria-selected="true"]) {
+  --active-accent: var(--gold);
+}
+.content :where(a, .link, [class*="link"]) { color: var(--gold2); }
+.content :where(table th) { color: var(--muted); }
+.content :where(table td) { color: var(--text); }
+.content :where(*):focus-visible { outline-color: var(--gold); }
+
+
+/* Shared application chrome and legacy module accents */
+.sidebar { background: var(--sidebar) !important; color: var(--side-text) !important; border-color: var(--line) !important; }
+.sidebar .nav-item { color: var(--muted) !important; }
+.sidebar .nav-item:hover { background: var(--control-hover) !important; color: var(--text) !important; }
+.sidebar .nav-item.active {
+  background: var(--goldwash) !important;
+  color: var(--gold2) !important;
+  box-shadow: inset 3px 0 0 var(--gold) !important;
+}
+.brand-mark, .auth-mark {
+  background: var(--goldwash) !important;
+  color: var(--gold2) !important;
+  box-shadow: none !important;
+}
+.brand-sub, .sidebar-bottom, .nav-label { color: var(--muted) !important; }
+.topbar, .app-header { background: var(--panel) !important; border-color: var(--line) !important; }
+.hero-panel { background: var(--hero) !important; color: var(--hero-text) !important; }
+.hero-kicker, .hero-copy h2 em { color: #D9B18E !important; }
+.hero-copy p { color: #E9DCD3 !important; }
+.category-icon, .module-card.selected, .scope-note {
+  background: var(--goldwash) !important;
+  color: var(--gold2) !important;
+  border-color: var(--line) !important;
+}
+.category-foot, .module-card-top, .eyebrow { color: var(--gold2) !important; }
+.category-card, .module-card, .sk-panel, .ic-form, .ic-list-panel {
+  background-color: var(--panel);
+  border-color: var(--line);
+}
+.auth-screen { background: var(--bg) !important; color: var(--text) !important; }
+.auth-card { background: var(--panel) !important; border-color: var(--line) !important; }
+.auth-card > button, .sk-primary, .ic-primary, .fa-primary, .pw-primary, .ge-primary {
+  background: var(--primary-bg) !important;
+  border-color: var(--primary-bg) !important;
+  color: var(--primary-text) !important;
+}
+
+@media (max-width: 1050px) {
+  :root { --page-gutter-x: 17px; --page-gutter-y: 17px; }
+}
+@media (max-width: 720px) {
+  :root { --topbar-height: 54px; --page-gutter-x: 12px; --page-gutter-y: 15px; }
+}
+@media (max-width: 420px) {
+  :root { --page-gutter-x: 9px; --page-gutter-y: 12px; }
+}
+
+
+/* =========================================================
+   STRICT WHITE + BLUE COMPONENT ENFORCEMENT
+   Loaded last by main.jsx. Overrides legacy module and shell
+   colors so every workspace uses the same white/blue system.
+   ========================================================= */
+
+/* Semantic color contract */
+:root,
+:root[data-theme="light"] {
+  --bg: #F2F1EF !important;
+  --panel: #FFFFFF !important;
+  --panel2: #F2ECE7 !important;
+  --text: #3F332E !important;
+  --muted: #7A6D65 !important;
+  --line: #D9D2CC !important;
+  --gold: #723E31 !important;
+  --gold2: #5A3028 !important;
+  --goldwash: #EDE5DF !important;
+  --sidebar: #FFFFFF !important;
+  --side-text: #3F332E !important;
+  --hero: #5B3027 !important;
+  --hero-text: #FFFFFF !important;
+  --control-bg: #FFFFFF !important;
+  --control-hover: #F7F3EF !important;
+  --control-text: #3F332E !important;
+  --control-border: #C8BDB5 !important;
+  --primary-bg: #723E31 !important;
+  --primary-text: #FFFFFF !important;
+  --focus-ring: rgba(0,159,219,.28) !important;
+}
+:root[data-theme="dark"] {
+  --bg: #1E1916 !important;
+  --panel: #2A2420 !important;
+  --panel2: #342B26 !important;
+  --text: #F5F1ED !important;
+  --muted: #C8BDB5 !important;
+  --line: #59483F !important;
+  --gold: #C49A7B !important;
+  --gold2: #D9B18E !important;
+  --goldwash: #4A352D !important;
+  --sidebar: #251D19 !important;
+  --side-text: #F5F1ED !important;
+  --hero: #5B3027 !important;
+  --hero-text: #FFFFFF !important;
+  --control-bg: #2A2420 !important;
+  --control-hover: #4A352D !important;
+  --control-text: #F5F1ED !important;
+  --control-border: #6A574D !important;
+  --primary-bg: #8A5140 !important;
+  --primary-text: #FFFFFF !important;
+}
+
+/* Remove legacy brown, green, gold and warm-gray chrome. */
+.app-shell, .main-area, .content, .app-header, .topbar,
+.sidebar, .header-menu-panel, .header-menu-grid,
+.auth-screen, .auth-card {
+  background-color: var(--bg) !important;
+  color: var(--text) !important;
+}
+.app-header, .topbar, .sidebar, .auth-card, .header-menu-panel {
+  border-color: var(--line) !important;
+}
+.app-header, .topbar, .sidebar, .header-menu-panel, .auth-card {
+  background-color: var(--panel) !important;
+}
+
+/* Navigation and dropdowns */
+.app-shell-topnav .app-header { background: var(--panel) !important; color: var(--text) !important; border-color: var(--line) !important; box-shadow: 0 2px 12px rgba(0,56,143,.055) !important; }
+.app-shell-topnav .header-brand { color: var(--text) !important; }
+.app-shell-topnav .brand-mark { background: var(--color-blue-soft) !important; color: var(--color-blue-deep) !important; }
+.app-shell-topnav .header-brand-copy small { color: var(--muted) !important; }
+.app-shell-topnav .top-module-link { color: var(--text) !important; background: transparent !important; border-color: transparent !important; }
+.app-shell-topnav .top-module-link:hover,
+.app-shell-topnav .top-module-link.expanded { background: var(--control-hover) !important; color: var(--color-blue-deep) !important; }
+.app-shell-topnav .top-module-link.active { background: var(--color-blue-soft) !important; border-color: #D9B18E !important; color: var(--color-blue-deep) !important; }
+.app-shell-topnav .top-module-subnav { background: var(--panel) !important; border-color: var(--line) !important; }
+.app-shell-topnav .top-module-subnav-label { color: var(--color-blue-deep) !important; }
+.app-shell-topnav .top-subnav-item { color: var(--text) !important; background: transparent !important; }
+.app-shell-topnav .top-subnav-item:hover,
+.app-shell-topnav .top-subnav-item.active { color: var(--color-blue-deep) !important; background: var(--color-blue-soft) !important; }
+.app-shell-topnav .global-search { background: var(--control-bg) !important; border-color: var(--control-border) !important; color: var(--muted) !important; }
+.app-shell-topnav .global-search:focus-within { border-color: var(--color-blue) !important; box-shadow: 0 0 0 3px var(--focus-ring) !important; }
+.app-shell-topnav .global-search input { color: var(--text) !important; }
+.app-shell-topnav .global-search input::placeholder { color: var(--muted) !important; }
+.app-shell-topnav .global-search-results,
+.app-shell-topnav .header-menu-panel { background: var(--panel) !important; border-color: var(--line) !important; color: var(--text) !important; box-shadow: 0 14px 34px rgba(0,56,143,.12) !important; }
+.app-shell-topnav .global-search-results button,
+.app-shell-topnav .header-menu-category,
+.app-shell-topnav .header-menu-item { color: var(--text) !important; background: transparent !important; }
+.app-shell-topnav .global-search-results button:hover,
+.app-shell-topnav .header-menu-category.active,
+.app-shell-topnav .header-menu-item:hover,
+.app-shell-topnav .header-menu-item.active { background: var(--color-blue-soft) !important; color: var(--color-blue-deep) !important; }
+.app-shell-topnav .header-menu-panel-head,
+.app-shell-topnav .header-menu-footer { border-color: var(--line) !important; }
+.app-shell-topnav .header-menu-panel-head span,
+.app-shell-topnav .header-menu-footer > span,
+.app-shell-topnav .global-search-results small,
+.app-shell-topnav .search-empty { color: var(--muted) !important; }
+.app-shell-topnav .header-menu-button,
+.app-shell-topnav .header-menu-footer button,
+.app-shell-topnav .search-clear { background: var(--panel) !important; border-color: var(--control-border) !important; color: var(--color-blue-deep) !important; }
+.app-shell-topnav .header-menu-button:hover,
+.app-shell-topnav .header-menu-button.active,
+.app-shell-topnav .header-menu-footer button:hover { background: var(--color-blue-soft) !important; border-color: var(--color-blue) !important; color: var(--color-blue-deep) !important; }
+
+/* All module cards, panels, tiles, widgets and drawers use white surfaces. */
+.content :where(
+  [class*="card"], [class*="panel"], [class*="tile"], [class*="widget"],
+  [class*="metric"], [class*="kpi"], [class*="inspector"], [class*="drawer"],
+  [class*="summary"], [class*="stat"], [class*="surface"], [class*="popover"],
+  [class*="dropdown"], [class*="menu-panel"], [class*="modal"], [role="dialog"],
+  [role="menu"], [role="listbox"], [data-radix-popper-content-wrapper]
+) {
+  border-color: var(--line) !important;
+}
+.content :where(
+  .category-card, .module-card, .ed-kpi, .ed-panel, .sk-panel, .ic-form,
+  .ic-list-panel, .fa-panel, .pw-panel, .as-panel, .ge-panel,
+  [class*="card"], [class*="tile"], [class*="widget"], [class*="metric"],
+  [class*="kpi"], [class*="inspector"], [class*="drawer"], [class*="surface"]
+) {
+  background-color: var(--panel) !important;
+  color: var(--text) !important;
+  border-color: var(--line) !important;
+}
+.content :where(
+  [class*="dropdown"], [class*="popover"], [class*="menu-panel"],
+  [class*="select-menu"], [class*="option-list"], [role="dialog"],
+  [role="menu"], [role="listbox"], [data-radix-popper-content-wrapper]
+) {
+  background-color: var(--panel) !important;
+  color: var(--text) !important;
+  border: 1px solid var(--line) !important;
+  box-shadow: 0 12px 32px rgba(0,56,143,.12) !important;
+}
+.content :where(.category-icon, .module-card.selected, [class*="selected"], [class*="active"].filter, [aria-selected="true"]) {
+  background-color: var(--color-blue-soft) !important;
+  border-color: #D9B18E !important;
+  color: var(--color-blue-deep) !important;
+}
+.content :where(.hero-panel, [class*="hero-banner"], [class*="primary-banner"]) {
+  background: var(--hero) !important;
+  color: var(--hero-text) !important;
+}
+
+/* Every button is white/blue; primary actions are solid blue. */
+.content button, .app-shell-topnav button, .auth-screen button {
+  border-color: var(--control-border);
+  border-radius: var(--button-radius);
+}
+.content button:not([class*="primary"]):not(.primary-button):not(.btn-primary):not(.sk-place-order):not([data-variant="primary"]),
+.app-shell-topnav button:not(.top-module-link):not(.top-subnav-item):not(.header-menu-category):not(.header-menu-item) {
+  background-color: var(--control-bg) !important;
+  color: var(--color-blue-deep) !important;
+  border-color: var(--control-border) !important;
+}
+.content button:not([class*="primary"]):not(.primary-button):not(.btn-primary):not(.sk-place-order):not([data-variant="primary"]):hover,
+.app-shell-topnav button:hover {
+  background-color: var(--control-hover) !important;
+  border-color: var(--color-blue) !important;
+  color: var(--color-blue-deep) !important;
+}
+.content :where(
+  button[class*="primary"], .primary-button, .btn-primary, .sk-place-order,
+  .sk-primary, .ic-primary, .fa-primary, .pw-primary, .ge-primary, .as-primary,
+  .install-button, .auth-card > button, [data-variant="primary"]
+) {
+  background: var(--primary-bg) !important;
+  border-color: var(--primary-bg) !important;
+  color: var(--primary-text) !important;
+}
+.content :where(
+  button[class*="danger"], button[class*="success"], button[class*="warning"],
+  .danger-button, .success-button, .warning-button
+) {
+  background-color: var(--color-blue-soft) !important;
+  border-color: #D9B18E !important;
+  color: var(--color-blue-deep) !important;
+}
+
+/* Inputs, selects, checkboxes, radio controls and segmented dropdowns. */
+.content :where(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  select, textarea, [role="combobox"], [role="listbox"]
+) {
+  background-color: var(--control-bg) !important;
+  color: var(--control-text) !important;
+  border-color: var(--control-border) !important;
+}
+.content :where(input::placeholder, textarea::placeholder) { color: var(--muted) !important; }
+.content :where(input[type="checkbox"], input[type="radio"]) { accent-color: var(--color-blue) !important; }
+.content :where(button[class*="filter"], button[class*="tab"], button[class*="chip"], button[class*="pill"], button[class*="segment"], button[class*="toggle"]) {
+  background-color: var(--panel) !important;
+  border-color: var(--line) !important;
+  color: var(--text) !important;
+}
+.content :where(button[class*="filter"].active, button[class*="tab"].active, button[class*="chip"].active,
+  button[class*="pill"].active, button[class*="segment"].active, button[class*="toggle"].active,
+  button[aria-pressed="true"], [aria-selected="true"]) {
+  background-color: var(--color-blue-soft) !important;
+  border-color: var(--color-blue) !important;
+  color: var(--color-blue-deep) !important;
+}
+
+/* Links, icon accents, focus and table chrome. */
+.content :where(a, .link, [class*="link"], .eyebrow, .category-foot, .module-card-top) {
+  color: var(--color-blue-deep) !important;
+}
+.content :where(svg[class*="accent"], [class*="icon-badge"], [class*="icon-wrap"]) {
+  color: var(--color-blue-strong);
+}
+.content :where(table, th, td, tr, [class*="divider"], [class*="separator"]) {
+  border-color: var(--line) !important;
+}
+:focus-visible, .content :where(*):focus-visible {
+  outline-color: var(--color-blue) !important;
+}
+::selection { background: var(--color-blue-soft) !important; color: var(--text) !important; }
+
+
+/* Final shell overrides: transparent area around the menu and translucent menu surface. */
+.app-shell-topnav .menu-modal-backdrop {
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.app-shell-topnav .header-menu-panel {
+  background: rgba(255,255,255,.82) !important;
+  background-color: rgba(255,255,255,.82) !important;
+  backdrop-filter: blur(14px) saturate(125%) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(125%) !important;
+}
+:root[data-theme="dark"] .app-shell-topnav .header-menu-panel {
+  background: rgba(24,38,49,.84) !important;
+  background-color: rgba(24,38,49,.84) !important;
+}
+
+
+/* Menu popup: white surface; blur only the workspace behind it. */
+.app-shell-topnav .menu-modal-backdrop {
+  background: rgba(29,35,41,.10) !important;
+  backdrop-filter: blur(6px) !important;
+  -webkit-backdrop-filter: blur(6px) !important;
+}
+.app-shell-topnav .header-menu-panel {
+  background: #fff !important;
+  background-color: #fff !important;
+  color: #3F332E !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-color: #D9D2CC !important;
+}
+.app-shell-topnav .header-menu-panel-head,
+.app-shell-topnav .header-menu-footer { border-color: #D9D2CC !important; }
+.app-shell-topnav .header-menu-panel-head strong,
+.app-shell-topnav .header-menu-panel-head span,
+.app-shell-topnav .header-menu-category,
+.app-shell-topnav .header-menu-item,
+.app-shell-topnav .header-menu-footer > span { color: #3F332E !important; }
+.app-shell-topnav .header-menu-category.active,
+.app-shell-topnav .header-menu-item:hover,
+.app-shell-topnav .header-menu-item.active,
+.app-shell-topnav .header-menu-footer button:hover {
+  background: #F2F4F5 !important;
+  color: #3F332E !important;
+}
+.app-shell-topnav .header-menu-footer button,
+.app-shell-topnav .header-menu-footer .header-signout-button {
+  background: #fff !important;
+  color: #3F332E !important;
+  border: 1px solid #D9D2CC !important;
+}
+.app-shell-topnav .header-menu-footer .header-signout-button:hover {
+  background: #F2F4F5 !important;
+  color: #3F332E !important;
+}
+
+
+/* Final high-specificity correction: dark blurred scrim, white menu surface. */
+html body .app-shell-topnav .menu-modal-backdrop,
+html body .app-shell-topnav button.menu-modal-backdrop {
+  background: rgba(0, 0, 0, .36) !important;
+  background-color: rgba(0, 0, 0, .36) !important;
+  backdrop-filter: blur(0px) !important;
+  -webkit-backdrop-filter: blur(0px) !important;
+  opacity: 1 !important;
+  filter: none !important;
+  z-index: 49 !important;
+}
+html body .app-shell-topnav .header-menu-panel,
+html body .app-shell-topnav [role="dialog"].header-menu-panel {
+  background: #fff !important;
+  background-color: #fff !important;
+  background-image: none !important;
+  color: #111 !important;
+  opacity: 1 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  z-index: 50 !important;
+  border: 1px solid #e1e1e1 !important;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, .22) !important;
+}
+html body .app-shell-topnav .header-menu-panel .header-menu-grid,
+html body .app-shell-topnav .header-menu-panel .header-menu-section,
+html body .app-shell-topnav .header-menu-panel .header-menu-panel-head,
+html body .app-shell-topnav .header-menu-panel .header-menu-footer {
+  background: #fff !important;
+  background-color: #fff !important;
+  background-image: none !important;
+}
+html body .app-shell-topnav .header-menu-panel .header-menu-category,
+html body .app-shell-topnav .header-menu-panel .header-menu-item {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  color: #111 !important;
+}
+html body .app-shell-topnav .header-menu-panel .header-menu-category.active,
+html body .app-shell-topnav .header-menu-panel .header-menu-item:hover,
+html body .app-shell-topnav .header-menu-panel .header-menu-item.active {
+  background: #f1f1f1 !important;
+  background-color: #f1f1f1 !important;
+  color: #111 !important;
+}
+html body .app-shell-topnav .header-menu-panel .header-menu-footer button,
+html body .app-shell-topnav .header-menu-panel .header-menu-footer .header-signout-button {
+  background: #fff !important;
+  background-color: #fff !important;
+  color: #111 !important;
+  border-color: #d8d8d8 !important;
+}
+html body .app-shell-topnav .header-brand .header-brand-copy strong {
+  color: #000 !important;
+  font-size: 22px !important;
+  font-weight: 800 !important;
+  letter-spacing: .4px !important;
+}
+
+
+/* The menu scrim is portaled directly to body so app-shell stacking/paint
+   contexts cannot trap it behind the white workspace. Keep the header/menu
+   above the scrim while darkening and blurring the entire page beneath. */
+html body > button.menu-modal-backdrop {
+  display: block !important;
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: rgba(0, 0, 0, .36) !important;
+  background-color: rgba(0, 0, 0, .36) !important;
+  background-image: none !important;
+  backdrop-filter: blur(0px) !important;
+  -webkit-backdrop-filter: blur(0px) !important;
+  opacity: 1 !important;
+  transform: none !important;
+  z-index: 9999 !important;
+}
+html body .app-shell-topnav > header.app-header {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 10000 !important;
+}
+html body .app-shell-topnav .header-menu-panel {
+  z-index: 10001 !important;
+  background: #fff !important;
+  background-color: #fff !important;
+  color: #111 !important;
+}

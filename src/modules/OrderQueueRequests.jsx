@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { auth, db } from "../firebase";
+import { STORE_ID, STORE_ROOT } from "../config/store";
+import { updateOrderStatusTransaction } from "../services/orderTransactions.js";
 import { collection, doc, onSnapshot, runTransaction, serverTimestamp, updateDoc } from "firebase/firestore";
 import {
   Activity, AlertTriangle, Bell, Check, CheckCircle2, ChefHat, Clock3, Eye,
@@ -8,8 +10,8 @@ import {
 } from "lucide-react";
 import "./order-queue.css";
 
-const STORE = "burgr-labb";
-const root = ["stores", STORE];
+const STORE = STORE_ID;
+const root = STORE_ROOT;
 const ms = value => value?.toMillis?.() || (value instanceof Date ? value.getTime() : 0);
 const time = value => value?.toDate ? value.toDate().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}) : "—";
 const money = value => "₱" + Number(value || 0).toFixed(2);
@@ -61,7 +63,7 @@ export default function OrderQueueRequests() {
       onSnapshot(collection(db,...root,"kitchen"),snap=>setKitchenDocs(Object.fromEntries(snap.docs.map(d=>[d.id,d.data()]))),e=>setError("Kitchen feed: "+e.message)),
       onSnapshot(collection(db,...root,"guests","waitlist","records"),snap=>{setWaitlist(snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>ms(a.joinedAt)-ms(b.joinedAt)));setWaitError("");},e=>setWaitError("Waitlist access unavailable: "+e.message)),
       onSnapshot(collection(db,...root,"guests","tables","records"),snap=>setTables(snap.docs.map(d=>({id:d.id,...d.data()}))),e=>setWaitError("Floor plan access unavailable: "+e.message)),
-      onSnapshot(collection(db,...root,"inventory"),snap=>setInventory(snap.docs.map(d=>({id:d.id,...d.data()}))),()=>{})
+      onSnapshot(collection(db,...root,"inventory"),snap=>setInventory(snap.docs.map(d=>({id:d.id,...d.data()}))),e=>setError("Inventory availability: "+e.message))
     ];
     return()=>stops.forEach(stop=>stop());
   },[]);
@@ -86,14 +88,10 @@ export default function OrderQueueRequests() {
   async function setOrderStatus(order,next,extra={}) {
     setBusyId(order.id);setMessage("");setError("");
     try {
-      const salesRef=doc(db,...root,"sales",order.id), kitchenRef=doc(db,...root,"kitchen",order.id);
-      await runTransaction(db,async tx=>{
-        const [s,k]=await Promise.all([tx.get(salesRef),tx.get(kitchenRef)]);
-        if(!s.exists())throw new Error("Order no longer exists.");
-        const payload={status:next,updatedAt:serverTimestamp(),...extra};
-        tx.update(salesRef,payload);
-        if(k.exists())tx.update(kitchenRef,payload);
-        else tx.set(kitchenRef,{orderNumber:s.data().orderNumber||s.data().queueNumber||order.orderNumber||order.id.slice(-7),items:s.data().items||order.items||[],serviceType:s.data().serviceType||order.serviceType||"",channel:s.data().channel||order.channel||"",customerName:s.data().customerName||order.customerName||"",tableNumber:s.data().tableNumber||order.tableNumber||"",total:Number(s.data().total??order.total??0),createdAt:s.data().createdAt||order.createdAt||serverTimestamp(),createdBy:s.data().createdBy||auth.currentUser?.uid||"",...payload});
+      const actorUid=auth.currentUser?.uid||"";
+      await updateOrderStatusTransaction({
+        db,store:STORE,orderId:order.id,status:next,actorUid,
+        extraFields:next==="rejected"?{rejectionReason:extra.rejectionReason||rejectReason}:{}
       });
       setSelected(current=>current?.id===order.id?{...order,status:next,...extra}:current);
       setRejecting(null);
@@ -105,7 +103,7 @@ export default function OrderQueueRequests() {
     await setOrderStatus(order,"rejected",{rejectedAt:serverTimestamp(),rejectedBy:auth.currentUser?.uid||"",rejectionReason:rejectReason});
   }
   async function notifyParty(entry){
-    try{await updateDoc(doc(db,...root,"guests","waitlist","records",entry.id),{notifiedAt:serverTimestamp(),notifiedBy:auth.currentUser?.uid||"",updatedAt:serverTimestamp()});}
+    try{const actorUid=auth.currentUser?.uid||"",now=serverTimestamp();await updateDoc(doc(db,...root,"guests","waitlist","records",entry.id),{notifiedAt:now,notifiedBy:actorUid,updatedAt:now,updatedBy:actorUid,actorUid});}
     catch(e){setWaitError("Could not record notification: "+e.message);}
   }
   async function seatParty(entry){
@@ -116,16 +114,17 @@ export default function OrderQueueRequests() {
       const tableRef=doc(db,...root,"guests","tables","records",table.id),waitRef=doc(db,...root,"guests","waitlist","records",entry.id);
       await runTransaction(db,async tx=>{
         const [t,w]=await Promise.all([tx.get(tableRef),tx.get(waitRef)]);
+        const actorUid=auth.currentUser?.uid||"",now=serverTimestamp();
         if(!t.exists()||(t.data().status||"available")!=="available")throw new Error("That table is no longer available.");
         if(!w.exists()||w.data().status!=="waiting")throw new Error("This party is no longer waiting.");
-        tx.update(tableRef,{status:"occupied",currentGuestName:entry.guestName||"",currentGuestCount:Number(entry.partySize||1),seatedAt:serverTimestamp(),updatedAt:serverTimestamp()});
-        tx.update(waitRef,{status:"seated",table:table.name,seatedAt:serverTimestamp(),updatedAt:serverTimestamp()});
+        tx.update(tableRef,{status:"occupied",currentGuestName:entry.guestName||"",currentGuestCount:Number(entry.partySize||1),seatedAt:now,updatedAt:now,updatedBy:actorUid,actorUid});
+        tx.update(waitRef,{status:"seated",table:table.name,seatedAt:now,updatedAt:now,updatedBy:actorUid,actorUid});
       });
     }catch(e){setWaitError("Could not seat party: "+e.message);}finally{setBusyId("");}
   }
   async function toggle86(item){
     setBusyId(item.id);
-    try{await updateDoc(doc(db,...root,"inventory",item.id),{outOfStock:item.outOfStock!==true,stockStatusUpdatedAt:serverTimestamp(),stockStatusUpdatedBy:auth.currentUser?.uid||""});}
+    try{const actorUid=auth.currentUser?.uid||"",now=serverTimestamp();await updateDoc(doc(db,...root,"inventory",item.id),{outOfStock:item.outOfStock!==true,stockStatusUpdatedAt:now,stockStatusUpdatedBy:actorUid,updatedAt:now,updatedBy:actorUid,actorUid});}
     catch(e){setError("Could not update 86 status: "+e.message);}finally{setBusyId("");}
   }
   function addInternalNote(){
