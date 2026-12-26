@@ -78,17 +78,43 @@ async function oneSignalUser(env, externalId) {
   if (!response.ok) throw new Error("Push subscription status could not be verified.");
   return response.json();
 }
-function hasActiveWebPush(user) {
-  return (user?.subscriptions || []).some(subscription => {
-    const type = String(subscription.type || "").trim().toLowerCase();
+function activeWebPushDiagnostic(user) {
+  const subscriptions = Array.isArray(user?.subscriptions) ? user.subscriptions : [];
+  const webPush = subscriptions.filter(subscription =>
+    String(subscription?.type || "").trim().toLowerCase() === "web push"
+  );
+  const active = webPush.some(subscription => {
     const notificationTypes = Number(subscription.notification_types);
-    return type === "web push" &&
-      subscription.enabled !== false &&
+    return subscription.enabled !== false &&
       Number.isFinite(notificationTypes) &&
       notificationTypes > 0 &&
       typeof subscription.token === "string" &&
       subscription.token.length > 0;
   });
+  return {
+    active,
+    userFound: Boolean(user),
+    subscriptionCount: subscriptions.length,
+    webPushCount: webPush.length,
+    webPush: webPush.map(subscription => ({
+      notificationTypes: subscription.notification_types ?? null,
+      enabled: subscription.enabled ?? null,
+      tokenPresent: typeof subscription.token === "string" && subscription.token.length > 0
+    }))
+  };
+}
+async function waitForActiveWebPush(env, externalId) {
+  let diagnostic = activeWebPushDiagnostic(null);
+  // OneSignal identity and subscription changes are eventually consistent.
+  // Allow the SDK's login/opt-in update to reach the View User API before
+  // deciding that no consent can be recorded.
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const user = await oneSignalUser(env, externalId);
+    diagnostic = activeWebPushDiagnostic(user);
+    if (diagnostic.active) return diagnostic;
+    if (attempt < 11) await new Promise(resolve => setTimeout(resolve, 1000));
+  }
+  return diagnostic;
 }
 async function sendPush(env, row) {
   const consent = await env.DB.prepare(
@@ -182,8 +208,11 @@ async function recordConsent(request, env) {
   const { token } = await request.json();
   const row = await pairingRecord(env, token);
   if (!row) return json({ error: "This customer link is invalid, expired, or already used." }, 410);
-  const user = await oneSignalUser(env, row.guest_external_id);
-  if (!hasActiveWebPush(user)) return json({ error: "The browser has not completed push subscription. No consent was recorded." }, 409);
+  const verification = await waitForActiveWebPush(env, row.guest_external_id);
+  if (!verification.active) return json({
+    error: "OneSignal has not confirmed an active Web Push subscription. No consent was recorded.",
+    diagnostic: verification
+  }, 409);
   const now = Date.now();
   const claimed = await env.DB.prepare(
     "UPDATE pairing_tokens SET claimed_at=? WHERE token_hash=? AND claimed_at IS NULL AND expires_at>?"
