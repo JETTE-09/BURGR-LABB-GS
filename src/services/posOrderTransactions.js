@@ -395,11 +395,18 @@ export async function createPosOrderTransaction({
       const tenderAmount = total;
       const counter = Number(ledgerCounterSnapshot?.data()?.lastNumber || 0) + 1;
       const ledgerLines = itemSnapshots.map(item => {
-        const modifiers = (item.modifiers || []).map(modifier => ({
-          name: String(modifier.name || ""),
-          price: roundMoney(Number(modifier.price || 0))
-        }));
+        const modifiers = [
+          ...(item.modifiers || []).map(modifier => ({
+            name: String(modifier.name || ""),
+            price: roundMoney(Number(modifier.priceDelta ?? modifier.price ?? 0))
+          })),
+          ...(item.addOns || []).map(addOn => ({
+            name: String(addOn.name || "Add-on"),
+            price: roundMoney(Number(addOn.price || 0) * Number(addOn.quantity || 0))
+          }))
+        ];
         const modifierPrice = roundMoney(modifiers.reduce((sum, modifier) => sum + modifier.price, 0));
+        const baseUnitPrice = roundMoney(Number(item.basePrice ?? item.price ?? 0));
         const recipeCost = (item.recipe || []).reduce((sum, part) =>
           sum + Number(part.quantity || 0) * Number(part.unitCost || 0), 0);
         const cogsComplete = Array.isArray(item.recipe) && item.recipe.length > 0 &&
@@ -409,10 +416,10 @@ export async function createPosOrderTransaction({
           productId: item.productId || null,
           name: item.name,
           quantity: item.quantity,
-          unitPrice: item.price,
+          unitPrice: baseUnitPrice,
           modifierPrice,
           unitCogs: cogsComplete ? roundMoney(recipeCost) : null,
-          lineGross: roundMoney(item.quantity * (item.price + modifierPrice)),
+          lineGross: roundMoney(item.quantity * (baseUnitPrice + modifierPrice)),
           modifiers,
           recipeCostBasis: (item.recipe || []).map(part => ({
             ingredientId: part.ingredientId || null,
