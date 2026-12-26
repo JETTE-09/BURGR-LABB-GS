@@ -190,9 +190,12 @@ async function recordConsent(request, env) {
 async function revokeConsent(request, env) {
   const { token } = await request.json();
   if (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token)) return json({ error: "This customer link is invalid." }, 410);
+  // Once a pairing token has been claimed, retain it as the customer's
+  // consent-management credential so they can revoke consent after the
+  // 15-minute opt-in window has elapsed.
   const row = await env.DB.prepare(
-    "SELECT * FROM pairing_tokens WHERE token_hash=? AND expires_at>?"
-  ).bind(await sha256(token), Math.floor(Date.now() / 1000)).first();
+    "SELECT * FROM pairing_tokens WHERE token_hash=?"
+  ).bind(await sha256(token)).first();
   if (!row?.claimed_at) return json({ error: "This customer link has not been activated." }, 409);
   const now = Date.now();
   await env.DB.prepare(
