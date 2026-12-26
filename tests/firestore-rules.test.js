@@ -476,5 +476,7 @@ test("split-check settlement service applies one tender across checks and reject
     shiftId: "shift-split-service", terminalId: "terminal-split"
   }), /already been used/);
   const afterRetry = await getDoc(doc(db, `stores/${store}/sales/${orderId}`));
-  assert.equal(afterRetry.data().paidAmount, 50);
+  assert.equal(afterRetry.data().paidAmount, 100);
+  assert.equal(afterRetry.data().balanceDue, 0);
+  assert.equal(afterRetry.data().paymentStatus, "paid");
 });
