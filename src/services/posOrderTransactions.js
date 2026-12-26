@@ -187,11 +187,11 @@ export async function createPosOrderTransaction({
   if (payment && paymentType === "cash") {
     const shifts = await getDocs(query(
       collection(db, "stores", store, "finance", "cashSessions", "records"),
-      where("terminalId", "==", terminalId),
-      where("status", "==", "open"),
       where("cashierUid", "==", actor)
     ));
-    const owned = shifts.docs.filter(snapshot => snapshot.data().cashierUid === actor);
+    const owned = shifts.docs.filter(snapshot =>
+      snapshot.data().terminalId === terminalId && snapshot.data().status === "open"
+    );
     if (owned.length !== 1) {
       throw new Error(owned.length
         ? "More than one active cashier shift is assigned to this POS terminal. Resolve the shift conflict in Cash Management."
