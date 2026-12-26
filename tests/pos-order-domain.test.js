@@ -233,9 +233,11 @@ test("POS availability fails closed for missing recipes, invalid components and 
   assert.equal(calculatePosProductAvailability({
     stockMode: "made_to_order", recipe: [{ ingredientId: "missing", quantity: 1 }]
   }, []).available, 0);
-  assert.equal(calculatePosProductAvailability({
+  const uncounted = calculatePosProductAvailability({
     stockMode: "made_to_order", recipe: [{ ingredientId: "x", quantity: 1 }]
-  }, [{ id: "x", recordType: "raw_material", stockOnHand: null }]).available, 0);
+  }, [{ id: "x", recordType: "raw_material", stockOnHand: null }]);
+  assert.equal(uncounted.available, 0);
+  assert.match(uncounted.reason, /Stock has not been counted/);
 });
 
 test("POS availability respects manual 86 flags and finished-product stock", () => {
