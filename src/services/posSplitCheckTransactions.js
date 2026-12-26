@@ -42,6 +42,7 @@ export async function createPosSplitCheckPlan({
     }
 
     const plan = buildPosSplitCheckPlan(sale.items, allocations, Number(sale.discountAmount || 0));
+    if (plan.checks.length < 2) throw new Error("A split-check plan must contain at least two checks.");
     if (Math.abs(plan.total - Number(sale.total)) > 0.01) {
       throw new Error("The split-check total does not reconcile to the original sales order.");
     }
