@@ -7,9 +7,7 @@ import {
   recordCashMovement, createXReading
 } from "../services/financeTransactions";
 import { auth, db } from "../firebase";
-import SupplierPayables from "./SupplierPayables";
 import FinanceReports from "./FinanceReports";
-import AccountingTax from "./AccountingTax";
 import {
   Activity, ArrowDownRight, ArrowUpRight, CalendarDays,
   ClipboardList, FileText, Plus, Receipt, RefreshCw, Wallet
@@ -40,7 +38,7 @@ function CountFields({value, onChange, prefix}) {
 }
 const countTotal = counts => DENOMS.reduce((sum,d) => sum + d * Math.max(0,Number(counts[d]) || 0),0);
 
-export default function FinanceAnalytics({initialTab = "payables"}) {
+export default function FinanceAnalytics({initialTab = "business"}) {
   const [tab,setTab] = useState(initialTab);
   useEffect(() => { setTab(initialTab); }, [initialTab]);
   const [sales,setSales] = useState([]);
@@ -321,54 +319,6 @@ export default function FinanceAnalytics({initialTab = "payables"}) {
     {error && <div className="fa-alert error">{error}</div>}
     {message && <div className="fa-alert success">{message}</div>}
     {loading && <p className="fa-empty">Loading finance records…</p>}
-
-    {tab==="payables" && <div className="fa-grid">
-      <section className="fa-panel"><div className="fa-panel-title"><div><h2><Plus size={18}/> Record an expense</h2><p>Enter an actual business expense.</p></div></div>
-        <form className="fa-form" onSubmit={saveExpense}>
-          <label>Description</label><input value={description} onChange={e=>setDescription(e.target.value)} placeholder="What was paid for?" maxLength={120}/>
-          <div className="fa-form-row"><div><label>Category</label><select value={category} onChange={e=>setCategory(e.target.value)}>
-            {["Operating expense","Rent","Utilities","LPG / fuel","Internet","Payroll","Marketing","Repairs & maintenance","Permits & licenses","Packaging & supplies","Delivery & transport","Other"].map(v=><option key={v}>{v}</option>)}
-          </select></div><div><label>Amount (₱)</label><input type="number" min="0.01" step="0.01" value={amount} onChange={e=>setAmount(e.target.value)} placeholder="0.00"/></div></div>
-          <label>Expense / recognition date</label><input type="date" value={expenseDate} onChange={e=>setExpenseDate(e.target.value)}/>
-          <div className="fa-form-row"><div><label>Payment / funding source</label><select value={expenseFunding} onChange={e=>setExpenseFunding(e.target.value)}>
-            <option value="back_office_safe">Back-office safe / petty cash</option>
-            <option value="business_bank">Business bank account</option>
-            <option value="gcash">Business GCash</option><option value="maya">Business Maya</option>
-            <option value="corporate_card">Corporate card</option><option value="owner_reimbursable">Owner personal pocket (Due to Owner)</option>
-          </select></div><div><label>Bill due date (optional)</label><input type="date" value={expenseDueDate} onChange={e=>setExpenseDueDate(e.target.value)}/></div></div>
-          <div className="fa-form-row"><div><label>Supplier / payee</label><input value={expenseVendor} onChange={e=>setExpenseVendor(e.target.value)} placeholder="Payee name"/></div>
-          <div><label>OR / invoice / bill reference</label><input value={expenseReference} onChange={e=>setExpenseReference(e.target.value)} placeholder="Document number"/></div></div>
-          <label>Receipt / bill image URL</label><input type="url" value={expenseReceipt} onChange={e=>setExpenseReceipt(e.target.value)} placeholder="Paste secure document URL (upload integration pending)"/>
-          <div className="fa-form-row"><div><label>Supplier tax registration</label><select value={expenseTaxStatus} onChange={e=>setExpenseTaxStatus(e.target.value)}><option value="non_vat">Non-VAT</option><option value="vat_registered">VAT-registered</option></select></div>
-          <div><label>Input VAT (₱, if supported by receipt)</label><input type="number" min="0" step="0.01" value={expenseInputVat} onChange={e=>setExpenseInputVat(e.target.value)} disabled={expenseTaxStatus!=="vat_registered"}/></div></div>
-          <div className="fa-form-row"><div><label>Expanded withholding tax (₱)</label><input type="number" min="0" step="0.01" value={expenseEwt} onChange={e=>setExpenseEwt(e.target.value)}/></div>
-          <div><label>Recurring bill template</label><select value={expenseRecurring?"yes":"no"} onChange={e=>setExpenseRecurring(e.target.value==="yes")}><option value="no">One-time expense</option><option value="yes">Mark as recurring template</option></select></div></div>
-          <p className="fa-disclaimer">Expenses of ₱500 or more require Owner approval. Register-drawer payouts must be recorded in Cash Management to preserve shift reconciliation. Receipt URL is a reference only; direct photo upload and automated reminders are not enabled yet.</p>
-          <button className="fa-primary" disabled={busy || !financeAccess.write}>{busy?"Saving…":"Save expense"}</button>
-        </form>
-      </section>
-      <section className="fa-panel"><div className="fa-panel-title"><div><h2><Receipt size={18}/> Expense ledger</h2><p>{period} · Actual entries</p></div></div>
-        {!expensesSorted.length?<p className="fa-empty">No expenses recorded for this period.</p>:<div className="fa-record-list">
-          {expensesSorted.map(e=><div className="fa-record" key={e.id}><div><strong>{e.description||"Expense"}</strong>
-            <small>{e.category||"Uncategorised"} · {dateLabel(e.incurredAt||e.createdAt)}</small></div><b>{money(e.amount)}</b></div>)}
-        </div>}
-      </section>
-      <SupplierPayables />
-      <section className="fa-panel"><div className="fa-panel-title"><div><h2><FileText size={18}/> Purchasing orders</h2><p>Existing purchase orders, not supplier bills.</p></div></div>
-        {!orders.length?<p className="fa-empty">No purchase orders found.</p>:<div className="fa-record-list">
-          {orders.slice(0,12).map(o=><div className="fa-record" key={o.id}><div><strong>{o.reference||o.supplier||o.id}</strong>
-            <small>{o.supplier||"Supplier"} · {o.status||"Unspecified status"}</small></div><b>{money(o.total)}</b></div>)}
-        </div>}
-      </section>
-      <p className="fa-disclaimer">Supplier invoices, three-way PO/GRN/invoice matching, accounts-payable aging, bill payments, withholding tax and BIR 2307 are not yet implemented. Purchase orders are not treated as paid expenses.</p>
-    </div>}
-
-    {tab==="accounting" && <AccountingTax
-      ledgerTransactions={ledgerTransactions} ledgerAdjustments={ledgerAdjustments}
-      expenses={expenses} bills={bills} inventory={inventory}
-      sessions={sessions} movements={movements} safeBalance={safeBalance}
-      financeAccess={financeAccess}
-    />}
 
     {tab==="business" && <>
       <div className="fa-toolbar"><label>Reporting period</label><select value={range} onChange={e=>setRange(e.target.value)}><option value="today">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="all">All recorded dates</option></select><span>{period}</span></div>
