@@ -40,6 +40,7 @@ import DataManagement from "./modules/DataManagement";
 import ExecutiveDashboard from "./modules/ExecutiveDashboard";
 import "./module-consistency.css";
 import "./top-navigation.css";
+import "./recovery-design-system.css";
 
 const sections = [
   {
