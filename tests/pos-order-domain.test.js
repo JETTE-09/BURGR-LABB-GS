@@ -175,3 +175,29 @@ test("split checks distinguish separate lines for the same menu product", () => 
   ], 0);
   assert.deepEqual(plan.checks.map(check => check.total), [100, 120]);
 });
+
+
+test("split-check payment planning carries forward prior captured payments", () => {
+  const plan = buildPosCheckPaymentPlan(
+    [
+      { checkId: "A", total: 100, paidAmount: 35 },
+      { checkId: "B", total: 80, paidAmount: 0 }
+    ],
+    [
+      { paymentId: "payment-next", checkId: "A", amountApplied: 25 },
+      { paymentId: "payment-next", checkId: "B", amountApplied: 20 }
+    ]
+  );
+  assert.equal(plan.total, 180);
+  assert.equal(plan.totalPaid, 80);
+  assert.equal(plan.balanceDue, 100);
+  assert.deepEqual(plan.checks.map(check => check.paidAmount), [60, 20]);
+  assert.deepEqual(plan.checks.map(check => check.balanceDue), [40, 60]);
+  assert.deepEqual(plan.checks.map(check => check.paymentStatus), ["partially_paid", "partially_paid"]);
+});
+
+test("split-check payment planning rejects corrupt existing paid balances", () => {
+  assert.throws(() => buildPosCheckPaymentPlan(
+    [{ checkId: "A", total: 50, paidAmount: 51 }]
+  ), /invalid existing paid amount/);
+});
