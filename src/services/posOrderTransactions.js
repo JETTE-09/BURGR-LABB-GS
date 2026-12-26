@@ -181,6 +181,8 @@ export async function createPosOrderTransaction({
   const ledgerCounterRef = payment
     ? doc(db, "stores", store, "finance", "documentCounters", "records", "salesInvoice")
     : null;
+  // Validate tender fields before shift lookup so actionable payment errors are not masked by shift state.
+  if (payment) normalizePayment(payment, Number(payment.amount));
   let cashShiftRef = null;
   let terminalId = null;
   if (payment) {
