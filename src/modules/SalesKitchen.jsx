@@ -422,6 +422,30 @@ export default function SalesKitchen({ initialView = 'pos' }) {
     }
   }
 
+  async function retryCustomerOrderNotification(order) {
+    if (!order?.id || order.status !== "completed" || !order.guestId) {
+      setError("Only completed orders linked to a customer profile can be retried.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const result = await notifyCompletedOrder(order.id);
+      if (result?.accepted && !result?.skipped) {
+        setMessage(`Customer notification event submitted for ${order.orderNumber || order.id}. Existing event IDs are idempotent; this does not create or change an order.`);
+      } else if (result?.skipped) {
+        setMessage(`Customer notification was skipped: ${result.skipped}`);
+      } else {
+        setError(result?.error || "Customer notification request was not accepted.");
+      }
+    } catch (err) {
+      setError("Could not retry customer notification: " + (err?.message || err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function updateStatus(order, status) {
     setError("");
     setMessage("");
@@ -1159,6 +1183,16 @@ export default function SalesKitchen({ initialView = 'pos' }) {
                   {order.guestPhone ? ` · ${order.guestPhone}` : ""}
                   {" · "}{timeOf(order.createdAt)}
                 </small>
+                {order.status === "completed" && order.guestId && (
+                  <button
+                    type="button"
+                    className="sk-secondary-action"
+                    disabled={busy}
+                    onClick={() => retryCustomerOrderNotification(order)}
+                  >
+                    Retry customer notification
+                  </button>
+                )}
               </article>
             ))}
           </div>
