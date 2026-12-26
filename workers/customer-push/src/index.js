@@ -178,6 +178,17 @@ async function sendPush(env, row) {
       .bind(row.event_id).run();
     return;
   }
+  const idempotencyKey = await oneSignalIdempotencyKey(row.event_id);
+  // Recheck immediately before the provider request to close the window
+  // between the first consent read and the outbound network call.
+  const latestConsent = await env.DB.prepare(
+    "SELECT consent_status FROM customer_consents WHERE guest_external_id = ?"
+  ).bind(row.guest_external_id).first();
+  if (latestConsent?.consent_status !== "opted_in") {
+    await env.DB.prepare("UPDATE push_outbox SET status='skipped' WHERE event_id=? AND status='pending'")
+      .bind(row.event_id).run();
+    return;
+  }
   const response = await fetch("https://api.onesignal.com/notifications", {
     method: "POST",
     headers: {
@@ -190,7 +201,7 @@ async function sendPush(env, row) {
       include_aliases: { external_id: [row.guest_external_id] },
       headings: { en: row.title },
       contents: { en: row.body },
-      idempotency_key: await oneSignalIdempotencyKey(row.event_id)
+      idempotency_key: idempotencyKey
     })
   });
   const result = await response.json().catch(() => ({}));
