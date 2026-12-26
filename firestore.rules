@@ -795,11 +795,12 @@ service cloud.firestore {
             ])
             && request.resource.data.cashSales is number
             && request.resource.data.cashSales > resource.data.get('cashSales', 0)
-            && request.resource.data.lastPosSaleId is string
-            && getAfter(/databases/$(database)/documents/stores/$(storeId)/finance/salesLedger/records/$(request.resource.data.lastPosSaleId)).data.shiftId == sessionId
-            && getAfter(/databases/$(database)/documents/stores/$(storeId)/finance/salesLedger/records/$(request.resource.data.lastPosSaleId)).data.tenders[0].type == 'cash'
+            && request.resource.data.get('lastPosSaleId', '') is string
+            && request.resource.data.get('lastPosSaleId', '') != ''
+            && getAfter(/databases/$(database)/documents/stores/$(storeId)/finance/salesLedger/records/$(request.resource.data.get('lastPosSaleId', 'missing-sale'))).data.shiftId == sessionId
+            && getAfter(/databases/$(database)/documents/stores/$(storeId)/finance/salesLedger/records/$(request.resource.data.get('lastPosSaleId', 'missing-sale'))).data.tenders[0].type == 'cash'
             && request.resource.data.cashSales - resource.data.get('cashSales', 0)
-              == getAfter(/databases/$(database)/documents/stores/$(storeId)/finance/salesLedger/records/$(request.resource.data.lastPosSaleId)).data.tenderTotal
+              == getAfter(/databases/$(database)/documents/stores/$(storeId)/finance/salesLedger/records/$(request.resource.data.get('lastPosSaleId', 'missing-sale'))).data.tenderTotal
           )
           ||
           (
