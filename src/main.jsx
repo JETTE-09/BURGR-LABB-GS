@@ -197,6 +197,7 @@ function App({ onSignOut, sessionUser, sessionMember, sessionRole }) {
   const [activeModule, setActiveModule] = useState(() => readSavedNavigation().module);
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [knowledgeOpen, setKnowledgeOpen] = useState(false);
   const [expandedSection, setExpandedSection] = useState(() => readSavedNavigation().section);
   const [query, setQuery] = useState("");
   const [installPrompt, setInstallPrompt] = useState(null);
@@ -214,17 +215,18 @@ function App({ onSignOut, sessionUser, sessionMember, sessionRole }) {
   // Close the menu when an interaction lands outside its popup. Header
   // controls remain usable: the menu toggle handles its own open/close state.
   useEffect(() => {
-    if (!menuOpen && !accountOpen) return;
+    if (!menuOpen && !accountOpen && !knowledgeOpen) return;
     const closeOnOutsidePointer = (event) => {
       const target = event.target;
       if (!(target instanceof Element)) return;
-      if (target.closest(".header-menu-panel, .header-menu-button, .account-menu-panel, .account-menu-button")) return;
+      if (target.closest(".header-menu-panel, .header-menu-button, .account-menu-panel, .account-menu-button, .knowledge-center-modal, .header-knowledge-button")) return;
       setMenuOpen(false);
       setAccountOpen(false);
+      setKnowledgeOpen(false);
     };
     document.addEventListener("pointerdown", closeOnOutsidePointer);
     return () => document.removeEventListener("pointerdown", closeOnOutsidePointer);
-  }, [menuOpen, accountOpen]);
+  }, [menuOpen, accountOpen, knowledgeOpen]);
 
   useEffect(() => {
     const saved = { section: activeSection, module: activeModule };
@@ -324,6 +326,7 @@ function App({ onSignOut, sessionUser, sessionMember, sessionRole }) {
     setExpandedSection(nextSection);
     setMenuOpen(false);
     setAccountOpen(false);
+    setKnowledgeOpen(false);
     setQuery("");
   };
 
@@ -397,15 +400,19 @@ function App({ onSignOut, sessionUser, sessionMember, sessionRole }) {
           <button className="header-menu-button modules-trigger" type="button" aria-label="Open all business modules menu" aria-expanded={menuOpen} onClick={() => { setMenuOpen(open => !open); setAccountOpen(false); setExpandedSection(""); }}>
             <span>Modules</span><ChevronDown size={15} strokeWidth={2.2}/>
           </button>
-          <button type="button" className="header-knowledge-button" onClick={() => chooseModule({ id: "others" }, "Knowledge Center")} aria-current={activeSection === "others" && activeModule === "Knowledge Center" ? "page" : undefined}>
-            Knowledge Center
+          <button type="button" className="header-knowledge-button" aria-expanded={knowledgeOpen} onClick={() => { setKnowledgeOpen(open => !open); setMenuOpen(false); setAccountOpen(false); }}>
+            Knowledge Center<ChevronDown size={15} strokeWidth={2.2}/>
           </button>
           <button type="button" className="account-menu-button" aria-label="Open account menu" aria-expanded={accountOpen} onClick={() => { setAccountOpen(open => !open); setMenuOpen(false); }}>
             <Menu size={23}/>
           </button>
         </div>
 
-        {(menuOpen || accountOpen) && createPortal(<button type="button" className="menu-modal-backdrop account-menu-backdrop" aria-label="Close header menu" onClick={() => { setMenuOpen(false); setAccountOpen(false); }} />, document.body)}
+        {(menuOpen || accountOpen || knowledgeOpen) && createPortal(<button type="button" className="menu-modal-backdrop account-menu-backdrop" aria-label="Close header menu" onClick={() => { setMenuOpen(false); setAccountOpen(false); setKnowledgeOpen(false); }} />, document.body)}
+        {knowledgeOpen && <div className="knowledge-center-modal" role="dialog" aria-modal="true" aria-label="Knowledge Center">
+          <div className="knowledge-center-modal-head"><div><span>WORKSPACE RESOURCES</span><h2>Knowledge Center</h2><p>Guides, policies, and operational references.</p></div><button type="button" aria-label="Close Knowledge Center" onClick={() => setKnowledgeOpen(false)}><X size={19}/></button></div>
+          <div className="knowledge-center-modal-body"><div className="knowledge-center-empty"><FileText size={25}/><strong>Knowledge resources</strong><p>Guides, policies, and operational references will be organized here.</p></div></div>
+        </div>}
         {accountOpen && <div className="account-menu-panel" role="dialog" aria-modal="true" aria-label="Account menu">
           <div className="account-menu-profile">
             <div className="account-menu-avatar">{(sessionMember?.name || sessionMember?.fullName || sessionMember?.displayName || sessionUser?.displayName || sessionUser?.email || "U").trim().charAt(0).toUpperCase()}</div>
