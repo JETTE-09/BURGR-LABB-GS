@@ -4,6 +4,7 @@ import { assertStoreId } from "../config/store.js";
 import { buildAuditRecord } from "./auditRecords.js";
 import { buildRecordMetadata } from "./recordMetadata.js";
 import { requireActorUid } from "./recordValidation.js";
+import { normalizePosLineSelections } from "./posOrderDomain.js";
 
 const CHANNELS = Object.freeze([
   "Dine-In", "Takeout", "Pickup", "In-House Delivery", "GrabFood", "Foodpanda"
@@ -29,80 +30,8 @@ function currentMenuPrice(product, channel, now = new Date()) {
   return amount;
 }
 
-function configuredOptions(groups) {
-  return (Array.isArray(groups) ? groups : []).flatMap(group =>
-    (Array.isArray(group?.options) ? group.options : Array.isArray(group?.choices) ? group.choices : [])
-      .map(option => ({ group, option }))
-  );
-}
-
 function normalizeSelections(product, line) {
-  const modifierGroups = Array.isArray(product.modifierGroups)
-    ? product.modifierGroups
-    : Array.isArray(product.modifiers) ? product.modifiers : [];
-  const addOnGroups = Array.isArray(product.addOnGroups)
-    ? product.addOnGroups
-    : Array.isArray(product.addOns) ? product.addOns : [];
-  const choices = line.choices && typeof line.choices === "object" ? line.choices : {};
-  const extras = line.extras && typeof line.extras === "object" ? line.extras : {};
-  const modifierRows = [];
-  const addOnRows = [];
-  let modifierDelta = 0;
-  let addOnTotal = 0;
-
-  for (const group of modifierGroups) {
-    const key = String(group.id || group.name || "");
-    const selected = choices[key];
-    if (group.required && !selected) {
-      throw new Error(`Choose a required option for ${group.name || "this item"}.`);
-    }
-    if (!selected) continue;
-    const match = configuredOptions([group]).find(({ option }) =>
-      (option.name || option.label) === (selected.name || selected.label)
-    );
-    if (!match) throw new Error(`An unrecognized modifier was selected for ${product.name || product.id}.`);
-    const priceDelta = Number(match.option.priceDelta ?? match.option.price ?? 0);
-    if (!Number.isFinite(priceDelta)) throw new Error("A configured modifier has an invalid price.");
-    modifierDelta += priceDelta;
-    modifierRows.push({
-      group: group.name || key,
-      name: match.option.name || match.option.label || "Option",
-      priceDelta
-    });
-  }
-
-  for (const [name, selection] of Object.entries(choices)) {
-    if (!modifierGroups.some(group => String(group.id || group.name || "") === name)) {
-      throw new Error("The order contains an unknown modifier group.");
-    }
-  }
-
-  const availableAddOns = configuredOptions(addOnGroups);
-  for (const [name, selection] of Object.entries(extras)) {
-    const quantity = Number(selection?.quantity || 0);
-    if (!Number.isInteger(quantity) || quantity < 0) {
-      throw new Error(`Invalid add-on quantity for ${name}.`);
-    }
-    if (quantity === 0) continue;
-    const match = availableAddOns.find(({ option }) => (option.name || option.label) === name);
-    if (!match) throw new Error(`The add-on ${name} is no longer configured for ${product.name || product.id}.`);
-    const price = Number(match.option.price ?? match.option.priceDelta ?? 0);
-    if (!Number.isFinite(price) || price < 0) throw new Error(`The configured price for ${name} is invalid.`);
-    addOnTotal += price * quantity;
-    addOnRows.push({ name, quantity, price });
-  }
-
-  return {
-    modifierRows,
-    addOnRows,
-    modifierDelta,
-    addOnTotal,
-    removals: Array.isArray(line.removals)
-      ? line.removals.filter(value => typeof value === "string").map(value => value.trim()).filter(Boolean)
-      : [],
-    notes: typeof line.kitchenNote === "string" ? line.kitchenNote.trim() : "",
-    allergy: line.allergy === true
-  };
+  return normalizePosLineSelections(product, line);
 }
 
 function roundMoney(value) {
