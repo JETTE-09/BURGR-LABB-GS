@@ -2,12 +2,12 @@
    Loaded after every module stylesheet so local legacy values cannot drift. */
 :root {
   --module-font: var(--font-sans);
-  --module-page-title: 24px;
-  --module-section-title: 17px;
-  --module-card-title: 14px;
-  --module-body: 13px;
-  --module-secondary: 11px;
-  --module-label: 10px;
+  --module-page-title: 26px;
+  --module-section-title: 19px;
+  --module-card-title: 16px;
+  --module-body: 15px;
+  --module-secondary: 13px;
+  --module-label: 13px;
   --module-card-padding: var(--card-padding);
   --module-panel-padding: var(--panel-padding);
   --module-section-gap: var(--section-gap);
@@ -202,8 +202,8 @@
 }
 @media (max-width: 720px) {
   :root {
-    --module-page-title: 21px;
-    --module-section-title: 16px;
+    --module-page-title: 23px;
+    --module-section-title: 18px;
     --module-card-padding: 10px;
     --module-panel-padding: 10px;
     --module-button-height: 38px;
@@ -216,6 +216,6 @@
 
 
 /* Accessibility floor: prevent microcopy and controls from rendering below 11px. */
-:root { --module-label: 11px; --module-secondary: 11px; }
+:root { --module-label: 13px; --module-secondary: 13px; }
 .content :where(small, label, th, .eyebrow, .field-label, .table-label, [class*="helper"], [class*="caption"], [class*="hint"], [class*="meta"], [class*="muted"], [class*="secondary"]) { font-size: max(11px, 1em) !important; }
 .content :where(button, input, select, textarea) { font-size: max(11px, 1em) !important; }
