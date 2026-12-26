@@ -205,8 +205,7 @@ export async function settlePosSplitCheckPayment({
     priorPayments.reverse();
     const cashShift = cash ? cashShiftSnapshot?.data() : null;
     if (cash && (!cashShiftSnapshot?.exists() || cashShift.status !== "open" ||
-        cashShift.cashierUid !== actor || cashShift.terminalId !== terminal ||
-        cashMovementSnapshot?.exists())) {
+        cashShift.cashierUid !== actor || cashShift.terminalId !== terminal)) {
       throw new Error("Cash payment requires the signed-in cashier's open terminal shift. Refresh Cash Management and try again.");
     }
     if (sale.sourceModule !== "pos" || sale.storeId !== store || plan.status !== "active") {
