@@ -166,12 +166,10 @@ export async function settlePosSplitCheckPayment({
 
   return runTransaction(db, async transaction => {
     const [saleSnapshot, planSnapshot, paymentSnapshot,
-      ledgerCounterSnapshot, cashShiftSnapshot, cashMovementSnapshot,
-      ...checkSnapshots] = await Promise.all([
+      ledgerCounterSnapshot, cashShiftSnapshot, ...checkSnapshots] = await Promise.all([
         transaction.get(saleRef), transaction.get(planRef), transaction.get(paymentRef),
         transaction.get(ledgerCounterRef),
         cash ? transaction.get(cashShiftRef) : Promise.resolve(null),
-        cash ? transaction.get(cashMovementRef) : Promise.resolve(null),
         ...checkRefs.map(ref => transaction.get(ref))
       ]);
     if (paymentSnapshot.exists()) {
