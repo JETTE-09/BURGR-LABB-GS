@@ -559,8 +559,8 @@ select, textarea {
 /* Final high-specificity correction: dark blurred scrim, white menu surface. */
 html body .app-shell-topnav .menu-modal-backdrop,
 html body .app-shell-topnav button.menu-modal-backdrop {
-  background: rgba(0, 0, 0, .72) !important;
-  background-color: rgba(0, 0, 0, .72) !important;
+  background: rgba(0, 0, 0, .36) !important;
+  background-color: rgba(0, 0, 0, .36) !important;
   backdrop-filter: blur(8px) !important;
   -webkit-backdrop-filter: blur(8px) !important;
   opacity: 1 !important;
