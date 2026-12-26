@@ -39,8 +39,9 @@ service cloud.firestore {
       allow get: if owner(storeId)
         || (signedIn()
           && request.auth.uid == uid
-          && resource.data.accountType == 'customer'
-          && (resource.data.status == 'active' || activeMember(storeId)));
+          && (!exists(/databases/$(database)/documents/stores/$(storeId)/websiteAccess/$(uid))
+            || (resource.data.accountType == 'customer'
+              && (resource.data.status == 'active' || activeMember(storeId)))));
       allow list: if owner(storeId);
       allow create: if signedIn()
         && request.auth.uid == uid
