@@ -330,7 +330,7 @@ test("cash POS checkout posts the ledger and updates only the signed-in cashier'
   await env.withSecurityRulesDisabled(async context => {
     await setDoc(doc(context.firestore(), `stores/${store}/finance/cashSessions/records/pos-main-shift`), {
       cashierUid: "cashier", cashierName: "Cashier", terminalId: "main-register",
-      status: "open", cashSales: 0, businessDate: "2026-12-26"
+      status: "open", businessDate: "2026-12-26"
     });
   });
   const db = env.authenticatedContext("cashier").firestore();
