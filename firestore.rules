@@ -76,13 +76,14 @@ service cloud.firestore {
       allow create: if permitted(storeId, 'sales', 'write')
         && (!cashierMember(storeId) || cashierSaleCreate(storeId, orderId));
       allow update: if permitted(storeId, 'sales', 'write')
-        && (!cashierMember(storeId) || cashierOrderStatusUpdate(storeId, orderId));
+        && (!cashierMember(storeId) || cashierOrderStatusUpdate(storeId, orderId) || cashierSalePaymentUpdate(storeId, orderId));
       allow delete: if permitted(storeId, 'sales', 'write')
         && !cashierMember(storeId);
     }
     match /stores/{storeId}/sales/{orderId}/payments/{paymentId} {
       allow read: if permitted(storeId, 'sales', 'read');
-      allow create: if cashierPaymentCreate(storeId, orderId, paymentId);
+      allow create: if cashierPaymentCreate(storeId, orderId, paymentId)
+        || splitCheckPaymentCreate(storeId, orderId, paymentId);
       allow update, delete: if false;
     }
     match /stores/{storeId}/sales/{orderId}/splitCheckPlans/{planId} {
@@ -124,7 +125,8 @@ service cloud.firestore {
         && request.resource.data.allocations is list
         && request.resource.data.createdAt == request.time
         && request.resource.data.createdBy == request.auth.uid;
-      allow update, delete: if false;
+      allow update: if splitCheckPaymentUpdate(storeId, orderId, checkId);
+      allow delete: if false;
     }
     match /stores/{storeId}/sales/{orderId}/receiptEvents/{eventId} {
       allow read: if permitted(storeId, 'sales', 'read');
@@ -290,6 +292,80 @@ service cloud.firestore {
         && saleAfter.paymentStatus == 'paid'
         && saleAfter.lastPaymentId == paymentId
         && saleAfter.paidAmount == request.resource.data.amountApplied;
+    }
+
+    function splitCheckPaymentCreate(storeId, orderId, paymentId) {
+      let salePath = /databases/$(database)/documents/stores/$(storeId)/sales/$(orderId);
+      let planPath = /databases/$(database)/documents/stores/$(storeId)/sales/$(orderId)/splitCheckPlans/current;
+      let saleBefore = get(salePath).data;
+      let saleAfter = getAfter(salePath).data;
+      return permitted(storeId, 'sales', 'write')
+        && exists(salePath)
+        && exists(planPath)
+        && !exists(/databases/$(database)/documents/stores/$(storeId)/sales/$(orderId)/payments/$(paymentId))
+        && request.resource.data.paymentId == paymentId
+        && request.resource.data.salesOrderId == orderId
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.sourceModule == 'pos'
+        && request.resource.data.settlementType == 'split_check'
+        && request.resource.data.status == 'captured'
+        && request.resource.data.type in ['cash', 'card', 'gcash', 'maya', 'qrph', 'grabfood', 'foodpanda']
+        && request.resource.data.amountTendered is number
+        && request.resource.data.amountApplied is number
+        && request.resource.data.amountApplied > 0
+        && request.resource.data.amountTendered >= request.resource.data.amountApplied
+        && request.resource.data.changeDue is number
+        && request.resource.data.changeDue == request.resource.data.amountTendered - request.resource.data.amountApplied
+        && request.resource.data.checkIds is list
+        && request.resource.data.checkIds.size() > 0
+        && request.resource.data.checkAllocations is map
+        && saleBefore.sourceModule == 'pos'
+        && saleBefore.storeId == storeId
+        && saleAfter.lastPaymentId == paymentId
+        && saleAfter.paidAmount == saleBefore.paidAmount + request.resource.data.amountApplied
+        && saleAfter.balanceDue == saleAfter.total - saleAfter.paidAmount
+        && saleAfter.paymentStatus in ['partially_paid', 'paid'];
+    }
+
+    function cashierSalePaymentUpdate(storeId, orderId) {
+      let paymentId = request.resource.data.lastPaymentId;
+      let paymentPath = /databases/$(database)/documents/stores/$(storeId)/sales/$(orderId)/payments/$(paymentId);
+      return cashierMember(storeId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'paidAmount', 'balanceDue', 'paymentStatus', 'paymentMethod', 'lastPaymentId',
+          'paidAt', 'updatedAt', 'updatedBy', 'actorUid'
+        ])
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedAt == request.time
+        && existsAfter(paymentPath)
+        && getAfter(paymentPath).data.settlementType == 'split_check'
+        && getAfter(paymentPath).data.actorUid == request.auth.uid
+        && getAfter(paymentPath).data.amountApplied == request.resource.data.paidAmount - resource.data.paidAmount
+        && request.resource.data.balanceDue == request.resource.data.total - request.resource.data.paidAmount
+        && request.resource.data.paymentStatus in ['partially_paid', 'paid']
+        && request.resource.data.lastPaymentId == paymentId;
+    }
+
+    function splitCheckPaymentUpdate(storeId, orderId, checkId) {
+      let paymentId = request.resource.data.lastPaymentId;
+      let paymentPath = /databases/$(database)/documents/stores/$(storeId)/sales/$(orderId)/payments/$(paymentId);
+      return permitted(storeId, 'sales', 'write')
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'paidAmount', 'balanceDue', 'paymentStatus', 'lastPaymentId',
+          'updatedAt', 'updatedBy', 'actorUid'
+        ])
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedAt == request.time
+        && existsAfter(paymentPath)
+        && getAfter(paymentPath).data.settlementType == 'split_check'
+        && getAfter(paymentPath).data.actorUid == request.auth.uid
+        && getAfter(paymentPath).data.checkAllocations[checkId] == request.resource.data.paidAmount - resource.data.paidAmount
+        && request.resource.data.balanceDue == request.resource.data.total - request.resource.data.paidAmount
+        && request.resource.data.paidAmount <= request.resource.data.total
+        && request.resource.data.paymentStatus in ['partially_paid', 'paid']
+        && request.resource.data.lastPaymentId == paymentId;
     }
 
     function cashierOrderStatusUpdate(storeId, orderId) {
