@@ -321,8 +321,9 @@ test("permission denial cannot claim the opt-in token or record consent", async 
 
 test("a browser-level denied permission never calls opt-in or consent endpoints", async () => {
   const html = subscribePage(env());
-  const scripts = [...html.matchAll(/<script>([\\s\\S]*?)<\\/script>/g)];
-  const inlineScript = scripts.at(-1)?.[1];
+  const scriptStart = html.lastIndexOf("<script>") + "<script>".length;
+  const scriptEnd = html.lastIndexOf("</script>");
+  const inlineScript = html.slice(scriptStart, scriptEnd);
   assert.ok(inlineScript, "subscription page inline script should be present");
   const handlers = {};
   const elements = new Map();
