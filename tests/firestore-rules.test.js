@@ -357,7 +357,8 @@ test("POS split-check settlement atomically updates checks, sale totals and appe
     tx.set(paymentRef, {
       paymentId: "payment-0001", salesOrderId: orderId, actorUid: "manager",
       sourceModule: "pos", settlementType: "split_check", status: "captured",
-      type: "cash", amountTendered: 70, amountApplied: 70, changeDue: 0,
+      type: "gcash", referenceNumber: "GC-RULE-0001",
+      amountTendered: 70, amountApplied: 70, changeDue: 0,
       checkIds: ["A", "B"], checkAllocations: { A: 50, B: 20 },
       createdAt: now, createdBy: "manager", updatedAt: now, updatedBy: "manager"
     });
@@ -391,8 +392,11 @@ test("split-check settlement service applies one tender across checks and reject
     const admin = ctx.firestore();
     await setDoc(doc(admin, `stores/${store}/sales/${orderId}`), {
       sourceModule: "pos", storeId: store, orderNumber: "BL-SPLIT-SVC",
+      items: [{ id: "classic-burger", productId: "classic-burger", name: "Classic Burger",
+        quantity: 2, price: 50, basePrice: 50, lineTotal: 100, recipe: [] }],
+      subtotal: 100, discountAmount: 0,
       total: 100, paidAmount: 0, balanceDue: 100, paymentStatus: "unpaid",
-      createdBy: "cashier", actorUid: "cashier"
+      createdBy: "manager", actorUid: "manager"
     });
     await setDoc(doc(admin, `stores/${store}/sales/${orderId}/splitCheckPlans/current`), {
       orderId, status: "active", checkIds: ["A", "B"]
@@ -405,10 +409,15 @@ test("split-check settlement service applies one tender across checks and reject
       checkId: "B", orderId, total: 40, paidAmount: 0, balanceDue: 40,
       paymentStatus: "unpaid", actorUid: "manager"
     });
+    await setDoc(doc(admin, `stores/${store}/finance/cashSessions/records/shift-split-service`), {
+      status: "open", cashierUid: "manager", terminalId: "terminal-split",
+      cashSales: 0, businessDate: "2026-12-27"
+    });
   });
 
   const result = await settlePosSplitCheckPayment({
     db, store, actorUid: "manager", orderId, paymentId: "svc-payment-001",
+    shiftId: "shift-split-service", terminalId: "terminal-split",
     allocations: [
       { checkId: "A", amountApplied: 30 },
       { checkId: "B", amountApplied: 20 }
@@ -427,11 +436,40 @@ test("split-check settlement service applies one tender across checks and reject
   assert.equal(restoredSale.data().paidAmount, 50);
   assert.equal(restoredA.data().balanceDue, 30);
   assert.equal(restoredB.data().balanceDue, 20);
+  const shift = await getDoc(doc(db, `stores/${store}/finance/cashSessions/records/shift-split-service`));
+  assert.equal(shift.data().cashSales, 50);
+  assert.equal(shift.data().lastPosPaymentId, "svc-payment-001");
+  let ledger;
+  await env.withSecurityRulesDisabled(async ctx => {
+    const admin = ctx.firestore();
+    ledger = (await getDoc(doc(admin, `stores/${store}/finance/salesLedger/records/${orderId}`))).data();
+  });
+  assert.equal(ledger, undefined);
+
+  const finalPayment = await settlePosSplitCheckPayment({
+    db, store, actorUid: "manager", orderId, paymentId: "svc-payment-002",
+    allocations: [
+      { checkId: "A", amountApplied: 30 },
+      { checkId: "B", amountApplied: 20 }
+    ],
+    payment: { type: "gcash", amountTendered: 50, referenceNumber: "GC-FINAL-0002" }
+  });
+  assert.equal(finalPayment.paymentStatus, "paid");
+  assert.equal(finalPayment.ledgerPosted, true);
+  await env.withSecurityRulesDisabled(async ctx => {
+    const admin = ctx.firestore();
+    const posted = (await getDoc(doc(admin, `stores/${store}/finance/salesLedger/records/${orderId}`))).data();
+    assert.equal(posted.tenderTotal, 100);
+    assert.equal(posted.tenders.length, 2);
+    assert.equal(posted.tenders[0].amount, 50);
+    assert.equal(posted.tenders[1].amount, 50);
+  });
 
   await assert.rejects(() => settlePosSplitCheckPayment({
     db, store, actorUid: "manager", orderId, paymentId: "svc-payment-001",
     allocations: [{ checkId: "A", amountApplied: 10 }],
-    payment: { type: "cash", amountTendered: 10 }
+    payment: { type: "cash", amountTendered: 10 },
+    shiftId: "shift-split-service", terminalId: "terminal-split"
   }), /already been used/);
   const afterRetry = await getDoc(doc(db, `stores/${store}/sales/${orderId}`));
   assert.equal(afterRetry.data().paidAmount, 50);
