@@ -601,7 +601,8 @@ service cloud.firestore {
     }
     // Cash management records are deliberately split by mutability.
     match /stores/{storeId}/finance/cashSessions/records/{sessionId} {
-      allow read: if permitted(storeId, 'finance', 'read');
+      allow read: if permitted(storeId, 'finance', 'read')
+        || (permitted(storeId, 'sales', 'write') && resource.data.cashierUid == request.auth.uid);
       allow create: if permitted(storeId, 'finance', 'write')
         && request.resource.data.startedBy == request.auth.uid
         && request.resource.data.status == 'open';
