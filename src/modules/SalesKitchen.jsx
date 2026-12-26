@@ -1266,6 +1266,8 @@ export default function SalesKitchen({ initialView = 'pos' }) {
                 </div>
                 <div className="sk-order-actions">
                   <strong>{money(order.total)}</strong>
+                  {order.sourceModule === "pos" && order.paymentStatus !== "paid" && order.status !== "cancelled" &&
+                    <button onClick={() => openSplitChecks(order)}>Split / pay</button>}
                   {order.status === "new" && <button onClick={() => updateStatus(order, "preparing")}>Start</button>}
                   {order.status === "preparing" && <button onClick={() => updateStatus(order, "ready")}>Mark ready</button>}
                   {order.status === "ready" && <button onClick={() => updateStatus(order, "completed")}>Complete</button>}
@@ -1396,6 +1398,8 @@ export default function SalesKitchen({ initialView = 'pos' }) {
                     {guestPhone ? ` · ${guestPhone}` : ""}
                     {" · "}{timeOf(order.createdAt)}
                   </small>
+                  {order.sourceModule === "pos" && order.paymentStatus !== "paid" && order.status !== "cancelled" &&
+                    <button className="sk-secondary-action" disabled={busy} onClick={() => openSplitChecks(order)}>Split checks / collect payment</button>}
                   {isCompleted && order.guestId && (
                     <button
                       type="button"
@@ -1413,6 +1417,174 @@ export default function SalesKitchen({ initialView = 'pos' }) {
           <p className="sk-history-note">Receipt printing, reprints, refunds and payment-provider reconciliation require their respective printer and payment integrations.</p>
         </div>
       )}
+      {splitOrder && (
+        <div className="sk-split-overlay" role="presentation">
+          <section className="sk-split-modal" role="dialog" aria-modal="true" aria-labelledby="sk-split-title">
+            <header className="sk-split-header">
+              <div>
+                <small>POS CHECKOUT</small>
+                <h2 id="sk-split-title">Split checks · {splitOrder.orderNumber || splitOrder.id}</h2>
+                <p>Original order total {money(splitOrder.total)} · {splitOrder.items?.length || 0} item lines</p>
+              </div>
+              <button type="button" onClick={closeSplitChecks} disabled={busy} aria-label="Close split checks">×</button>
+            </header>
+
+            {error && <div className="sk-split-error">{error}</div>}
+            {message && <div className="sk-split-message">{message}</div>}
+
+            {!splitPlan ? (
+              <div className="sk-split-setup">
+                <div className="sk-split-intro">
+                  <strong>Assign each item quantity to a check.</strong>
+                  <span>Every unit must be assigned exactly once. Both checks must contain at least one unit.</span>
+                </div>
+                <div className="sk-split-table">
+                  <div className="sk-split-row sk-split-row-head">
+                    <span>Order item</span><span>Qty</span><span>Check A</span><span>Check B</span>
+                  </div>
+                  {(splitOrder.items || []).map((item, index) => {
+                    const lineId = String(item.lineId || item.id || item.productId || `line_${index + 1}`);
+                    const quantity = Number(item.quantity || 0);
+                    const assigned = splitAllocations[lineId] || { A: 0, B: 0 };
+                    return (
+                      <div className="sk-split-row" key={lineId}>
+                        <div><strong>{item.name || item.productName || lineId}</strong><small>{money(item.price)} each</small></div>
+                        <b>{quantity}</b>
+                        <input aria-label={`${item.name} quantity for Check A`} type="number" min="0" max={quantity} step="1"
+                          value={assigned.A ?? 0}
+                          onChange={event => setSplitAllocations(current => ({
+                            ...current, [lineId]: { ...(current[lineId] || {}), A: Math.max(0, Math.min(quantity, Math.floor(Number(event.target.value) || 0))) }
+                          }))}/>
+                        <input aria-label={`${item.name} quantity for Check B`} type="number" min="0" max={quantity} step="1"
+                          value={assigned.B ?? 0}
+                          onChange={event => setSplitAllocations(current => ({
+                            ...current, [lineId]: { ...(current[lineId] || {}), B: Math.max(0, Math.min(quantity, Math.floor(Number(event.target.value) || 0))) }
+                          }))}/>
+                        <small className="sk-split-assigned">Assigned {Number(assigned.A || 0) + Number(assigned.B || 0)} / {quantity}</small>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="sk-split-footer">
+                  <button type="button" onClick={closeSplitChecks} disabled={busy}>Cancel</button>
+                  <button type="button" className="primary" onClick={saveSplitCheckPlan} disabled={busy}>
+                    {busy ? "Creating checks..." : "Create Check A and B"}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="sk-split-payment">
+                <div className="sk-split-check-grid">
+                  {splitChecks.map(check => (
+                    <article className="sk-split-check-card" key={check.checkId}>
+                      <div><small>CHECK {check.checkId}</small><span className={check.paymentStatus === "paid" ? "paid" : ""}>{check.paymentStatus || "unpaid"}</span></div>
+                      <strong>{money(check.total)}</strong>
+                      <p>Paid {money(check.paidAmount)} · Due {money(check.balanceDue)}</p>
+                    </article>
+                  ))}
+                </div>
+
+                <div className="sk-split-section-heading">
+                  <div><h3>Capture payment</h3><p>Enter the amount applied to each check. Partial payments are supported.</p></div>
+                </div>
+                <div className="sk-split-amounts">
+                  {splitChecks.map(check => (
+                    <label key={check.checkId}>
+                      <span>Check {check.checkId} · Due {money(check.balanceDue)}</span>
+                      <input type="number" min="0" max={check.balanceDue} step="0.01"
+                        disabled={Number(check.balanceDue || 0) <= 0}
+                        value={splitPaymentAmounts[check.checkId] ?? Number(check.balanceDue || 0)}
+                        onChange={event => setSplitPaymentAmounts(current => ({
+                          ...current, [check.checkId]: Math.max(0, Math.min(Number(check.balanceDue || 0), Number(event.target.value) || 0))
+                        }))}/>
+                    </label>
+                  ))}
+                </div>
+
+                <div className="sk-split-payment-fields">
+                  <label>Payment method
+                    <select value={splitPaymentType} onChange={event => setSplitPaymentType(event.target.value)}>
+                      <option value="cash">Cash</option>
+                      <option value="card">Card</option>
+                      <option value="gcash">GCash</option>
+                      <option value="maya">Maya</option>
+                      <option value="qrph">QR Ph</option>
+                      <option value="grabfood">GrabFood</option>
+                      <option value="foodpanda">Foodpanda</option>
+                    </select>
+                  </label>
+                  {splitPaymentType === "cash" && (
+                    <>
+                      <label>Cashier shift / terminal
+                        <select value={selectedCashShiftId} onChange={event => setSelectedCashShiftId(event.target.value)}>
+                          <option value="">Select open cashier shift</option>
+                          {cashSessions.map(session => <option key={session.id} value={session.id}>{session.terminalId} · {session.id}</option>)}
+                        </select>
+                      </label>
+                      <label>Cash received
+                        <input type="number" min="0" step="0.01" value={splitCashTendered}
+                          onChange={event => setSplitCashTendered(event.target.value)} placeholder="Defaults to applied amount"/>
+                      </label>
+                    </>
+                  )}
+                  {["gcash", "maya", "qrph"].includes(splitPaymentType) && (
+                    <label>Reference number
+                      <input value={splitReference} onChange={event => setSplitReference(event.target.value)} placeholder="Enter payment reference"/>
+                    </label>
+                  )}
+                  {splitPaymentType === "card" && (
+                    <>
+                      <label>Card network
+                        <select value={splitCardNetwork} onChange={event => setSplitCardNetwork(event.target.value)}>
+                          <option value="visa">Visa</option><option value="mastercard">Mastercard</option>
+                          <option value="amex">American Express</option><option value="jcb">JCB</option>
+                        </select>
+                      </label>
+                      <label>Last 4 digits
+                        <input value={splitCardLast4} maxLength="4" onChange={event => setSplitCardLast4(event.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="1234"/>
+                      </label>
+                      <label>Approval code
+                        <input value={splitCardApproval} onChange={event => setSplitCardApproval(event.target.value)} placeholder="Bank approval code"/>
+                      </label>
+                    </>
+                  )}
+                  {["grabfood", "foodpanda"].includes(splitPaymentType) && (
+                    <label>Platform order ID
+                      <input value={splitPlatformOrderId} onChange={event => setSplitPlatformOrderId(event.target.value)} placeholder="Platform reference"/>
+                    </label>
+                  )}
+                </div>
+
+                <div className="sk-split-payment-summary">
+                  <span>Applied now</span>
+                  <strong>{money(splitChecks.reduce((sum, check) => sum + Number(splitPaymentAmounts[check.checkId] || 0), 0))}</strong>
+                  {splitPaymentType === "cash" && <small>Estimated change {money(Math.max(0, Number(splitCashTendered || splitChecks.reduce((sum, check) => sum + Number(splitPaymentAmounts[check.checkId] || 0), 0)) - splitChecks.reduce((sum, check) => sum + Number(splitPaymentAmounts[check.checkId] || 0), 0)))}</small>}
+                </div>
+
+                <div className="sk-split-footer">
+                  <button type="button" onClick={closeSplitChecks} disabled={busy}>Close</button>
+                  <button type="button" className="primary" onClick={captureSplitCheckPayment} disabled={busy || !splitChecks.some(check => Number(check.balanceDue || 0) > 0)}>
+                    {busy ? "Capturing..." : "Capture payment"}
+                  </button>
+                </div>
+
+                <div className="sk-split-history">
+                  <h3>Captured payment history</h3>
+                  {!splitPayments.length && <p>No split-check payments captured yet.</p>}
+                  {splitPayments.map(payment => (
+                    <div key={payment.id}>
+                      <span>{String(payment.type || "payment").toUpperCase()} · {payment.id}</span>
+                      <strong>{money(payment.amountApplied)}</strong>
+                      <small>{payment.createdAt?.toDate ? payment.createdAt.toDate().toLocaleString() : "Just now"}</small>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
     </section>
   );
 }
