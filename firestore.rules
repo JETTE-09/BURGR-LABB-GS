@@ -40,7 +40,7 @@ service cloud.firestore {
         || (signedIn()
           && request.auth.uid == uid
           && resource.data.accountType == 'customer'
-          && resource.data.status == 'active');
+          && (resource.data.status == 'active' || activeMember(storeId)));
       allow list: if owner(storeId);
       allow create: if signedIn()
         && request.auth.uid == uid
