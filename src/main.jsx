@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import {
   Activity, ArrowDownToLine, BarChart3, Boxes, BriefcaseBusiness, CalendarDays,
   ChefHat, ChevronRight, CircleDollarSign, ClipboardList, Clock3,
-  CreditCard, FileText, Gift, LayoutDashboard, LogOut, Menu, Moon, Package, PanelLeftClose,
+  CreditCard, FileText, Gift, LayoutDashboard, LogOut, Menu, Moon, Package, PanelLeftClose, ChevronDown,
   Search, Settings, ShieldCheck, ShoppingBag, ShoppingCart, Sun, Table2, Users,
   Utensils, Wallet, X
 } from "lucide-react";
@@ -105,8 +105,7 @@ const sections = [
   {
     id: "others", title: "Others", subtitle: "Workspace resources & account", icon: BriefcaseBusiness,
     groups: [
-      ["Settings", "Store profile", "Preferences", "System configuration"],
-      ["Knowledge Center", "Guides", "Policies", "Operational references"]
+      ["Settings", "Store profile", "Preferences", "System configuration"]
     ],
     accountShortcuts: ["Employee Account", "Customer Account"]
   }
@@ -154,7 +153,7 @@ function readSavedNavigation() {
   const target = sections.find(item => item.id === section);
   const validModule = section === "overview"
     ? module === "Executive Dashboard" || module === "Overview"
-    : !!target && target.groups.some(group => group[0] === module);
+    : !!target && (target.groups.some(group => group[0] === module) || (section === "others" && module === "Knowledge Center"));
   return {
     section: validSection && validModule ? section : "overview",
     module: validSection && validModule ? module : "Executive Dashboard"
@@ -191,12 +190,13 @@ function SettingsOnly({ theme, setTheme, density, setDensity }) {
   );
 }
 
-function App({ onSignOut }) {
+function App({ onSignOut, sessionUser, sessionRole }) {
   const [theme, setTheme] = useState(() => localStorage.getItem("burgr-theme") || "light");
   const [density, setDensity] = useState(() => localStorage.getItem("burgr-density") || "comfortable");
   const [activeSection, setActiveSection] = useState(() => readSavedNavigation().section);
   const [activeModule, setActiveModule] = useState(() => readSavedNavigation().module);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const [expandedSection, setExpandedSection] = useState(() => readSavedNavigation().section);
   const [query, setQuery] = useState("");
   const [installPrompt, setInstallPrompt] = useState(null);
@@ -214,16 +214,17 @@ function App({ onSignOut }) {
   // Close the menu when an interaction lands outside its popup. Header
   // controls remain usable: the menu toggle handles its own open/close state.
   useEffect(() => {
-    if (!menuOpen) return;
+    if (!menuOpen && !accountOpen) return;
     const closeOnOutsidePointer = (event) => {
       const target = event.target;
       if (!(target instanceof Element)) return;
-      if (target.closest(".header-menu-panel, .header-menu-button")) return;
+      if (target.closest(".header-menu-panel, .header-menu-button, .account-menu-panel, .account-menu-button")) return;
       setMenuOpen(false);
+      setAccountOpen(false);
     };
     document.addEventListener("pointerdown", closeOnOutsidePointer);
     return () => document.removeEventListener("pointerdown", closeOnOutsidePointer);
-  }, [menuOpen]);
+  }, [menuOpen, accountOpen]);
 
   useEffect(() => {
     const saved = { section: activeSection, module: activeModule };
@@ -307,8 +308,7 @@ function App({ onSignOut }) {
       ["Data Management", "data"]
     ],
     others: [
-      ["Settings", "settings"],
-      ["Knowledge Center", "knowledge"]
+      ["Settings", "settings"]
     ]
   };
 
@@ -323,6 +323,7 @@ function App({ onSignOut }) {
     setActiveModule(nextModule);
     setExpandedSection(nextSection);
     setMenuOpen(false);
+    setAccountOpen(false);
     setQuery("");
   };
 
@@ -393,12 +394,38 @@ function App({ onSignOut }) {
           </div>}
         </div>
         <div className="header-tools">
-          <button className="header-menu-button" type="button" aria-label="Open all business modules menu" aria-expanded={menuOpen} onClick={() => { setMenuOpen(open => !open); setExpandedSection(""); }}>
-            <span>Modules</span>
+          <button className="header-menu-button modules-trigger" type="button" aria-label="Open all business modules menu" aria-expanded={menuOpen} onClick={() => { setMenuOpen(open => !open); setAccountOpen(false); setExpandedSection(""); }}>
+            <span>Modules</span><ChevronDown size={15} strokeWidth={2.2}/>
+          </button>
+          <button type="button" className="header-knowledge-button" onClick={() => chooseModule({ id: "others" }, "Knowledge Center")} aria-current={activeSection === "others" && activeModule === "Knowledge Center" ? "page" : undefined}>
+            Knowledge Center
+          </button>
+          <button type="button" className="account-menu-button" aria-label="Open account menu" aria-expanded={accountOpen} onClick={() => { setAccountOpen(open => !open); setMenuOpen(false); }}>
+            <Menu size={23}/>
           </button>
         </div>
 
-        {menuOpen && createPortal(<button type="button" className="menu-modal-backdrop" aria-label="Close modules menu" onClick={() => setMenuOpen(false)} />, document.body)}
+        {(menuOpen || accountOpen) && createPortal(<button type="button" className="menu-modal-backdrop account-menu-backdrop" aria-label="Close header menu" onClick={() => { setMenuOpen(false); setAccountOpen(false); }} />, document.body)}
+        {accountOpen && <div className="account-menu-panel" role="dialog" aria-modal="true" aria-label="Account menu">
+          <div className="account-menu-profile">
+            <div className="account-menu-avatar">{(sessionUser?.displayName || sessionUser?.email || "U").trim().charAt(0).toUpperCase()}</div>
+            <div className="account-menu-identity">
+              <strong>{sessionUser?.displayName || sessionUser?.email?.split("@")[0] || "User"}</strong>
+              <span>{sessionRole || "Staff"}</span>
+              <small>{sessionUser?.email || "Email unavailable"}</small>
+            </div>
+          </div>
+          <div className="account-menu-divider"/>
+          <div className="account-menu-theme">
+            <span><Moon size={17}/> Dark mode</span>
+            <button type="button" role="switch" aria-checked={theme === "dark"} className={`account-theme-switch ${theme === "dark" ? "on" : ""}`} onClick={() => setTheme(theme === "light" ? "dark" : "light")}><span/></button>
+          </div>
+          <div className="account-menu-shortcuts">
+            <button type="button" disabled title="Employee portal URL is not configured yet"><Users size={17}/>Employee shortcut</button>
+            <button type="button" disabled title="Customer portal URL is not configured yet"><ShoppingBag size={17}/>Customer shortcut</button>
+          </div>
+          <button type="button" className="account-menu-signout" onClick={() => onSignOut?.()}><LogOut size={17}/>Sign out</button>
+        </div>}
         {menuOpen && <div className="header-menu-panel" role="dialog" aria-modal="true" aria-label="Business modules">
           <div className="header-menu-panel-head"><strong>All business modules</strong><span>Choose a workspace</span></div>
           <div className="header-menu-grid">
@@ -412,7 +439,7 @@ function App({ onSignOut }) {
               const labels = { sales: "Operations", guests: "Customers", inventory: "Supply", finance: "Finance", people: "Workforce", admin: "Control" };
               return <section className="header-menu-section" key={section.id}>
                 <div className="header-menu-category"><Icon size={17}/><span>{labels[section.id] || section.title}</span></div>
-                {section.groups.map(group => (
+                {section.groups.filter(group => !(section.id === "others" && group[0] === "Knowledge Center")).map(group => (
                   <button type="button" className={`header-menu-item ${activeSection === section.id && activeModule === group[0] ? "active" : ""}`} key={group[0]}
                     onClick={() => chooseModule(section, group[0])}>{group[0]}</button>
                 ))}
