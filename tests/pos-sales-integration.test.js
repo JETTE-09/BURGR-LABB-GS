@@ -32,6 +32,11 @@ before(async () => {
       role: "cashier",
       permissions: cashierPermissions
     });
+    await setDoc(doc(context.firestore(), `stores/${store}/members/owner`), {
+      active: true,
+      role: "owner",
+      permissions: {}
+    });
   });
 });
 
@@ -58,6 +63,36 @@ async function fixture({ price = 50, modifiers = [], addOns = [], recipe = [{ in
   });
   return productId;
 }
+
+test("sales-authorized owner can record a POS cash payment and settle the drawer", async () => {
+  const productId = await fixture({ price: 50 });
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), `stores/${store}/finance/cashSessions/records/pos-owner-shift`), {
+      cashierUid: "owner", cashierName: "Owner", terminalId: "owner-register",
+      status: "open", businessDate: "2026-12-26"
+    });
+  });
+  const db = env.authenticatedContext("owner").firestore();
+  const result = await createPosOrderTransaction({
+    db, store, actorUid: "owner", channel: "Takeout",
+    cart: [{ id: productId, quantity: 1 }],
+    payment: { type: "cash", amount: 60 }
+  });
+  const sale = (await getDoc(doc(db, `stores/${store}/sales/${result.orderId}`))).data();
+  const payment = (await getDoc(doc(db, `stores/${store}/sales/${result.orderId}/payments/${sale.lastPaymentId}`))).data();
+  const shift = (await getDoc(doc(db, `stores/${store}/finance/cashSessions/records/pos-owner-shift`))).data();
+  const ledger = (await getDoc(doc(db, `stores/${store}/finance/salesLedger/records/${result.orderId}`))).data();
+  assert.equal(sale.paymentStatus, "paid");
+  assert.equal(payment.status, "captured");
+  assert.equal(payment.amountApplied, 50);
+  assert.equal(shift.cashSales, 50);
+  assert.equal(shift.lastPosSaleId, result.orderId);
+  assert.equal(ledger.tenderTotal, 50);
+  assert.equal(ledger.shiftId, "pos-owner-shift");
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), `stores/${store}/finance/cashSessions/records/pos-owner-shift`), { status: "closed" }, { merge: true });
+  });
+});
 
 test("cashier creates a linked POS sales order and kitchen ticket with authoritative menu pricing", async () => {
   const productId = await fixture({ price: 50 });
