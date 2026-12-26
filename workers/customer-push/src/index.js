@@ -102,7 +102,7 @@ function activeWebPushDiagnostic(user) {
     "firefoxpush",
     "safaripush",
     "safarilegacypush",
-    "chromextensionpush",
+    "chromeextensionpush",
     "windows push",
     "windowspush"
   ]);
