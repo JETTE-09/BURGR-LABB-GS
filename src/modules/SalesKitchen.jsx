@@ -363,9 +363,14 @@ export default function SalesKitchen({ initialView = 'pos' }) {
         const netAmount = Math.max(0, Number((grossAmount - discountAmount).toFixed(2)));
         const payload = {
           transactionId: salesRef.id,
+          storeId: STORE,
           orderNumber,
-          items: items.map(item => ({
+          items: items.map((item, index) => ({
             ...item,
+            lineId: `line_${index + 1}`,
+            productId: item.id,
+            basePrice: item.price,
+            lineTotal: Number((item.price * item.quantity).toFixed(2)),
             gross_amount: Number((item.price * item.quantity).toFixed(2)),
             discount_amount: Number((discountAmount * (item.price * item.quantity / (grossAmount || 1))).toFixed(2)),
             discount_type_id: voucher ? "promo_code" : verifiedPromotions.appliedPromotions[0]?.id || null,
@@ -386,6 +391,10 @@ export default function SalesKitchen({ initialView = 'pos' }) {
           appliedPromotions: verifiedPromotions.appliedPromotions,
           total: netAmount,
           net_amount: netAmount,
+          paymentStatus: "unpaid",
+          paidAmount: 0,
+          balanceDue: netAmount,
+          lastPaymentId: null,
           promotionTimeBasis: "opened", promotionEvaluatedAt: new Date(),
           status: "new",
           createdAt: now,
@@ -393,7 +402,7 @@ export default function SalesKitchen({ initialView = 'pos' }) {
           createdBy: user.uid,
           updatedBy: user.uid,
           actorUid: user.uid,
-          sourceModule: "sales-kitchen",
+          sourceModule: "pos",
           schemaVersion: 1
         };
 
