@@ -324,7 +324,22 @@ service cloud.firestore {
         && saleAfter.lastPaymentId == paymentId
         && saleAfter.paidAmount == saleBefore.paidAmount + request.resource.data.amountApplied
         && saleAfter.balanceDue == saleAfter.total - saleAfter.paidAmount
-        && saleAfter.paymentStatus in ['partially_paid', 'paid'];
+        && saleAfter.paymentStatus in ['partially_paid', 'paid']
+        && (
+          request.resource.data.type == 'cash'
+          && request.resource.data.shiftId is string
+          && request.resource.data.terminalId is string
+          && existsAfter(/databases/$(database)/documents/stores/$(storeId)/finance/cashSessions/records/$(request.resource.data.shiftId))
+          && getAfter(/databases/$(database)/documents/stores/$(storeId)/finance/cashSessions/records/$(request.resource.data.shiftId)).data.lastPosPaymentId == paymentId
+          && getAfter(/databases/$(database)/documents/stores/$(storeId)/finance/cashSessions/records/$(request.resource.data.shiftId)).data.lastPosPaymentOrderId == orderId
+          && getAfter(/databases/$(database)/documents/stores/$(storeId)/finance/cashSessions/records/$(request.resource.data.shiftId)).data.cashierUid == request.auth.uid
+          && getAfter(/databases/$(database)/documents/stores/$(storeId)/finance/cashSessions/records/$(request.resource.data.shiftId)).data.terminalId == request.resource.data.terminalId
+          && getAfter(/databases/$(database)/documents/stores/$(storeId)/finance/cashSessions/records/$(request.resource.data.shiftId)).data.cashSales - get(/databases/$(database)/documents/stores/$(storeId)/finance/cashSessions/records/$(request.resource.data.shiftId)).data.get('cashSales', 0) == request.resource.data.amountApplied
+          && existsAfter(/databases/$(database)/documents/stores/$(storeId)/finance/cashMovements/records/$(('pos_tender_' + request.resource.data.shiftId + '_' + paymentId)))
+          && getAfter(/databases/$(database)/documents/stores/$(storeId)/finance/cashMovements/records/$(('pos_tender_' + request.resource.data.shiftId + '_' + paymentId))).data.orderId == orderId
+          && getAfter(/databases/$(database)/documents/stores/$(storeId)/finance/cashMovements/records/$(('pos_tender_' + request.resource.data.shiftId + '_' + paymentId))).data.amountApplied == request.resource.data.amountApplied
+          || request.resource.data.type != 'cash'
+        );
     }
 
     function splitCheckCashMovementCreate(storeId, movementId) {
