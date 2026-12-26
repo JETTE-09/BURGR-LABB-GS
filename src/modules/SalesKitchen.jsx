@@ -444,6 +444,8 @@ export default function SalesKitchen({ initialView = 'pos' }) {
             net_amount: Number((item.price * item.quantity - discountAmount * (item.price * item.quantity / (grossAmount || 1))).toFixed(2))
           })),
           serviceType: service,
+          channel: service,
+          queueReference: orderNumber,
           customerName: guest?.name || customer.trim(),
           guestId: guest?.id || null,
           guestPhone: guest?.phone || "",
@@ -462,6 +464,8 @@ export default function SalesKitchen({ initialView = 'pos' }) {
           paidAmount: 0,
           balanceDue: netAmount,
           lastPaymentId: null,
+          paymentMethod: null,
+          paidAt: null,
           promotionTimeBasis: "opened", promotionEvaluatedAt: new Date(),
           status: "new",
           createdAt: now,
