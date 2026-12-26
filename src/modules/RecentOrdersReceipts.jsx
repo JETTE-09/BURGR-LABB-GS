@@ -78,6 +78,17 @@ export default function RecentOrdersReceipts(){
   const settledValue=filtered.filter(settled).reduce((n,o)=>n+amountOf(o),0),pending=filtered.filter(o=>!settled(o)&&!refunded(o)).reduce((n,o)=>n+amountOf(o),0);
   return {gross,discounts,reversals:reversals.length,reversalValue,settledValue,pending};
  },[filtered]);
+ async function retryCustomerNotification(order){
+  if(!order?.id||statusOf(order)!=="completed"||!order.guestId){setError("Only completed orders linked to a customer profile can be retried.");return;}
+  setBusy(true);setError("");setNotice("");
+  try{
+   const result=await notifyCompletedOrder(order.id);
+   if(result?.accepted)setNotice("Customer notification retry submitted. Check the opted-in device and delivery logs.");
+   else if(result?.skipped)setNotice("The server skipped this notification. Check the order's customer link and Worker logs.");
+   else setNotice("The retry request did not confirm acceptance. Check Worker logs before trying again.");
+  }catch(e){setError(e.message||"Customer notification retry failed.");}
+  finally{setBusy(false);}
+ }
  const clearFilters=()=>{setQuery("");setFrom("");setTo("");setChannel("All Channels");setStatus("All Statuses");setShift("All Shifts");setBranch("All Branches");setSavedView("Custom");setPage(1);};
  const applyView=v=>{setSavedView(v);setPage(1);if(v==="Today's Exceptions"){setFrom(dayKey(new Date()));setTo(dayKey(new Date()));setStatus("Voided");}else if(v==="SC/PWD Receipts"){setFrom("");setTo("");setStatus("All Statuses");setQuery("senior");}else if(v==="Unsettled Tenders"){setFrom("");setTo("");setStatus("Open / Unsettled");setQuery("");}else clearFilters();};
  const exportCsv=()=>{
