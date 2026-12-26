@@ -86,13 +86,12 @@ service cloud.firestore {
       allow update, delete: if false;
     }
     match /stores/{storeId}/sales/{orderId}/splitCheckPlans/{planId} {
-      let salePath = /databases/$(database)/documents/stores/$(storeId)/sales/$(orderId);
       allow read: if permitted(storeId, 'sales', 'read');
       allow create: if permitted(storeId, 'sales', 'write')
         && planId == 'current'
-        && exists(salePath)
+        && exists(/databases/$(database)/documents/stores/$(storeId)/sales/$(orderId))
         && !exists(/databases/$(database)/documents/stores/$(storeId)/sales/$(orderId)/splitCheckPlans/current)
-        && get(salePath).data.sourceModule == 'pos'
+        && get(/databases/$(database)/documents/stores/$(storeId)/sales/$(orderId)).data.sourceModule == 'pos'
         && get(salePath).data.storeId == storeId
         && get(salePath).data.paymentStatus == 'unpaid'
         && get(salePath).data.paidAmount == 0
@@ -109,11 +108,10 @@ service cloud.firestore {
       allow update, delete: if false;
     }
     match /stores/{storeId}/sales/{orderId}/splitChecks/{checkId} {
-      let planPath = /databases/$(database)/documents/stores/$(storeId)/sales/$(orderId)/splitCheckPlans/current;
       allow read: if permitted(storeId, 'sales', 'read');
       allow create: if permitted(storeId, 'sales', 'write')
-        && existsAfter(planPath)
-        && checkId in getAfter(planPath).data.checkIds
+        && existsAfter(/databases/$(database)/documents/stores/$(storeId)/sales/$(orderId)/splitCheckPlans/current)
+        && checkId in getAfter(/databases/$(database)/documents/stores/$(storeId)/sales/$(orderId)/splitCheckPlans/current).data.checkIds
         && request.resource.data.checkId == checkId
         && request.resource.data.orderId == orderId
         && request.resource.data.actorUid == request.auth.uid
