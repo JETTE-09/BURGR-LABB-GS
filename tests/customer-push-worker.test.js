@@ -234,7 +234,7 @@ test("revocation suppresses queued retries and later completed-order events", as
   const hash = await addPairing(DB, token, { claimed_at: Math.floor(Date.now() / 1000), guest_external_id: externalId });
   DB.consents.set(externalId, { consent_status: "opted_in" });
   DB.outbox.set("order_completed:waiting", {
-    event_id: "order_completed:waiting", guest_external_id: "guest_external_test",
+    event_id: "order_completed:waiting", guest_external_id: externalId,
     status: "pending", attempts: 1, created_at: 1
   });
   const notifications = [];
@@ -242,7 +242,7 @@ test("revocation suppresses queued retries and later completed-order events", as
   try {
     const revoked = await worker.fetch(request("/api/revoke", { token }), env(DB));
     assert.equal(revoked.status, 200);
-    assert.equal(DB.consents.get("guest_external_test").consent_status, "revoked");
+    assert.equal(DB.consents.get(externalId).consent_status, "revoked");
     assert.equal(DB.outbox.get("order_completed:waiting").status, "skipped");
     await retryPending(env(DB));
     assert.equal(notifications.length, 0);
