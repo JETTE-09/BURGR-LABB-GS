@@ -68,6 +68,8 @@ jobs:
         run: npm run test:accounting-tax
       - name: Validate customer push Worker syntax
         run: node --check workers/customer-push/src/index.js
+      - name: Customer push hardening regression tests
+        run: npm run test:customer-push-worker
 
       - name: Build PWA for development
         if: github.event_name != 'pull_request'
