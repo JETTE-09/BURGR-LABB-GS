@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import "./sales-kitchen-layout.css";
 import { auth, db } from "../firebase";
+import { notifyCompletedOrder } from "../services/customerPush.js";
 import { STORE_ID, STORE_ROOT } from "../config/store";
 import {
   collection, doc, onSnapshot, writeBatch, serverTimestamp, runTransaction, updateDoc
@@ -421,6 +422,30 @@ export default function SalesKitchen({ initialView = 'pos' }) {
     }
   }
 
+  async function retryCustomerOrderNotification(order) {
+    if (!order?.id || order.status !== "completed" || !order.guestId) {
+      setError("Only completed orders linked to a customer profile can be retried.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const result = await notifyCompletedOrder(order.id);
+      if (result?.accepted && !result?.skipped) {
+        setMessage(`Customer notification event submitted for ${order.orderNumber || order.id}. Existing event IDs are idempotent; this does not create or change an order.`);
+      } else if (result?.skipped) {
+        setMessage(`Customer notification was skipped: ${result.skipped}`);
+      } else {
+        setError(result?.error || "Customer notification request was not accepted.");
+      }
+    } catch (err) {
+      setError("Could not retry customer notification: " + (err?.message || err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function updateStatus(order, status) {
     setError("");
     setMessage("");
@@ -681,6 +706,9 @@ export default function SalesKitchen({ initialView = 'pos' }) {
           ...(status === "cancelled" ? { orderCancelledAt: now } : {})
         });
       });
+      if (status === "completed" && order.guestId) {
+        void notifyCompletedOrder(order.id);
+      }
 
       setMessage(
         status === "completed"
@@ -893,10 +921,17 @@ export default function SalesKitchen({ initialView = 'pos' }) {
     }
   }
 
+  const guestById = useMemo(
+    () => new Map(guests.map(guest => [guest.id, guest])),
+    [guests]
+  );
+
   const historyOrders = orders.filter(order => {
+    const linkedGuest = order.guestId ? guestById.get(order.guestId) : null;
     const q = historySearch.trim().toLowerCase();
     const matchesText = !q || [
       order.orderNumber, order.customerName, order.guestPhone,
+      linkedGuest?.name, linkedGuest?.phone,
       order.serviceType, order.status, order.tableNumber
     ].some(value => String(value || "").toLowerCase().includes(q));
     return matchesText && (historyStatus === "all" || order.status === historyStatus);
@@ -1141,22 +1176,39 @@ export default function SalesKitchen({ initialView = 'pos' }) {
           </div>
           <div className="sk-order-list">
             {!historyOrders.length && <p className="sk-empty">No matching orders found.</p>}
-            {historyOrders.map(order => (
-              <article className="sk-history-order" key={order.id}>
-                <div className="sk-history-order-top">
-                  <strong>{order.orderNumber || order.id}</strong>
-                  <span className={`sk-status ${order.status}`}>{order.status || "new"}</span>
-                  <b>{money(order.total)}</b>
-                </div>
-                <p>{(order.items || []).map(item => `${item.quantity}× ${item.name}`).join(", ")}</p>
-                <small>
-                  {order.customerName || "Walk-in"} · {order.serviceType || "Order"}
-                  {order.tableNumber ? ` · Table ${order.tableNumber}` : ""}
-                  {order.guestPhone ? ` · ${order.guestPhone}` : ""}
-                  {" · "}{timeOf(order.createdAt)}
-                </small>
-              </article>
-            ))}
+            {historyOrders.map(order => {
+              const linkedGuest = order.guestId ? guestById.get(order.guestId) : null;
+              const guestName = order.customerName || linkedGuest?.name ||
+                (order.guestId ? "Linked customer profile" : "Walk-in");
+              const guestPhone = order.guestPhone || linkedGuest?.phone || "";
+              const isCompleted = String(order.status || "").toLowerCase() === "completed";
+              return (
+                <article className="sk-history-order" key={order.id}>
+                  <div className="sk-history-order-top">
+                    <strong>{order.orderNumber || order.id}</strong>
+                    <span className={`sk-status ${order.status}`}>{order.status || "new"}</span>
+                    <b>{money(order.total)}</b>
+                  </div>
+                  <p>{(order.items || []).map(item => `${item.quantity}× ${item.name}`).join(", ")}</p>
+                  <small>
+                    {guestName} · {order.serviceType || "Order"}
+                    {order.tableNumber ? ` · Table ${order.tableNumber}` : ""}
+                    {guestPhone ? ` · ${guestPhone}` : ""}
+                    {" · "}{timeOf(order.createdAt)}
+                  </small>
+                  {isCompleted && order.guestId && (
+                    <button
+                      type="button"
+                      className="sk-secondary-action"
+                      disabled={busy}
+                      onClick={() => retryCustomerOrderNotification(order)}
+                    >
+                      Retry customer notification
+                    </button>
+                  )}
+                </article>
+              );
+            })}
           </div>
           <p className="sk-history-note">Receipt printing, reprints, refunds and payment-provider reconciliation require their respective printer and payment integrations.</p>
         </div>
