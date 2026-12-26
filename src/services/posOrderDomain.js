@@ -202,7 +202,11 @@ export function buildPosCheckPaymentPlan(checks, paymentAllocations = []) {
     if (!checkId || !Number.isFinite(total) || total < 0 || checkBalances.has(checkId)) {
       throw new Error("The split-check plan contains an invalid or duplicate check.");
     }
-    checkBalances.set(checkId, { total: money(total), paidAmount: 0 });
+    const alreadyPaid = Number(check?.paidAmount || 0);
+    if (!Number.isFinite(alreadyPaid) || alreadyPaid < 0 || alreadyPaid > total) {
+      throw new Error("A split check has an invalid existing paid amount.");
+    }
+    checkBalances.set(checkId, { total: money(total), paidAmount: money(alreadyPaid) });
   }
 
   const seenAllocations = new Set();
