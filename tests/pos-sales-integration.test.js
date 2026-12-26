@@ -286,24 +286,63 @@ test("POS captures a tender atomically with the Sales and Kitchen order", async 
   const result = await createPosOrderTransaction({
     db, store, actorUid: "cashier", channel: "Takeout",
     cart: [{ id: productId, quantity: 1 }],
-    payment: { type: "cash", amount: 60 }
+    payment: { type: "gcash", amount: 50, referenceNumber: "GC-POS-001" }
   });
   const sales = (await getDoc(doc(db, `stores/${store}/sales/${result.orderId}`))).data();
   const kitchen = (await getDoc(doc(db, `stores/${store}/kitchen/${result.orderId}`))).data();
   const payment = (await getDoc(doc(db, `stores/${store}/sales/${result.orderId}/payments/${sales.lastPaymentId}`))).data();
   assert.equal(result.paymentStatus, "paid");
-  assert.equal(result.changeDue, 10);
+  assert.equal(result.changeDue, 0);
   assert.equal(sales.paymentStatus, "paid");
   assert.equal(sales.paidAmount, 50);
   assert.equal(sales.balanceDue, 0);
-  assert.equal(sales.paymentMethod, "cash");
+  assert.equal(sales.paymentMethod, "gcash");
   assert.equal(kitchen.paymentStatus, "paid");
   assert.equal(kitchen.paidAmount, sales.paidAmount);
   assert.equal(payment.salesOrderId, result.orderId);
-  assert.equal(payment.amountTendered, 60);
+  assert.equal(payment.amountTendered, 50);
   assert.equal(payment.amountApplied, 50);
-  assert.equal(payment.changeDue, 10);
+  assert.equal(payment.changeDue, 0);
   assert.equal(payment.status, "captured");
+  const ledger = (await getDoc(doc(db, `stores/${store}/finance/salesLedger/records/${result.orderId}`))).data();
+  assert.equal(ledger.sourceSaleId, result.orderId);
+  assert.equal(ledger.tenderTotal, 50);
+  assert.equal(ledger.tenders[0].type, "gcash");
+  assert.equal(ledger.tenders[0].referenceNumber, "GC-POS-001");
+});
+
+test("cash POS checkout posts the ledger and updates only the signed-in cashier's active drawer", async () => {
+  const productId = await fixture({ price: 50 });
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), `stores/${store}/finance/cashSessions/records/pos-main-shift`), {
+      cashierUid: "cashier", cashierName: "Cashier", terminalId: "main-register",
+      status: "open", cashSales: 0, businessDate: "2026-12-26"
+    });
+  });
+  const db = env.authenticatedContext("cashier").firestore();
+  const result = await createPosOrderTransaction({
+    db, store, actorUid: "cashier", channel: "Takeout",
+    cart: [{ id: productId, quantity: 1 }],
+    payment: { type: "cash", amount: 60 }
+  });
+  const ledger = (await getDoc(doc(db, `stores/${store}/finance/salesLedger/records/${result.orderId}`))).data();
+  const shift = (await getDoc(doc(db, `stores/${store}/finance/cashSessions/records/pos-main-shift`))).data();
+  assert.equal(result.changeDue, 10);
+  assert.equal(ledger.shiftId, "pos-main-shift");
+  assert.equal(ledger.tenderTotal, 50);
+  assert.equal(ledger.tenders[0].type, "cash");
+  assert.equal(shift.cashSales, 50);
+  assert.equal(shift.lastPosSaleId, result.orderId);
+});
+
+test("cash POS checkout rejects a missing cashier-owned active shift before creating an order", async () => {
+  const productId = await fixture({ price: 50 });
+  const db = env.authenticatedContext("cashier").firestore();
+  await assert.rejects(() => createPosOrderTransaction({
+    db, store, actorUid: "cashier", channel: "Takeout",
+    cart: [{ id: productId, quantity: 1 }],
+    payment: { type: "cash", amount: 50 }
+  }), /requires an open Main Drawer shift/);
 });
 
 test("POS rejects incomplete non-cash tender details before creating an order", async () => {
