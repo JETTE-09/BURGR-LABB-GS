@@ -485,3 +485,5 @@ html[data-density="compact"] .content :where([class*="card"],[class*="panel"],[c
   .app-shell-topnav .header-brand-copy strong { font-size: 11px !important; }
   .app-shell-topnav > .app-header > .global-search { padding-inline: 10px !important; }
 }
+
+/* Keeps the glass search centered independently of right-side header tools. */
