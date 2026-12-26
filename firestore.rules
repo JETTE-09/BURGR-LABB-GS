@@ -35,11 +35,12 @@ service cloud.firestore {
     // Shared website identity: employees reuse their existing active member UID;
     // customers receive a separate, self-owned website access record.
     match /stores/{storeId}/websiteAccess/{uid} {
-      allow get: if signedIn()
-        && request.auth.uid == uid
-        && request.auth.token.email_verified == true
-        && resource.data.accountType == 'customer'
-        && resource.data.status == 'active';
+      allow get: if owner(storeId)
+        || (signedIn()
+          && request.auth.uid == uid
+          && request.auth.token.email_verified == true
+          && resource.data.accountType == 'customer'
+          && resource.data.status == 'active');
       allow list: if owner(storeId);
       allow create: if signedIn()
         && request.auth.uid == uid
