@@ -561,8 +561,8 @@ html body .app-shell-topnav .menu-modal-backdrop,
 html body .app-shell-topnav button.menu-modal-backdrop {
   background: rgba(0, 0, 0, .36) !important;
   background-color: rgba(0, 0, 0, .36) !important;
-  backdrop-filter: blur(3px) !important;
-  -webkit-backdrop-filter: blur(3px) !important;
+  backdrop-filter: blur(0px) !important;
+  -webkit-backdrop-filter: blur(0px) !important;
   opacity: 1 !important;
   filter: none !important;
   z-index: 49 !important;
@@ -634,8 +634,8 @@ html body > button.menu-modal-backdrop {
   background: rgba(0, 0, 0, .36) !important;
   background-color: rgba(0, 0, 0, .36) !important;
   background-image: none !important;
-  backdrop-filter: blur(3px) !important;
-  -webkit-backdrop-filter: blur(3px) !important;
+  backdrop-filter: blur(0px) !important;
+  -webkit-backdrop-filter: blur(0px) !important;
   opacity: 1 !important;
   transform: none !important;
   z-index: 9999 !important;
