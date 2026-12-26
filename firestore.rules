@@ -276,6 +276,10 @@ service cloud.firestore {
       return permitted(storeId, 'sales', 'write')
         && request.resource.data.paymentId == paymentId
         && request.resource.data.salesOrderId == orderId
+        && (
+          (!('lastPaymentId' in saleBefore) && !('previousPaymentId' in request.resource.data))
+          || request.resource.data.previousPaymentId == saleBefore.lastPaymentId
+        )
         && request.resource.data.actorUid == request.auth.uid
         && request.resource.data.sourceModule == 'pos'
         && request.resource.data.status == 'captured'
