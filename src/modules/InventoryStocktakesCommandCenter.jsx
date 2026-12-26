@@ -4,6 +4,9 @@ import { STORE_ID } from "../config/store";
 import { collection, doc, onSnapshot, runTransaction, serverTimestamp, updateDoc } from "firebase/firestore";
 import { ArrowDownUp, Boxes, ClipboardCheck, Download, Filter, Package, RefreshCw, Search, ShieldCheck, SlidersHorizontal, Truck, Warehouse } from "lucide-react";
 import { getInventoryAlerts } from "../services/inventoryAlerts";
+import { postInventoryAdjustmentTransaction, transferInventoryTransaction } from "../services/inventoryOperations.js";
+import { approveStocktakeTransaction } from "../services/inventoryStocktakeTransactions.js";
+import { calculateInventoryValuation, resolveInventoryUnitCost } from "../services/inventoryCosting.js";
 import "./inventory-stocktakes-command-center.css";
 
 const STORE = STORE_ID;
@@ -16,7 +19,7 @@ const money = value => "₱" + Number(value || 0).toLocaleString("en-PH", { mini
 const qty = (value, unit) => Number(value || 0).toLocaleString("en-PH", { maximumFractionDigits: 3 }) + " " + (unit || "unit");
 const dateLabel = value => value?.toDate ? value.toDate().toLocaleString() : "—";
 const rowZone = item => item.zone || "Unassigned";
-const costOf = item => item.costPrice == null || item.costPrice === "" ? null : (Number.isFinite(Number(item.costPrice)) ? Number(item.costPrice) : null);
+const costOf = item => resolveInventoryUnitCost(item);
 
 export default function InventoryStocktakesCommandCenter() {
   const [items, setItems] = useState([]);
@@ -79,7 +82,7 @@ export default function InventoryStocktakesCommandCenter() {
   const known = items.filter(x => typeof x.stockOnHand === "number");
   const lowCount = items.filter(x => getInventoryAlerts([x]).length > 0).length;
   const outCount = items.filter(x => Number(x.stockOnHand || 0) <= 0 && x.active !== false).length;
-  const valuation = items.reduce((sum, x) => sum + Number(x.stockOnHand || 0) * Number(costOf(x) ?? 0), 0);
+  const valuation = calculateInventoryValuation(items);
   const pending = counts.filter(x => x.status === "pending");
   const varianceTotal = counts.filter(x => x.status === "approved").slice(0,1).flatMap(x => x.rows || []).reduce((sum, row) => sum + (Number(row.physicalCount || 0) * Number(row.countToBase || 1) - Number(row.systemQty || 0)) * Number(row.unitCost || 0), 0);
   const lotRows = items.flatMap(item => (Array.isArray(item.lots) ? item.lots : Array.isArray(item.batches) ? item.batches : []).map(lot => ({ ...lot, itemName: item.name, itemId: item.id, unit: item.baseUnit || item.unit })));
@@ -109,20 +112,15 @@ export default function InventoryStocktakesCommandCenter() {
   async function postAdjustment(e) {
     e.preventDefault();
     if (!manager) return setError("Manager or owner access is required for stock adjustments.");
-    const amount = Number(adjustment.quantity);
-    if (!selected || !Number.isFinite(amount) || amount === 0 || !adjustment.reason.trim()) return setError("Enter a non-zero quantity and a reason.");
+    if (!selected || !adjustment.reason.trim()) return setError("Choose a SKU and enter a reason.");
     setBusy(true); setError(""); setNotice("");
     try {
-      const itemRef = doc(db,"stores",STORE,"inventory",selected.id);
-      const movementRef = doc(collection(db,"stores",STORE,"inventory",selected.id,"movements"));
-      await runTransaction(db, async tx => {
-        const snap = await tx.get(itemRef); if (!snap.exists()) throw new Error("SKU no longer exists.");
-        const before = Number(snap.data().stockOnHand || 0), after = before + amount;
-        if (after < 0) throw new Error("Adjustment would create a negative stock balance.");
-        tx.update(itemRef,{stockOnHand:after,updatedAt:serverTimestamp(),updatedBy:auth.currentUser?.uid || null});
-        tx.set(movementRef,{type:"adjustment",quantityBefore:before,quantityChange:amount,quantityAfter:after,baseUnit:snap.data().baseUnit || snap.data().unit || "unit",reason:adjustment.reason.trim(),actorUid:auth.currentUser?.uid || null,createdAt:serverTimestamp()});
+      const result = await postInventoryAdjustmentTransaction({
+        db, store: STORE, itemId: selected.id, quantity: adjustment.quantity,
+        reason: adjustment.reason, actorUid: auth.currentUser?.uid
       });
-      setAdjustment({quantity:"",reason:""}); setNotice("Adjustment posted as a new stock movement.");
+      setAdjustment({ quantity: "", reason: "" });
+      setNotice(`Adjustment posted: ${result.quantityChange} ${selected.baseUnit || selected.unit || "unit"}.`);
     } catch(err) { setError("Adjustment failed: " + err.message); } finally { setBusy(false); }
   }
 
@@ -156,53 +154,26 @@ export default function InventoryStocktakesCommandCenter() {
     if (!manager) return;
     setBusy(true); setError(""); setNotice("");
     try {
-      await runTransaction(db, async tx => {
-        const countRef = doc(db,"stores",STORE,"stocktakes",count.id), snap = await tx.get(countRef);
-        if (!snap.exists() || snap.data().status !== "pending") throw new Error("This count is no longer pending.");
-        const rows = snap.data().rows || [];
-        const refs = rows.map(row => doc(db,"stores",STORE,"inventory",row.itemId));
-        const snaps = await Promise.all(refs.map(ref => tx.get(ref)));
-        const movementRefs = rows.map(row => doc(collection(db,"stores",STORE,"inventory",row.itemId,"movements")));
-        rows.forEach((row,i) => {
-          const before = Number(snaps[i].data()?.stockOnHand || 0);
-          const physical = Number(row.physicalCount) * Number(row.countToBase || 1);
-          const delta = physical - before;
-          if (delta !== 0) {
-            tx.update(refs[i],{stockOnHand:physical,updatedAt:serverTimestamp(),updatedBy:auth.currentUser?.uid || null});
-            tx.set(movementRefs[i],{type:"approved_stocktake",quantityBefore:before,quantityChange:delta,quantityAfter:physical,enteredQuantity:row.physicalCount,enteredUnit:row.countUnit,baseUnit:row.baseUnit,reason:"Approved stocktake " + count.id,stocktakeId:count.id,actorUid:auth.currentUser?.uid || null,managerApprovalUid:auth.currentUser?.uid || null,createdAt:serverTimestamp()});
-          }
-        });
-        tx.update(countRef,{status:"approved",approvedBy:auth.currentUser?.uid || null,approvedAt:serverTimestamp()});
+      const result = await approveStocktakeTransaction({
+        db, store: STORE, stocktakeId: count.id, actorUid: auth.currentUser?.uid
       });
-      setNotice("Stocktake approved; variance movements posted to the SKU ledgers.");
+      setNotice(`Stocktake approved: ${result.changedSkuCount} SKU variances posted to the movement ledger.`);
     } catch(err) { setError("Could not approve count: " + err.message); } finally { setBusy(false); }
   }
 
   async function saveTransfer(e) {
     e.preventDefault();
-    const item = items.find(x => x.id === transfer.itemId), amount = Number(transfer.quantity) * Number(item?.countToBase || 1);
     if (!manager) return setError("Manager or owner access is required for transfers.");
-    if (!item || !(amount > 0) || transfer.from === transfer.to || !transfer.reason.trim()) return setError("Choose a SKU, quantity, different zones and a reason.");
+    if (!transfer.itemId || !transfer.reason.trim()) return setError("Choose a SKU and enter a reason.");
     setBusy(true); setError(""); setNotice("");
     try {
-      const itemRef = doc(db,"stores",STORE,"inventory",item.id);
-      const outgoing = doc(collection(db,"stores",STORE,"inventory",item.id,"movements"));
-      const incoming = doc(collection(db,"stores",STORE,"inventory",item.id,"movements"));
-      const transferRef = doc(collection(db,"stores",STORE,"stockTransfers"));
-      await runTransaction(db, async tx => {
-        const snap = await tx.get(itemRef); if (!snap.exists()) throw new Error("SKU no longer exists.");
-        const data = snap.data(), balances = {...(data.zoneBalances || {})};
-        const fromQty = Number(balances[transfer.from] ?? (data.zone === transfer.from ? data.stockOnHand : 0));
-        if (fromQty < amount) throw new Error("Insufficient stock in the source zone.");
-        balances[transfer.from] = fromQty - amount;
-        balances[transfer.to] = Number(balances[transfer.to] || 0) + amount;
-        tx.update(itemRef,{zoneBalances:balances,updatedAt:serverTimestamp(),updatedBy:auth.currentUser?.uid || null});
-        tx.set(outgoing,{type:"transfer_out",quantityBefore:fromQty,quantityChange:-amount,quantityAfter:fromQty-amount,zone:transfer.from,transferId:transferRef.id,reason:transfer.reason.trim(),actorUid:auth.currentUser?.uid || null,createdAt:serverTimestamp()});
-        tx.set(incoming,{type:"transfer_in",quantityBefore:Number(balances[transfer.to])-amount,quantityChange:amount,quantityAfter:balances[transfer.to],zone:transfer.to,transferId:transferRef.id,reason:transfer.reason.trim(),actorUid:auth.currentUser?.uid || null,createdAt:serverTimestamp()});
-        tx.set(transferRef,{itemId:item.id,itemName:item.name,quantity:amount,baseUnit:data.baseUnit || data.unit || "unit",from:transfer.from,to:transfer.to,reason:transfer.reason.trim(),actorUid:auth.currentUser?.uid || null,createdAt:serverTimestamp()});
+      const result = await transferInventoryTransaction({
+        db, store: STORE, itemId: transfer.itemId, quantity: transfer.quantity,
+        from: transfer.from, to: transfer.to, reason: transfer.reason,
+        actorUid: auth.currentUser?.uid
       });
-      setNotice("Inter-zone transfer recorded with linked outbound and inbound movements.");
-      setTransfer({...transfer,quantity:"",reason:""});
+      setNotice(`Inter-zone transfer recorded: ${result.quantity} base units moved from ${result.from} to ${result.to}.`);
+      setTransfer({ ...transfer, quantity: "", reason: "" });
     } catch(err) { setError("Transfer failed: " + err.message); } finally { setBusy(false); }
   }
 
@@ -228,7 +199,7 @@ export default function InventoryStocktakesCommandCenter() {
     </header>
 
     <div className="isc-kpis">
-      <article><span>Known-cost stock valuation</span><strong>{money(valuation)}</strong><small>Saved unit costs only; missing costs excluded</small></article>
+      <article><span>Known-cost stock valuation</span><strong>{money(valuation.totalValue)}</strong><small>{valuation.valuedItemCount} valued SKUs · {valuation.unvaluedItemCount} missing cost · {valuation.invalidBalanceCount} invalid balance</small></article>
       <article><span>Low / reorder alerts</span><strong>{lowCount}</strong><small>Based on configured reorder rules</small></article>
       <article><span>Active stockouts</span><strong>{outCount}</strong><small>Zero on-hand active SKUs</small></article>
       <article><span>Expiring / FEFO watch</span><strong>{lotRows.length}</strong><small>Only recorded lot / batch entries</small></article>
