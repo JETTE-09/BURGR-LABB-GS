@@ -39,7 +39,7 @@ export async function postGoodsReceipt({db,store,orderId=null,receiptId,lines,ac
       acceptedTotal+=accepted*newCost;
       if(l.rejectedQty>0){
         const creditRef=doc(db,...root,"credits","records",receiptId+"_"+l.productId);
-        tx.set(creditRef,{supplierId:order.supplierId||supplier?.id||null,supplierName:order.supplierName||supplier?.name||"",purchaseOrderId:orderId,grnId:receiptId,productId:l.productId,productName:item.name||l.productName,rejectedQty:l.rejectedQty,rejectionReason:l.rejectionReason||"Quality rejection",unitCost:round(newCost),requestedCredit:round(l.rejectedBaseQty*newCost),status:"pending",createdBy:actorUid,createdAt:serverTimestamp()});
+        tx.set(creditRef,{supplierId:order.supplierId||supplier?.id||null,supplierName:order.supplierName||supplier?.name||"",purchaseOrderId:orderId,grnId:receiptId,productId:l.productId,productName:item.name||l.productName,rejectedQty:l.rejectedQty,rejectionReason:l.rejectionReason||"Quality rejection",unitCost:round(newCost),requestedCredit:round(l.rejectedQty*l.purchaseToBase*newCost),status:"pending",createdBy:actorUid,createdAt:serverTimestamp()});
       }
       receiptLines.push({...l,productName:item.name||l.productName,baseUnit:item.baseUnit||item.unit||"unit",quantityChange:accepted,quantityBefore:before,quantityAfter:stock,costPerBaseUnit:round(newCost),wacAfter:round(wac)});
     });
