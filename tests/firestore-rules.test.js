@@ -357,3 +357,24 @@ test('owner can suspend customer website access but the customer cannot change i
     status: 'suspended', updatedBy: 'owner', updatedAt: new Date()
   }));
 });
+
+test('website CRM reverse index is owner-only and validates unique link fields', async () => {
+  const ownerDb = env.authenticatedContext('owner').firestore();
+  const managerDb = env.authenticatedContext('manager').firestore();
+  const customerDb = env.authenticatedContext('customer-uid', {
+    email: 'customer@example.com',
+    email_verified: true
+  }).firestore();
+  const ref = doc(ownerDb, `stores/${store}/websiteCustomerLinksByGuest/crm-123`);
+  await assertSucceeds(setDoc(ref, {
+    uid: 'customer-uid',
+    guestId: 'crm-123',
+    status: 'linked',
+    updatedBy: 'owner'
+  }));
+  await assertFails(getDoc(doc(managerDb, `stores/${store}/websiteCustomerLinksByGuest/crm-123`)));
+  await assertFails(getDoc(doc(customerDb, `stores/${store}/websiteCustomerLinksByGuest/crm-123`)));
+  await assertFails(setDoc(doc(customerDb, `stores/${store}/websiteCustomerLinksByGuest/crm-456`), {
+    uid: 'customer-uid', guestId: 'crm-456', status: 'linked', updatedBy: 'customer-uid'
+  }));
+});
