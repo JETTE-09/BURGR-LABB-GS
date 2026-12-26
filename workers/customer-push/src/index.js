@@ -284,7 +284,7 @@ button.addEventListener("click",async()=>{
   if(!subscriptionId)throw new Error("OneSignal did not provide a browser subscription ID. Check Chrome notification and site settings, then reload and try again.");
   say("Step 4 of 4: Verifying your subscription securely…");
   const response=await withTimeout(fetch("${apiOrigin}/api/consent",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token})}),"Server verification");
-  const data=await response.json();if(!response.ok)throw new Error(data.error||"Consent could not be verified.");
+  const data=await response.json();if(!response.ok){const detail=data.diagnostic?" Diagnostics: "+JSON.stringify(data.diagnostic):"";throw new Error((data.error||"Consent could not be verified.")+detail);}
   say("You're subscribed to BURGR LABB order updates. You can turn them off at any time.");
   stop.hidden=false;
  }catch(error){
