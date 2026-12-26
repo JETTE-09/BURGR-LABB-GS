@@ -92,9 +92,9 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/stores/$(storeId)/sales/$(orderId))
         && !exists(/databases/$(database)/documents/stores/$(storeId)/sales/$(orderId)/splitCheckPlans/current)
         && get(/databases/$(database)/documents/stores/$(storeId)/sales/$(orderId)).data.sourceModule == 'pos'
-        && get(salePath).data.storeId == storeId
-        && get(salePath).data.paymentStatus == 'unpaid'
-        && get(salePath).data.paidAmount == 0
+        && get(/databases/$(database)/documents/stores/$(storeId)/sales/$(orderId)).data.storeId == storeId
+        && get(/databases/$(database)/documents/stores/$(storeId)/sales/$(orderId)).data.paymentStatus == 'unpaid'
+        && get(/databases/$(database)/documents/stores/$(storeId)/sales/$(orderId)).data.paidAmount == 0
         && request.resource.data.planId == planId
         && request.resource.data.orderId == orderId
         && request.resource.data.actorUid == request.auth.uid
@@ -102,7 +102,7 @@ service cloud.firestore {
         && request.resource.data.status == 'active'
         && request.resource.data.checkIds is list
         && request.resource.data.checkIds.size() >= 2
-        && request.resource.data.total == get(salePath).data.total
+        && request.resource.data.total == get(/databases/$(database)/documents/stores/$(storeId)/sales/$(orderId)).data.total
         && request.resource.data.createdAt == request.time
         && request.resource.data.createdBy == request.auth.uid;
       allow update, delete: if false;
