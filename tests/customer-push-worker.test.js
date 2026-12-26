@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import vm from "node:vm";
 import worker, {
   oneSignalIdempotencyKey, retryPending, sendPush, subscribePage
 } from "../workers/customer-push/src/index.js";
@@ -316,6 +317,50 @@ test("permission denial cannot claim the opt-in token or record consent", async 
     assert.equal(DB.pairings.get(hash).claimed_at, null);
     assert.equal(DB.consents.size, 0);
   } finally { globalThis.fetch = original; }
+});
+
+test("a browser-level denied permission never calls opt-in or consent endpoints", async () => {
+  const html = subscribePage(env());
+  const scripts = [...html.matchAll(/<script>([\\s\\S]*?)<\\/script>/g)];
+  const inlineScript = scripts.at(-1)?.[1];
+  assert.ok(inlineScript, "subscription page inline script should be present");
+  const handlers = {};
+  const elements = new Map();
+  for (const id of ["enable", "stop", "status"]) {
+    elements.set(id, {
+      disabled: id === "enable",
+      hidden: id === "stop",
+      textContent: "",
+      addEventListener(type, callback) { handlers[id + ":" + type] = callback; }
+    });
+  }
+  let permissionRequests = 0, loginCalls = 0, optInCalls = 0, networkCalls = 0;
+  const oneSignal = {
+    Notifications: {
+      permissionNative: "denied",
+      isPushSupported: () => true,
+      requestPermission: async () => { permissionRequests++; return false; }
+    },
+    login: async () => { loginCalls++; },
+    User: { PushSubscription: { optIn: async () => { optInCalls++; } } }
+  };
+  const window = { Notification: { permission: "denied" }, OneSignalDeferred: [] };
+  const context = {
+    window, OneSignalDeferred: window.OneSignalDeferred, OneSignal: oneSignal,
+    document: { getElementById: id => elements.get(id) },
+    URL, location: { href: "https://customer.test/subscribe?token=" + "d".repeat(64) },
+    fetch: async () => { networkCalls++; throw new Error("No network request expected"); },
+    setTimeout, clearTimeout, Promise, Date, console
+  };
+  vm.runInNewContext(inlineScript, context);
+  await handlers["enable:click"]();
+  assert.equal(elements.get("enable").disabled, true);
+  assert.match(elements.get("status").textContent, /Notifications are blocked/);
+  assert.match(elements.get("status").textContent, /No subscription or consent was created/);
+  assert.equal(permissionRequests, 0);
+  assert.equal(loginCalls, 0);
+  assert.equal(optInCalls, 0);
+  assert.equal(networkCalls, 0);
 });
 
 test("subscription page gives a clear blocked-permission path and revokes server-side first", () => {
