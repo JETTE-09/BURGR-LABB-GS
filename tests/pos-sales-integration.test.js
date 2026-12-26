@@ -320,6 +320,9 @@ test("POS captures a tender atomically with the Sales and Kitchen order", async 
   assert.equal(ledger.tenders[0].referenceNumber, "GC-POS-001");
   assert.equal(ledger.shiftId, "pos-wallet-shift");
   assert.equal(ledger.terminalId, "tablet-register-02");
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), `stores/${store}/finance/cashSessions/records/pos-wallet-shift`), { status: "closed" }, { merge: true });
+  });
 });
 
 test("cash POS checkout posts the ledger and updates only the signed-in cashier's active drawer", async () => {
@@ -347,6 +350,9 @@ test("cash POS checkout posts the ledger and updates only the signed-in cashier'
   assert.equal(ledger.tenders[0].type, "cash");
   assert.equal(shift.cashSales, 50);
   assert.equal(shift.lastPosSaleId, result.orderId);
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), `stores/${store}/finance/cashSessions/records/pos-main-shift`), { status: "closed" }, { merge: true });
+  });
 });
 
 test("cash POS checkout rejects a missing cashier-owned active shift before creating an order", async () => {
