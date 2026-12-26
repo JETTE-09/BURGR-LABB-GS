@@ -1,5 +1,5 @@
-/* BURGR LABB — AT&T-inspired global design layer.
-   Brand-inspired blue, crisp neutrals and clear sans-serif hierarchy.
+/* BURGR LABB — Neutral Sophisticated global design layer.
+   Ivory, taupe, sand, clay and brown palette with compact shared hierarchy.
    This is an independent BURGR LABB system; no AT&T marks or proprietary assets are used. */
 :root {
   color-scheme: light;
@@ -8,26 +8,26 @@
 
   /* Core palette */
   --color-white: #FFFFFF;
-  --color-workspace: #F4F7F9;
-  --color-blue: #009FDB;
-  --color-blue-strong: #0072B2;
-  --color-blue-deep: #00388F;
-  --color-blue-soft: #E5F5FB;
-  --color-text: #1D2329;
-  --color-muted: #5B6770;
-  --color-border: #DCE3E8;
+  --color-workspace: #F2F1EF;
+  --color-blue: #723E31; /* legacy alias: brand brown */
+  --color-blue-strong: #723E31; /* legacy alias: brand brown */
+  --color-blue-deep: #5B3027; /* legacy alias: deep brown */
+  --color-blue-soft: #EDE5DF; /* legacy alias: warm neutral */
+  --color-text: #3F332E;
+  --color-muted: #7A6D65;
+  --color-border: #D9D2CC;
 
   /* Compatibility aliases for older module styles */
   --color-green: var(--color-blue);
   --color-green-dark: var(--color-blue-deep);
   --color-green-soft: var(--color-blue-soft);
-  --color-brown: var(--color-text);
-  --color-clay: var(--color-muted);
-  --color-taupe: var(--color-border);
-  --color-sand: #B9E7F5;
+  --color-brown: #723E31;
+  --color-clay: #A67564;
+  --color-taupe: #D9D2CC;
+  --color-sand: #D9B18E;
   --bg: var(--color-workspace);
   --panel: var(--color-white);
-  --panel2: #F0F4F7;
+  --panel2: #EAE5E0;
   --text: var(--color-text);
   --muted: var(--color-muted);
   --line: var(--color-border);
@@ -39,7 +39,7 @@
   --hero: var(--color-blue-deep);
   --hero-text: #FFFFFF;
   --control-bg: #FFFFFF;
-  --control-hover: #EFF8FC;
+  --control-hover: #F7F3EF;
   --control-text: var(--color-text);
   --control-border: var(--color-border);
   --primary-bg: var(--color-blue-strong);
@@ -109,24 +109,24 @@
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #F4F7F9;
+  --bg: #F2F1EF;
   --panel: #FFFFFF;
-  --panel2: #F0F4F7;
-  --text: #1D2329;
-  --muted: #5B6770;
-  --line: #DCE3E8;
-  --gold: #009FDB;
-  --gold2: #00388F;
-  --goldwash: #E5F5FB;
+  --panel2: #EAE5E0;
+  --text: #3F332E;
+  --muted: #7A6D65;
+  --line: #D9D2CC;
+  --gold: #723E31;
+  --gold2: #5B3027;
+  --goldwash: #EDE5DF;
   --sidebar: #FFFFFF;
-  --side-text: #1D2329;
-  --hero: #00388F;
+  --side-text: #3F332E;
+  --hero: #5B3027;
   --hero-text: #FFFFFF;
   --control-bg: #FFFFFF;
-  --control-hover: #EFF8FC;
-  --control-text: #1D2329;
-  --control-border: #DCE3E8;
-  --primary-bg: #0072B2;
+  --control-hover: #F7F3EF;
+  --control-text: #3F332E;
+  --control-border: #D9D2CC;
+  --primary-bg: #723E31;
   --primary-text: #FFFFFF;
   --focus-ring: rgba(0,159,219,.25);
   --shadow: 0 2px 10px rgba(29,35,41,.055);
@@ -134,24 +134,24 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #111B24;
-  --panel: #182631;
-  --panel2: #203543;
-  --text: #F4F8FA;
-  --muted: #B2C1CA;
-  --line: #344B59;
-  --gold: #39BCEB;
-  --gold2: #9ADFF5;
-  --goldwash: #203F50;
-  --sidebar: #15232D;
-  --side-text: #F4F8FA;
-  --hero: #003F73;
+  --bg: #1E1916;
+  --panel: #2A2420;
+  --panel2: #342B26;
+  --text: #F5F1ED;
+  --muted: #C8BDB5;
+  --line: #59483F;
+  --gold: #C49A7B;
+  --gold2: #D9B18E;
+  --goldwash: #4A352D;
+  --sidebar: #251D19;
+  --side-text: #F5F1ED;
+  --hero: #5B3027;
   --hero-text: #FFFFFF;
-  --control-bg: #182631;
-  --control-hover: #203543;
-  --control-text: #F4F8FA;
-  --control-border: #405968;
-  --primary-bg: #008FC8;
+  --control-bg: #2A2420;
+  --control-hover: #342B26;
+  --control-text: #F5F1ED;
+  --control-border: #6A574D;
+  --primary-bg: #8A5140;
   --primary-text: #FFFFFF;
   --focus-ring: rgba(57,188,235,.32);
   --shadow: 0 2px 12px rgba(0,0,0,.22);
@@ -246,8 +246,8 @@ select, textarea {
 .brand-sub, .sidebar-bottom, .nav-label { color: var(--muted) !important; }
 .topbar, .app-header { background: var(--panel) !important; border-color: var(--line) !important; }
 .hero-panel { background: var(--hero) !important; color: var(--hero-text) !important; }
-.hero-kicker, .hero-copy h2 em { color: #9ADFF5 !important; }
-.hero-copy p { color: #D9EAF2 !important; }
+.hero-kicker, .hero-copy h2 em { color: #D9B18E !important; }
+.hero-copy p { color: #E9DCD3 !important; }
 .category-icon, .module-card.selected, .scope-note {
   background: var(--goldwash) !important;
   color: var(--gold2) !important;
@@ -286,46 +286,46 @@ select, textarea {
 /* Semantic color contract */
 :root,
 :root[data-theme="light"] {
-  --bg: #F4F7F9 !important;
+  --bg: #F2F1EF !important;
   --panel: #FFFFFF !important;
-  --panel2: #EEF6FA !important;
-  --text: #1D2329 !important;
-  --muted: #5B6770 !important;
-  --line: #DCE6EC !important;
-  --gold: #009FDB !important;
-  --gold2: #006A9F !important;
-  --goldwash: #E5F5FB !important;
+  --panel2: #F2ECE7 !important;
+  --text: #3F332E !important;
+  --muted: #7A6D65 !important;
+  --line: #D9D2CC !important;
+  --gold: #723E31 !important;
+  --gold2: #5A3028 !important;
+  --goldwash: #EDE5DF !important;
   --sidebar: #FFFFFF !important;
-  --side-text: #1D2329 !important;
-  --hero: #00388F !important;
+  --side-text: #3F332E !important;
+  --hero: #5B3027 !important;
   --hero-text: #FFFFFF !important;
   --control-bg: #FFFFFF !important;
-  --control-hover: #EAF7FC !important;
-  --control-text: #1D2329 !important;
-  --control-border: #C9DCE6 !important;
-  --primary-bg: #0072B2 !important;
+  --control-hover: #F7F3EF !important;
+  --control-text: #3F332E !important;
+  --control-border: #C8BDB5 !important;
+  --primary-bg: #723E31 !important;
   --primary-text: #FFFFFF !important;
   --focus-ring: rgba(0,159,219,.28) !important;
 }
 :root[data-theme="dark"] {
-  --bg: #111B24 !important;
-  --panel: #182631 !important;
-  --panel2: #203543 !important;
-  --text: #F4F8FA !important;
-  --muted: #B2C1CA !important;
-  --line: #344B59 !important;
-  --gold: #39BCEB !important;
-  --gold2: #9ADFF5 !important;
-  --goldwash: #203F50 !important;
-  --sidebar: #15232D !important;
-  --side-text: #F4F8FA !important;
-  --hero: #003F73 !important;
+  --bg: #1E1916 !important;
+  --panel: #2A2420 !important;
+  --panel2: #342B26 !important;
+  --text: #F5F1ED !important;
+  --muted: #C8BDB5 !important;
+  --line: #59483F !important;
+  --gold: #C49A7B !important;
+  --gold2: #D9B18E !important;
+  --goldwash: #4A352D !important;
+  --sidebar: #251D19 !important;
+  --side-text: #F5F1ED !important;
+  --hero: #5B3027 !important;
   --hero-text: #FFFFFF !important;
-  --control-bg: #182631 !important;
-  --control-hover: #203F50 !important;
-  --control-text: #F4F8FA !important;
-  --control-border: #405968 !important;
-  --primary-bg: #008FC8 !important;
+  --control-bg: #2A2420 !important;
+  --control-hover: #4A352D !important;
+  --control-text: #F5F1ED !important;
+  --control-border: #6A574D !important;
+  --primary-bg: #8A5140 !important;
   --primary-text: #FFFFFF !important;
 }
 
@@ -351,7 +351,7 @@ select, textarea {
 .app-shell-topnav .top-module-link { color: var(--text) !important; background: transparent !important; border-color: transparent !important; }
 .app-shell-topnav .top-module-link:hover,
 .app-shell-topnav .top-module-link.expanded { background: var(--control-hover) !important; color: var(--color-blue-deep) !important; }
-.app-shell-topnav .top-module-link.active { background: var(--color-blue-soft) !important; border-color: #B9E4F3 !important; color: var(--color-blue-deep) !important; }
+.app-shell-topnav .top-module-link.active { background: var(--color-blue-soft) !important; border-color: #D9B18E !important; color: var(--color-blue-deep) !important; }
 .app-shell-topnav .top-module-subnav { background: var(--panel) !important; border-color: var(--line) !important; }
 .app-shell-topnav .top-module-subnav-label { color: var(--color-blue-deep) !important; }
 .app-shell-topnav .top-subnav-item { color: var(--text) !important; background: transparent !important; }
@@ -415,7 +415,7 @@ select, textarea {
 }
 .content :where(.category-icon, .module-card.selected, [class*="selected"], [class*="active"].filter, [aria-selected="true"]) {
   background-color: var(--color-blue-soft) !important;
-  border-color: #B9E4F3 !important;
+  border-color: #D9B18E !important;
   color: var(--color-blue-deep) !important;
 }
 .content :where(.hero-panel, [class*="hero-banner"], [class*="primary-banner"]) {
@@ -454,7 +454,7 @@ select, textarea {
   .danger-button, .success-button, .warning-button
 ) {
   background-color: var(--color-blue-soft) !important;
-  border-color: #B9E4F3 !important;
+  border-color: #D9B18E !important;
   color: var(--color-blue-deep) !important;
 }
 
@@ -525,34 +525,34 @@ select, textarea {
 .app-shell-topnav .header-menu-panel {
   background: #fff !important;
   background-color: #fff !important;
-  color: #1D2329 !important;
+  color: #3F332E !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-  border-color: #DCE3E8 !important;
+  border-color: #D9D2CC !important;
 }
 .app-shell-topnav .header-menu-panel-head,
-.app-shell-topnav .header-menu-footer { border-color: #DCE3E8 !important; }
+.app-shell-topnav .header-menu-footer { border-color: #D9D2CC !important; }
 .app-shell-topnav .header-menu-panel-head strong,
 .app-shell-topnav .header-menu-panel-head span,
 .app-shell-topnav .header-menu-category,
 .app-shell-topnav .header-menu-item,
-.app-shell-topnav .header-menu-footer > span { color: #1D2329 !important; }
+.app-shell-topnav .header-menu-footer > span { color: #3F332E !important; }
 .app-shell-topnav .header-menu-category.active,
 .app-shell-topnav .header-menu-item:hover,
 .app-shell-topnav .header-menu-item.active,
 .app-shell-topnav .header-menu-footer button:hover {
   background: #F2F4F5 !important;
-  color: #1D2329 !important;
+  color: #3F332E !important;
 }
 .app-shell-topnav .header-menu-footer button,
 .app-shell-topnav .header-menu-footer .header-signout-button {
   background: #fff !important;
-  color: #1D2329 !important;
-  border: 1px solid #DCE3E8 !important;
+  color: #3F332E !important;
+  border: 1px solid #D9D2CC !important;
 }
 .app-shell-topnav .header-menu-footer .header-signout-button:hover {
   background: #F2F4F5 !important;
-  color: #1D2329 !important;
+  color: #3F332E !important;
 }
 
 
