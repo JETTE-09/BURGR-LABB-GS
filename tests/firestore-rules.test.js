@@ -7,6 +7,7 @@ import {
   assertFails
 } from '@firebase/rules-unit-testing';
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, runTransaction, serverTimestamp } from 'firebase/firestore';
+import { settlePosSplitCheckPayment } from '../src/services/posSplitCheckPaymentTransactions.js';
 
 const projectId = 'burgr-labb-gs';
 const store = 'burgr-labb';
@@ -381,4 +382,57 @@ test("POS split-check settlement atomically updates checks, sale totals and appe
   await assertFails(updateDoc(paymentRef, { amountApplied: 1 }));
   await assertFails(deleteDoc(paymentRef));
   await assertFails(updateDoc(checkA, { paidAmount: 100 }));
+});
+
+test("split-check settlement service applies one tender across checks and rejects duplicate retries", async () => {
+  const db = env.authenticatedContext("manager").firestore();
+  const orderId = "split-settlement-service-test";
+  await env.withSecurityRulesDisabled(async ctx => {
+    const admin = ctx.firestore();
+    await setDoc(doc(admin, `stores/${store}/sales/${orderId}`), {
+      sourceModule: "pos", storeId: store, orderNumber: "BL-SPLIT-SVC",
+      total: 100, paidAmount: 0, balanceDue: 100, paymentStatus: "unpaid",
+      createdBy: "cashier", actorUid: "cashier"
+    });
+    await setDoc(doc(admin, `stores/${store}/sales/${orderId}/splitCheckPlans/current`), {
+      orderId, status: "active", checkIds: ["A", "B"]
+    });
+    await setDoc(doc(admin, `stores/${store}/sales/${orderId}/splitChecks/A`), {
+      checkId: "A", orderId, total: 60, paidAmount: 0, balanceDue: 60,
+      paymentStatus: "unpaid", actorUid: "manager"
+    });
+    await setDoc(doc(admin, `stores/${store}/sales/${orderId}/splitChecks/B`), {
+      checkId: "B", orderId, total: 40, paidAmount: 0, balanceDue: 40,
+      paymentStatus: "unpaid", actorUid: "manager"
+    });
+  });
+
+  const result = await settlePosSplitCheckPayment({
+    db, store, actorUid: "manager", orderId, paymentId: "svc-payment-001",
+    allocations: [
+      { checkId: "A", amountApplied: 30 },
+      { checkId: "B", amountApplied: 20 }
+    ],
+    payment: { type: "cash", amountTendered: 60 }
+  });
+  assert.equal(result.amountApplied, 50);
+  assert.equal(result.changeDue, 10);
+  assert.equal(result.paidAmount, 50);
+  assert.equal(result.balanceDue, 50);
+  assert.equal(result.paymentStatus, "partially_paid");
+
+  const restoredSale = await getDoc(doc(db, `stores/${store}/sales/${orderId}`));
+  const restoredA = await getDoc(doc(db, `stores/${store}/sales/${orderId}/splitChecks/A`));
+  const restoredB = await getDoc(doc(db, `stores/${store}/sales/${orderId}/splitChecks/B`));
+  assert.equal(restoredSale.data().paidAmount, 50);
+  assert.equal(restoredA.data().balanceDue, 30);
+  assert.equal(restoredB.data().balanceDue, 20);
+
+  await assert.rejects(() => settlePosSplitCheckPayment({
+    db, store, actorUid: "manager", orderId, paymentId: "svc-payment-001",
+    allocations: [{ checkId: "A", amountApplied: 10 }],
+    payment: { type: "cash", amountTendered: 10 }
+  }), /already been used/);
+  const afterRetry = await getDoc(doc(db, `stores/${store}/sales/${orderId}`));
+  assert.equal(afterRetry.data().paidAmount, 50);
 });
