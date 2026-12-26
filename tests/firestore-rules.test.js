@@ -282,3 +282,38 @@ test('Firestore operational records persist across a recreated authenticated ses
   assert.equal(restored.data().orderNumber, 'BL-PERSIST-TEST');
   assert.equal(restored.data().total, 50);
 });
+
+
+test("POS split-check plans and check records are append-only and require an unpaid POS order", async () => {
+  const db = env.authenticatedContext("manager").firestore();
+  const orderId = "split-check-rules-test";
+  await env.withSecurityRulesDisabled(async ctx => {
+    await setDoc(doc(ctx.firestore(), `stores/${store}/sales/${orderId}`), {
+      sourceModule: "pos", storeId: store, paymentStatus: "unpaid",
+      paidAmount: 0, total: 150, createdBy: "manager"
+    });
+  });
+
+  const planRef = doc(db, `stores/${store}/sales/${orderId}/splitCheckPlans/current`);
+  const checkA = doc(db, `stores/${store}/sales/${orderId}/splitChecks/A`);
+  const checkB = doc(db, `stores/${store}/sales/${orderId}/splitChecks/B`);
+  await assertSucceeds(runTransaction(db, async tx => {
+    const now = serverTimestamp();
+    tx.set(planRef, {
+      planId: "current", orderId, actorUid: "manager", sourceModule: "pos",
+      status: "active", checkIds: ["A", "B"], total: 150,
+      createdAt: now, createdBy: "manager"
+    });
+    for (const [ref, checkId, total] of [[checkA, "A", 100], [checkB, "B", 50]]) {
+      tx.set(ref, {
+        checkId, orderId, actorUid: "manager", sourceModule: "pos",
+        paymentStatus: "unpaid", paidAmount: 0, balanceDue: total,
+        total, allocations: [{ lineId: checkId, quantity: 1 }],
+        createdAt: now, createdBy: "manager"
+      });
+    }
+  }));
+  await assertFails(updateDoc(checkA, { total: 1 }));
+  await assertFails(deleteDoc(checkB));
+  await assertFails(updateDoc(planRef, { status: "cancelled" }));
+});
