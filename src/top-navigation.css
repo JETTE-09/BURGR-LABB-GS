@@ -196,3 +196,8 @@ html[data-density="compact"] .content :where([class*="card"],[class*="panel"],[c
   outline: none !important;
   box-shadow: 0 0 0 3px var(--focus-ring) !important;
 }
+
+
+/* Translucent module popup keeps the workspace visible behind the menu. */
+.app-shell-topnav .menu-modal-backdrop { background: rgba(19, 39, 53, .09) !important; backdrop-filter: blur(1px); }
+.app-shell-topnav .header-menu-panel { background: rgba(255, 255, 255, .84) !important; backdrop-filter: blur(12px) saturate(125%); }
