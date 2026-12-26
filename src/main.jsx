@@ -380,20 +380,19 @@ function App({ onSignOut }) {
           );
         })}
 
+        <div className="global-search">
+          <input aria-label="Search business modules" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search..." onKeyDown={event => { if (event.key === "Escape") setQuery(""); }} />
+          <Search size={19} aria-hidden="true"/>
+          {query.trim() && <div className="global-search-results">
+            {filtered.flatMap(section => section.groups.map(group => ({ section, label: group[0] }))).map(item => (
+              <button type="button" key={item.section.id + item.label} onClick={() => chooseModule(item.section, item.label)}>
+                <span>{item.label}</span><small>{({ sales: "Operations", guests: "Customers", inventory: "Supply", finance: "Finance", people: "Workforce", admin: "Control" })[item.section.id] || item.section.title}</small>
+              </button>
+            ))}
+            {filtered.every(section => !section.groups.length) && <div className="search-empty">No matching modules</div>}
+          </div>}
+        </div>
         <div className="header-tools">
-          <div className="global-search">
-            <Search size={17} aria-hidden="true"/>
-            <input aria-label="Search business modules" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search modules..." onKeyDown={event => { if (event.key === "Escape") setQuery(""); }} />
-            {query.trim() && <button type="button" className="search-clear" onClick={() => setQuery("")} aria-label="Clear search"><X size={15}/></button>}
-            {query.trim() && <div className="global-search-results">
-              {filtered.flatMap(section => section.groups.map(group => ({ section, label: group[0] }))).map(item => (
-                <button type="button" key={item.section.id + item.label} onClick={() => chooseModule(item.section, item.label)}>
-                  <span>{item.label}</span><small>{({ sales: "Operations", guests: "Customers", inventory: "Supply", finance: "Finance", people: "Workforce", admin: "Control" })[item.section.id] || item.section.title}</small>
-                </button>
-              ))}
-              {filtered.every(section => !section.groups.length) && <div className="search-empty">No matching modules</div>}
-            </div>}
-          </div>
           <button className="header-menu-button" type="button" aria-label="Open all business modules menu" aria-expanded={menuOpen} onClick={() => { setMenuOpen(open => !open); setExpandedSection(""); }}>
             <span>Modules</span>
           </button>
