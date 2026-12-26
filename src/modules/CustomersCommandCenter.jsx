@@ -50,9 +50,11 @@ export default function CustomersCommandCenter(){
   if(!account)return setError("Choose an active website customer account.");
   const linkRef=doc(db,...ROOT,"websiteCustomerLinks",websiteUid);
   const reverseRef=doc(db,...ROOT,"websiteCustomerLinksByGuest",selected.id);
+  const accessRef=doc(db,...ROOT,"websiteAccess",websiteUid);
   const auditEvent=doc(collection(db,...ROOT,"auditLogs"));
   await run(()=>runTransaction(db,async tx=>{
-   const [linkSnap,reverseSnap]=await Promise.all([tx.get(linkRef),tx.get(reverseRef)]);
+   const [linkSnap,reverseSnap,accessSnap]=await Promise.all([tx.get(linkRef),tx.get(reverseRef),tx.get(accessRef)]);
+   if(!accessSnap.exists()||accessSnap.data().accountType!=="customer"||accessSnap.data().status!=="active")throw Error("This website account is no longer active and cannot be linked.");
    if(linkSnap.exists()&&linkSnap.data().guestId!==selected.id)throw Error("This website account is already linked to another CRM profile.");
    if(reverseSnap.exists()&&reverseSnap.data().uid!==websiteUid)throw Error("This CRM profile is already linked to another website account.");
    const actorUid=auth.currentUser?.uid||"";
