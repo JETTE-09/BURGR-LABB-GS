@@ -122,6 +122,7 @@
 }
 .app-shell-topnav .global-search:focus-within { border-color: #009fdb; box-shadow: 0 0 0 3px rgba(0,159,219,.12); }
 .app-shell-topnav .menu-modal-backdrop {
+  display: block; width: 100%; height: auto; margin: 0; padding: 0; border: 0; border-radius: 0;
   position: fixed; inset: 72px 0 0; z-index: 49;
   background: rgba(19, 39, 53, .18); backdrop-filter: blur(2px);
 }
