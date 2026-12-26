@@ -337,3 +337,23 @@ test('existing employee UID cannot create a customer website identity', async ()
     createdAt: new Date()
   }));
 });
+
+test('owner can suspend customer website access but the customer cannot change its status', async () => {
+  const ownerDb = env.authenticatedContext('owner').firestore();
+  const customerDb = env.authenticatedContext('customer-uid', {
+    email: 'customer@example.com',
+    email_verified: true
+  }).firestore();
+  const ref = doc(ownerDb, `stores/${store}/websiteAccess/customer-uid`);
+  await env.withSecurityRulesDisabled(async ctx => {
+    await setDoc(doc(ctx.firestore(), `stores/${store}/websiteAccess/customer-uid`), {
+      accountType: 'customer', status: 'active', email: 'customer@example.com'
+    });
+  });
+  await assertFails(updateDoc(doc(customerDb, `stores/${store}/websiteAccess/customer-uid`), {
+    status: 'suspended', updatedBy: 'customer-uid'
+  }));
+  await assertSucceeds(updateDoc(ref, {
+    status: 'suspended', updatedBy: 'owner', updatedAt: new Date()
+  }));
+});
