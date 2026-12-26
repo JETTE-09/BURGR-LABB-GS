@@ -11,7 +11,7 @@ This Worker is an external notification boundary. It does not require Firebase B
 - The only implemented business event is a completed Sales order. The Worker independently re-reads the canonical Sales record and requires status=completed and a linked guestId; client-supplied message content is never trusted.
 - A D1 unique event key prevents duplicate enqueue. OneSignal receives the same idempotency key. A scheduled Worker retries pending delivery.
 - No customer name, email, phone, order amount, or message body is stored in D1. OneSignal external IDs are HMAC-derived opaque identifiers.
-- Customers can revoke consent through the Worker endpoint; staff cannot silently opt customers in.
+- Customers can revoke consent through the Worker endpoint using their claimed pairing link as a consent-management credential, even after the 15-minute opt-in window; staff cannot silently opt customers in.
 
 ## Required Cloudflare and OneSignal setup
 
