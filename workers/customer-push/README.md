@@ -25,7 +25,7 @@ Firebase remains the source of truth for staff identity and business records. Fi
 - A unique D1 event key prevents duplicate enqueueing. A stable UUIDv5 idempotency key is sent to OneSignal.
 - Pending deliveries are retried by the scheduled handler, with a maximum of 8 attempts. Retry requests reuse the same deterministic UUIDv5 OneSignal idempotency key for the logical order event.
 - Successful delivery is recorded only when OneSignal returns a notification ID. An HTTP success without a notification ID is not treated as confirmed delivery.
-- Customers can revoke consent through their claimed pairing link. Revocation is persisted server-side before the browser SDK is asked to opt out, and all queued pending events for that customer are marked skipped. Staff cannot silently opt customers in.
+- Customers can revoke consent through their claimed pairing link. Revocation is persisted server-side before the browser SDK is asked to opt out, all queued pending events for that customer are marked skipped, and consent is rechecked immediately before each provider send. A provider request already in flight cannot be recalled. Staff cannot silently opt customers in.
 - D1 does not store customer names, email addresses, phone numbers, or order amounts. OneSignal external IDs are HMAC-derived opaque identifiers.
 
 ## Runtime secrets
