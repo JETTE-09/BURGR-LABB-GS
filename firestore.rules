@@ -621,11 +621,11 @@ service cloud.firestore {
               'cashSales', 'lastPosSaleId', 'updatedAt', 'updatedBy'
             ])
             && request.resource.data.cashSales is number
-            && request.resource.data.cashSales > resource.data.cashSales
+            && request.resource.data.cashSales > resource.data.get('cashSales', 0)
             && request.resource.data.lastPosSaleId is string
             && getAfter(/databases/$(database)/documents/stores/$(storeId)/finance/salesLedger/records/$(request.resource.data.lastPosSaleId)).data.shiftId == sessionId
             && getAfter(/databases/$(database)/documents/stores/$(storeId)/finance/salesLedger/records/$(request.resource.data.lastPosSaleId)).data.tenders[0].type == 'cash'
-            && request.resource.data.cashSales - resource.data.cashSales
+            && request.resource.data.cashSales - resource.data.get('cashSales', 0)
               == getAfter(/databases/$(database)/documents/stores/$(storeId)/finance/salesLedger/records/$(request.resource.data.lastPosSaleId)).data.tenderTotal
           )
           || permitted(storeId, 'finance', 'write')
