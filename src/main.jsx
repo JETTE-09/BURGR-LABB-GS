@@ -212,6 +212,35 @@ function App({ onSignOut }) {
     localStorage.setItem("burgr-density", density);
   }, [density]);
 
+  // Close the menu when an interaction lands outside its popup. Header
+  // controls remain usable: the menu toggle handles its own open/close state.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const closeOnOutsidePointer = (event) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (target.closest(".header-menu-panel, .header-menu-button")) return;
+      setMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOnOutsidePointer);
+    return () => document.removeEventListener("pointerdown", closeOnOutsidePointer);
+  }, [menuOpen]);
+
+  // Search behaves as a dismissible popover too: clicking another control
+  // or anywhere outside the search field/results closes it.
+  useEffect(() => {
+    if (!searchOpen) return;
+    const closeSearchOnOutsidePointer = (event) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (target.closest(".global-search, .header-search-button")) return;
+      setSearchOpen(false);
+      setQuery("");
+    };
+    document.addEventListener("pointerdown", closeSearchOnOutsidePointer);
+    return () => document.removeEventListener("pointerdown", closeSearchOnOutsidePointer);
+  }, [searchOpen]);
+
   useEffect(() => {
     const saved = { section: activeSection, module: activeModule };
     localStorage.setItem("burgr-navigation", JSON.stringify(saved));
