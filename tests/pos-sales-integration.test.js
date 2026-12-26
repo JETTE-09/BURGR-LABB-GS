@@ -282,6 +282,12 @@ test("new POS orders appear on the live Kitchen Display Firestore feed", async (
 
 test("POS captures a tender atomically with the Sales and Kitchen order", async () => {
   const productId = await fixture({ price: 50 });
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), `stores/${store}/finance/cashSessions/records/pos-wallet-shift`), {
+      cashierUid: "cashier", cashierName: "Cashier", terminalId: "tablet-register-02",
+      status: "open", cashSales: 0, businessDate: "2026-12-26"
+    });
+  });
   const db = env.authenticatedContext("cashier").firestore();
   const result = await createPosOrderTransaction({
     db, store, actorUid: "cashier", channel: "Takeout",
@@ -312,6 +318,8 @@ test("POS captures a tender atomically with the Sales and Kitchen order", async 
   assert.equal(ledger.tenderTotal, 50);
   assert.equal(ledger.tenders[0].type, "gcash");
   assert.equal(ledger.tenders[0].referenceNumber, "GC-POS-001");
+  assert.equal(ledger.shiftId, "pos-wallet-shift");
+  assert.equal(ledger.terminalId, "tablet-register-02");
 });
 
 test("cash POS checkout posts the ledger and updates only the signed-in cashier's active drawer", async () => {
@@ -348,7 +356,7 @@ test("cash POS checkout rejects a missing cashier-owned active shift before crea
     db, store, actorUid: "cashier", channel: "Takeout",
     cart: [{ id: productId, quantity: 1 }],
     payment: { type: "cash", amount: 50 }
-  }), /requires an open Main Drawer shift/);
+  }), /requires one open cashier shift/);
 });
 
 test("POS rejects incomplete non-cash tender details before creating an order", async () => {
