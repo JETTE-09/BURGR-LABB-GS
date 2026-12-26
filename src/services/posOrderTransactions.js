@@ -180,7 +180,7 @@ export async function createPosOrderTransaction({
       .map(snapshot => ({ id: snapshot.id, ...snapshot.data() }));
 
     const now = serverTimestamp();
-    const itemSnapshots = cart.map(line => {
+    const itemSnapshots = cart.map((line, lineIndex) => {
       const productId = String(line.id).trim();
       const quantity = Number(line.quantity);
       if (!Number.isInteger(quantity) || quantity <= 0) {
@@ -239,6 +239,7 @@ export async function createPosOrderTransaction({
       }
 
       return {
+        lineId: `${productId}_${lineIndex + 1}`,
         productId,
         id: productId,
         name,
