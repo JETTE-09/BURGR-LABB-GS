@@ -921,10 +921,17 @@ export default function SalesKitchen({ initialView = 'pos' }) {
     }
   }
 
+  const guestById = useMemo(
+    () => new Map(guests.map(guest => [guest.id, guest])),
+    [guests]
+  );
+
   const historyOrders = orders.filter(order => {
+    const linkedGuest = order.guestId ? guestById.get(order.guestId) : null;
     const q = historySearch.trim().toLowerCase();
     const matchesText = !q || [
       order.orderNumber, order.customerName, order.guestPhone,
+      linkedGuest?.name, linkedGuest?.phone,
       order.serviceType, order.status, order.tableNumber
     ].some(value => String(value || "").toLowerCase().includes(q));
     return matchesText && (historyStatus === "all" || order.status === historyStatus);
@@ -1169,32 +1176,39 @@ export default function SalesKitchen({ initialView = 'pos' }) {
           </div>
           <div className="sk-order-list">
             {!historyOrders.length && <p className="sk-empty">No matching orders found.</p>}
-            {historyOrders.map(order => (
-              <article className="sk-history-order" key={order.id}>
-                <div className="sk-history-order-top">
-                  <strong>{order.orderNumber || order.id}</strong>
-                  <span className={`sk-status ${order.status}`}>{order.status || "new"}</span>
-                  <b>{money(order.total)}</b>
-                </div>
-                <p>{(order.items || []).map(item => `${item.quantity}× ${item.name}`).join(", ")}</p>
-                <small>
-                  {order.customerName || "Walk-in"} · {order.serviceType || "Order"}
-                  {order.tableNumber ? ` · Table ${order.tableNumber}` : ""}
-                  {order.guestPhone ? ` · ${order.guestPhone}` : ""}
-                  {" · "}{timeOf(order.createdAt)}
-                </small>
-                {order.status === "completed" && order.guestId && (
-                  <button
-                    type="button"
-                    className="sk-secondary-action"
-                    disabled={busy}
-                    onClick={() => retryCustomerOrderNotification(order)}
-                  >
-                    Retry customer notification
-                  </button>
-                )}
-              </article>
-            ))}
+            {historyOrders.map(order => {
+              const linkedGuest = order.guestId ? guestById.get(order.guestId) : null;
+              const guestName = order.customerName || linkedGuest?.name ||
+                (order.guestId ? "Linked customer profile" : "Walk-in");
+              const guestPhone = order.guestPhone || linkedGuest?.phone || "";
+              const isCompleted = String(order.status || "").toLowerCase() === "completed";
+              return (
+                <article className="sk-history-order" key={order.id}>
+                  <div className="sk-history-order-top">
+                    <strong>{order.orderNumber || order.id}</strong>
+                    <span className={`sk-status ${order.status}`}>{order.status || "new"}</span>
+                    <b>{money(order.total)}</b>
+                  </div>
+                  <p>{(order.items || []).map(item => `${item.quantity}× ${item.name}`).join(", ")}</p>
+                  <small>
+                    {guestName} · {order.serviceType || "Order"}
+                    {order.tableNumber ? ` · Table ${order.tableNumber}` : ""}
+                    {guestPhone ? ` · ${guestPhone}` : ""}
+                    {" · "}{timeOf(order.createdAt)}
+                  </small>
+                  {isCompleted && order.guestId && (
+                    <button
+                      type="button"
+                      className="sk-secondary-action"
+                      disabled={busy}
+                      onClick={() => retryCustomerOrderNotification(order)}
+                    >
+                      Retry customer notification
+                    </button>
+                  )}
+                </article>
+              );
+            })}
           </div>
           <p className="sk-history-note">Receipt printing, reprints, refunds and payment-provider reconciliation require their respective printer and payment integrations.</p>
         </div>
