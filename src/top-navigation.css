@@ -1,0 +1,77 @@
+/* BURGR LABB — full-width top navigation shell */
+.app-shell-topnav{display:flex;flex-direction:column;min-height:100vh}
+.app-shell-topnav .app-header{position:sticky;top:0;z-index:40;display:flex;align-items:center;gap:clamp(12px,1.5vw,24px);width:100%;min-height:76px;padding:10px clamp(14px,2vw,30px);background:#fff;color:#30271f;border-bottom:1px solid #e7e2dc;box-shadow:0 2px 12px rgba(40,30,22,.045)}
+.app-shell-topnav .header-brand{display:flex;align-items:center;gap:10px;flex:0 0 auto;padding:0;border:0;background:transparent;color:#30271f;text-align:left;cursor:pointer}
+.app-shell-topnav .brand-mark{width:40px;height:40px;flex:0 0 40px;border-radius:11px;background:linear-gradient(145deg,#e2c47e,#9b702e);color:#201a11;display:grid;place-items:center;font-size:24px;font-weight:800}
+.app-shell-topnav .header-brand-copy{display:flex;flex-direction:column;gap:3px;white-space:nowrap}
+.app-shell-topnav .header-brand-copy strong{font-size:13px;letter-spacing:1.2px;font-weight:800}
+.app-shell-topnav .header-brand-copy small{font-size:8px;letter-spacing:1.35px;color:#8b8178;font-weight:700}
+.app-shell-topnav .top-module-nav{display:flex;align-items:center;gap:3px;flex:1 1 auto;min-width:0;overflow:visible}
+.app-shell-topnav .top-module-link{display:flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:0 9px;border:1px solid transparent;border-radius:8px;background:transparent;color:#61574e;font-size:11px;font-weight:700;white-space:nowrap;cursor:pointer}
+.app-shell-topnav .top-module-link:hover,.app-shell-topnav .top-module-link.expanded{background:#f5f2ee;color:#46372c}
+.app-shell-topnav .top-module-link.active{background:#f0e9e2;border-color:#e3d7cc;color:#723e31}
+.app-shell-topnav .top-module-group{position:relative;flex:0 0 auto}
+.app-shell-topnav .top-module-dropdown{position:absolute;top:calc(100% + 9px);left:0;z-index:55;display:flex;flex-direction:column;gap:3px;width:245px;max-height:min(70vh,520px);overflow:auto;padding:9px;border:1px solid #e7e0d8;border-radius:11px;background:#fff;box-shadow:0 16px 40px rgba(40,30,22,.16)}
+.app-shell-topnav .top-dropdown-heading{padding:7px 9px 9px;color:#8b8178;font-size:9px;font-weight:800;letter-spacing:1px;text-transform:uppercase;border-bottom:1px solid #eee9e4;margin-bottom:3px}
+.app-shell-topnav .top-dropdown-item{width:100%;padding:9px 10px;border:0;border-radius:7px;background:transparent;color:#51463d;text-align:left;font-size:11px;font-weight:600;cursor:pointer}
+.app-shell-topnav .top-dropdown-item:hover,.app-shell-topnav .top-dropdown-item.active{background:#f3eee9;color:#723e31}
+.app-shell-topnav .header-tools{display:flex;align-items:center;gap:8px;flex:0 0 auto}
+.app-shell-topnav .global-search{position:relative;display:flex;align-items:center;gap:8px;width:clamp(150px,16vw,230px);height:38px;padding:0 10px;border:1px solid #e5dfd8;border-radius:9px;background:#faf9f7;color:#8b8178}
+.app-shell-topnav .global-search:focus-within{border-color:#b99b83;box-shadow:0 0 0 3px rgba(166,117,100,.12)}
+.app-shell-topnav .global-search input{width:100%;min-width:0;height:100%;min-height:0;padding:0;border:0;outline:0;background:transparent;color:#30271f;font-size:11px}
+.app-shell-topnav .global-search input::placeholder{color:#9a9188}
+.app-shell-topnav .search-clear{display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:transparent;color:#786d63;cursor:pointer}
+.app-shell-topnav .global-search-results{position:absolute;top:calc(100% + 8px);left:0;right:0;z-index:60;display:flex;flex-direction:column;max-height:340px;overflow:auto;padding:6px;border:1px solid #e7e0d8;border-radius:10px;background:#fff;box-shadow:0 14px 32px rgba(40,30,22,.16)}
+.app-shell-topnav .global-search-results button{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:9px;border:0;border-radius:7px;background:transparent;color:#40352d;text-align:left;font-size:10px;font-weight:650;cursor:pointer}
+.app-shell-topnav .global-search-results button:hover{background:#f4f0eb}
+.app-shell-topnav .global-search-results small{color:#92877d;font-size:9px;white-space:nowrap}
+.app-shell-topnav .search-empty{padding:12px;color:#8b8178;font-size:10px}
+.app-shell-topnav .header-menu-button{display:grid;place-items:center;width:40px;height:40px;padding:0;border:1px solid #e7e0d8;border-radius:9px;background:#fff;color:#51463d;cursor:pointer}
+.app-shell-topnav .header-menu-button:hover,.app-shell-topnav .header-menu-button.active{background:#f3eee9;border-color:#d9c9bb;color:#723e31}
+.app-shell-topnav .header-menu-panel{position:absolute;top:calc(100% + 1px);right:clamp(10px,2vw,28px);z-index:50;width:min(920px,calc(100vw - 24px));max-height:calc(100vh - 90px);overflow:auto;padding:17px;border:1px solid #e7e0d8;border-radius:0 0 14px 14px;background:#fff;color:#30271f;box-shadow:0 18px 42px rgba(40,30,22,.17)}
+.app-shell-topnav .header-menu-panel-head{display:flex;align-items:baseline;gap:10px;padding:0 2px 12px;border-bottom:1px solid #eee9e4}
+.app-shell-topnav .header-menu-panel-head strong{font-size:13px}
+.app-shell-topnav .header-menu-panel-head span{color:#92877d;font-size:10px}
+.app-shell-topnav .header-menu-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 18px;padding:14px 0}
+.app-shell-topnav .header-menu-section{display:flex;flex-direction:column;align-items:stretch;gap:3px;min-width:0}
+.app-shell-topnav .header-menu-category{display:flex;align-items:center;gap:7px;padding:7px 8px;border:0;border-radius:7px;background:transparent;color:#493b31;font-size:11px;font-weight:800;text-align:left}
+.app-shell-topnav button.header-menu-category{cursor:pointer}
+.app-shell-topnav .header-menu-category.active{background:#f0e9e2;color:#723e31}
+.app-shell-topnav .header-menu-item{padding:7px 8px;border:0;border-radius:6px;background:transparent;color:#756a60;text-align:left;font-size:10px;font-weight:550;cursor:pointer}
+.app-shell-topnav .header-menu-item:hover,.app-shell-topnav .header-menu-item.active{background:#f5f1ed;color:#723e31}
+.app-shell-topnav .header-menu-footer{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding-top:11px;border-top:1px solid #eee9e4}
+.app-shell-topnav .header-menu-footer>span{display:flex;align-items:center;gap:7px;margin-right:auto;color:#82776d;font-size:9px}
+.app-shell-topnav .header-menu-footer .status-dot{width:7px;height:7px;box-shadow:none}
+.app-shell-topnav .header-menu-footer button{display:flex;align-items:center;gap:6px;min-height:32px;padding:6px 9px;border:1px solid #e7e0d8;border-radius:7px;background:#fff;color:#5b5047;font-size:10px;font-weight:650;cursor:pointer}
+.app-shell-topnav .main-area{width:100%;min-width:0;flex:1}
+.app-shell-topnav .content{width:100%;max-width:1600px;margin:0 auto}
+.app-shell-topnav .footer{margin-top:26px}
+@media(max-width:1320px){
+ .app-shell-topnav .app-header{flex-wrap:wrap;gap:8px 14px;padding:9px 16px}
+ .app-shell-topnav .header-brand{min-width:180px}
+ .app-shell-topnav .top-module-nav{order:3;flex:1 1 100%;overflow-x:auto;overflow-y:visible;padding:2px 0 3px;scrollbar-width:thin}
+ .app-shell-topnav .header-tools{margin-left:auto}
+ .app-shell-topnav .top-module-nav .top-module-link{min-height:36px}
+}
+@media(max-width:720px){
+ .app-shell-topnav .app-header{position:sticky;gap:8px;padding:8px 11px}
+ .app-shell-topnav .header-brand{min-width:0;flex:1}
+ .app-shell-topnav .brand-mark{width:36px;height:36px;flex-basis:36px}
+ .app-shell-topnav .header-brand-copy strong{font-size:12px}
+ .app-shell-topnav .header-tools{gap:6px}
+ .app-shell-topnav .global-search{width:min(36vw,180px);height:36px}
+ .app-shell-topnav .global-search input{font-size:10px}
+ .app-shell-topnav .header-menu-button{width:37px;height:37px}
+ .app-shell-topnav .top-module-nav{gap:2px}
+ .app-shell-topnav .top-module-link{padding:0 8px;font-size:10px}
+ .app-shell-topnav .top-module-link svg:first-child{display:none}
+ .app-shell-topnav .header-menu-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .app-shell-topnav .header-menu-panel{right:0;width:100%;max-height:calc(100vh - 80px);border-radius:0 0 12px 12px}
+ .app-shell-topnav .content{padding:16px 12px 14px}
+}
+@media(max-width:390px){
+ .app-shell-topnav .header-brand-copy small{display:none}
+ .app-shell-topnav .global-search{width:118px}
+ .app-shell-topnav .global-search input::placeholder{color:transparent}
+ .app-shell-topnav .header-menu-grid{grid-template-columns:1fr}
+}
