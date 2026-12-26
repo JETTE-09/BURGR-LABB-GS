@@ -396,7 +396,7 @@ test("split-check settlement service applies one tender across checks and reject
         quantity: 2, price: 50, basePrice: 50, lineTotal: 100, recipe: [] }],
       subtotal: 100, discountAmount: 0,
       total: 100, paidAmount: 0, balanceDue: 100, paymentStatus: "unpaid",
-      createdBy: "manager", actorUid: "manager"
+      lastPaymentId: null, createdBy: "manager", actorUid: "manager"
     });
     await setDoc(doc(admin, `stores/${store}/sales/${orderId}/splitCheckPlans/current`), {
       orderId, status: "active", checkIds: ["A", "B"]
