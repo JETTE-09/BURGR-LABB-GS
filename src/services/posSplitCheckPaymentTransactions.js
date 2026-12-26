@@ -171,7 +171,8 @@ export async function settlePosSplitCheckPayment({
       ...checkSnapshots] = await Promise.all([
         transaction.get(saleRef), transaction.get(planRef), transaction.get(paymentRef),
         transaction.get(paymentsQuery), transaction.get(ledgerRef), transaction.get(ledgerCounterRef),
-        ...(cash ? [transaction.get(cashShiftRef), transaction.get(cashMovementRef)] : []),
+        cash ? transaction.get(cashShiftRef) : Promise.resolve(null),
+        cash ? transaction.get(cashMovementRef) : Promise.resolve(null),
         ...checkRefs.map(ref => transaction.get(ref))
       ]);
     if (paymentSnapshot.exists()) {
@@ -182,7 +183,6 @@ export async function settlePosSplitCheckPayment({
     }
     const sale = saleSnapshot.data();
     const plan = planSnapshot.data();
-    const cashShiftIndex = 6;
     const cashShift = cash ? cashShiftSnapshot?.data() : null;
     if (cash && (!cashShiftSnapshot?.exists() || cashShift.status !== "open" ||
         cashShift.cashierUid !== actor || cashShift.terminalId !== terminal ||
@@ -253,7 +253,8 @@ export async function settlePosSplitCheckPayment({
     if (cash) {
       transaction.update(cashShiftRef, {
         cashSales: roundMoney((Number(cashShift.cashSales) || 0) + tender.amountApplied),
-        lastPosPaymentId: id, updatedAt: now, updatedBy: actor
+        lastPosPaymentId: id, lastPosPaymentOrderId: order,
+        updatedAt: now, updatedBy: actor
       });
       transaction.set(cashMovementRef, {
         type: "pos_tender", orderId: order, paymentId: id,
