@@ -253,3 +253,85 @@ html[data-density="compact"] .content :where([class*="card"],[class*="panel"],[c
 .app-shell-topnav .settings-only-info p { font-size: 13px !important; }
 /* Catch remaining header and popup microcopy, including responsive legacy rules. */
 /* All popup text selectors above are explicitly set to 11px or larger. */
+
+
+/* Header refinement: persistent centered search with Modules at the right. */
+.app-shell-topnav .app-header {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, min(40vw, 480px)) minmax(0, 1fr);
+  align-items: center;
+  column-gap: clamp(12px, 2vw, 28px);
+  flex-wrap: initial !important;
+  min-height: 72px;
+  height: auto;
+}
+.app-shell-topnav .header-brand { grid-column: 1; justify-self: start; }
+.app-shell-topnav .global-search {
+  grid-column: 2;
+  position: relative !important;
+  inset: auto !important;
+  justify-self: center;
+  width: 100% !important;
+  min-width: 0;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line) !important;
+  border-radius: 10px;
+  background: var(--panel) !important;
+  box-shadow: none !important;
+}
+.app-shell-topnav .global-search:focus-within {
+  border-color: var(--color-blue) !important;
+  box-shadow: 0 0 0 3px var(--focus-ring) !important;
+}
+.app-shell-topnav .global-search > svg { flex: 0 0 auto; color: var(--muted); }
+.app-shell-topnav .global-search input { width: 100%; min-width: 0; }
+.app-shell-topnav .header-tools {
+  grid-column: 3;
+  justify-self: end;
+  margin: 0 !important;
+  gap: 0;
+}
+.app-shell-topnav .header-menu-button {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  width: auto !important;
+  min-width: 0 !important;
+  height: 38px;
+  padding: 0 4px !important;
+  border: 0 !important;
+  border-radius: 0;
+  background: transparent !important;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 750;
+  letter-spacing: .1px;
+}
+.app-shell-topnav .header-menu-button:hover,
+.app-shell-topnav .header-menu-button:focus-visible,
+.app-shell-topnav .header-menu-button[aria-expanded="true"] {
+  color: var(--color-blue-deep);
+  background: transparent !important;
+  box-shadow: none !important;
+}
+@media (max-width: 720px) {
+  .app-shell-topnav .app-header {
+    grid-template-columns: minmax(0, 1fr) minmax(128px, 1.25fr) auto;
+    column-gap: 9px;
+    min-height: 64px;
+    padding: 8px 12px;
+  }
+  .app-shell-topnav .global-search { height: 36px; padding: 0 8px; }
+  .app-shell-topnav .global-search input { font-size: 12px !important; }
+  .app-shell-topnav .header-menu-button { font-size: 12px; }
+}
+@media (max-width: 390px) {
+  .app-shell-topnav .app-header {
+    grid-template-columns: minmax(0, .8fr) minmax(112px, 1fr) auto;
+    column-gap: 6px;
+  }
+  .app-shell-topnav .header-brand-copy strong { font-size: 12px !important; letter-spacing: .5px; }
+  .app-shell-topnav .global-search { padding: 0 6px; }
+  .app-shell-topnav .global-search input::placeholder { color: transparent; }
+}
