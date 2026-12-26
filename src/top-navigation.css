@@ -252,4 +252,4 @@ html[data-density="compact"] .content :where([class*="card"],[class*="panel"],[c
 .app-shell-topnav .settings-only-density b,
 .app-shell-topnav .settings-only-info p { font-size: 13px !important; }
 /* Catch remaining header and popup microcopy, including responsive legacy rules. */
-.app-shell-topnav .header-menu-panel :where(*) { font-size: max(11px, 1em) !important; }
+/* All popup text selectors above are explicitly set to 11px or larger. */
