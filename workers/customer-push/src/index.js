@@ -95,8 +95,19 @@ async function oneSignalUser(env, externalId) {
 }
 function activeWebPushDiagnostic(user) {
   const subscriptions = Array.isArray(user?.subscriptions) ? user.subscriptions : [];
+  // OneSignal's View User API returns platform enum values (e.g. ChromePush),
+  // while its dashboard groups these under the Web Push channel.
+  const webPushTypes = new Set([
+    "chromepush",
+    "firefoxpush",
+    "safaripush",
+    "safarilegacypush",
+    "chromextensionpush",
+    "windows push",
+    "windowspush"
+  ]);
   const webPush = subscriptions.filter(subscription =>
-    String(subscription?.type || "").trim().toLowerCase() === "web push"
+    webPushTypes.has(String(subscription?.type || "").trim().toLowerCase())
   );
   const active = webPush.some(subscription => {
     const notificationTypes = Number(subscription.notification_types);
@@ -110,8 +121,10 @@ function activeWebPushDiagnostic(user) {
     active,
     userFound: Boolean(user),
     subscriptionCount: subscriptions.length,
+    subscriptionTypes: subscriptions.map(subscription => String(subscription?.type || "unknown")),
     webPushCount: webPush.length,
     webPush: webPush.map(subscription => ({
+      type: String(subscription?.type || "unknown"),
       notificationTypes: subscription.notification_types ?? null,
       enabled: subscription.enabled ?? null,
       tokenPresent: typeof subscription.token === "string" && subscription.token.length > 0
