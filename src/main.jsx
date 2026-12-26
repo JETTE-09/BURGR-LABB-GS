@@ -199,7 +199,6 @@ function App({ onSignOut }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [expandedSection, setExpandedSection] = useState(() => readSavedNavigation().section);
   const [query, setQuery] = useState("");
-  const [searchOpen, setSearchOpen] = useState(false);
   const [installPrompt, setInstallPrompt] = useState(null);
 
   useEffect(() => {
@@ -225,21 +224,6 @@ function App({ onSignOut }) {
     document.addEventListener("pointerdown", closeOnOutsidePointer);
     return () => document.removeEventListener("pointerdown", closeOnOutsidePointer);
   }, [menuOpen]);
-
-  // Search behaves as a dismissible popover too: clicking another control
-  // or anywhere outside the search field/results closes it.
-  useEffect(() => {
-    if (!searchOpen) return;
-    const closeSearchOnOutsidePointer = (event) => {
-      const target = event.target;
-      if (!(target instanceof Element)) return;
-      if (target.closest(".global-search, .header-search-button")) return;
-      setSearchOpen(false);
-      setQuery("");
-    };
-    document.addEventListener("pointerdown", closeSearchOnOutsidePointer);
-    return () => document.removeEventListener("pointerdown", closeSearchOnOutsidePointer);
-  }, [searchOpen]);
 
   useEffect(() => {
     const saved = { section: activeSection, module: activeModule };
@@ -339,7 +323,6 @@ function App({ onSignOut }) {
     setActiveModule(nextModule);
     setExpandedSection(nextSection);
     setMenuOpen(false);
-    setSearchOpen(false);
     setQuery("");
   };
 
@@ -398,11 +381,9 @@ function App({ onSignOut }) {
         })}
 
         <div className="header-tools">
-          <button className={`header-search-button ${searchOpen ? "active" : ""}`} type="button" aria-label={searchOpen ? "Close module search" : "Search business modules"} aria-expanded={searchOpen} onClick={() => { setSearchOpen(open => !open); setQuery(""); }}>
-            <Search size={21}/>
-          </button>
-          {searchOpen && <div className={`global-search ${query ? "has-query" : ""}`}>
-            <input autoFocus aria-label="Search business modules" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search modules..." onKeyDown={event => { if (event.key === "Escape") { setSearchOpen(false); setQuery(""); } }} />
+          <div className="global-search">
+            <Search size={17} aria-hidden="true"/>
+            <input aria-label="Search business modules" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search modules..." onKeyDown={event => { if (event.key === "Escape") setQuery(""); }} />
             {query.trim() && <button type="button" className="search-clear" onClick={() => setQuery("")} aria-label="Clear search"><X size={15}/></button>}
             {query.trim() && <div className="global-search-results">
               {filtered.flatMap(section => section.groups.map(group => ({ section, label: group[0] }))).map(item => (
@@ -412,9 +393,9 @@ function App({ onSignOut }) {
               ))}
               {filtered.every(section => !section.groups.length) && <div className="search-empty">No matching modules</div>}
             </div>}
-          </div>}
+          </div>
           <button className="header-menu-button" type="button" aria-label="Open all business modules menu" aria-expanded={menuOpen} onClick={() => { setMenuOpen(open => !open); setExpandedSection(""); }}>
-            <Menu size={22}/>
+            <span>Modules</span>
           </button>
         </div>
 
