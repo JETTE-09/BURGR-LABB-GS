@@ -247,4 +247,9 @@ test("POS availability respects manual 86 flags and finished-product stock", () 
   assert.equal(calculatePosProductAvailability({
     stockMode: "stocked", stockOnHand: 3.8
   }, []).available, 3);
+  const uncountedFinished = calculatePosProductAvailability({
+    stockMode: "stocked", stockOnHand: null
+  }, []);
+  assert.equal(uncountedFinished.available, 0);
+  assert.match(uncountedFinished.reason, /has not been counted/);
 });
