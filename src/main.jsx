@@ -414,7 +414,7 @@ function App({ onSignOut }) {
             })}
           </div>
           <div className="header-menu-footer">
-            <span><i className="status-dot"/> Fresh project workspace</span>
+            
             <button type="button" className="header-signout-button" onClick={() => onSignOut?.()}><LogOut size={15}/> Sign out</button>
             {installPrompt && <button type="button" onClick={installApp}><ArrowDownToLine size={15}/> Install app</button>}
           </div>

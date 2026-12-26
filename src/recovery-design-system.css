@@ -77,22 +77,22 @@
   --table-cell-padding-x: 10px;
 
   /* Clear, compact type scale */
-  --text-xs: 10px;
-  --text-sm: 11px;
-  --text-md: 12px;
-  --text-base: 13px;
-  --text-lg: 15px;
-  --heading-sm: 14px;
-  --heading-md: 17px;
-  --heading-lg: 21px;
-  --heading-xl: 24px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-base: 15px;
+  --text-lg: 17px;
+  --heading-sm: 16px;
+  --heading-md: 19px;
+  --heading-lg: 23px;
+  --heading-xl: 26px;
   --module-font: var(--font-sans);
-  --module-page-title: 24px;
-  --module-section-title: 17px;
-  --module-card-title: 14px;
-  --module-body: 13px;
-  --module-secondary: 11px;
-  --module-label: 10px;
+  --module-page-title: 26px;
+  --module-section-title: 19px;
+  --module-card-title: 16px;
+  --module-body: 15px;
+  --module-secondary: 13px;
+  --module-label: 13px;
   --module-card-padding: var(--card-padding);
   --module-panel-padding: var(--panel-padding);
   --module-section-gap: var(--section-gap);
@@ -513,4 +513,44 @@ select, textarea {
 :root[data-theme="dark"] .app-shell-topnav .header-menu-panel {
   background: rgba(24,38,49,.84) !important;
   background-color: rgba(24,38,49,.84) !important;
+}
+
+
+/* Menu popup: white surface; blur only the workspace behind it. */
+.app-shell-topnav .menu-modal-backdrop {
+  background: rgba(29,35,41,.10) !important;
+  backdrop-filter: blur(6px) !important;
+  -webkit-backdrop-filter: blur(6px) !important;
+}
+.app-shell-topnav .header-menu-panel {
+  background: #fff !important;
+  background-color: #fff !important;
+  color: #1D2329 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-color: #DCE3E8 !important;
+}
+.app-shell-topnav .header-menu-panel-head,
+.app-shell-topnav .header-menu-footer { border-color: #DCE3E8 !important; }
+.app-shell-topnav .header-menu-panel-head strong,
+.app-shell-topnav .header-menu-panel-head span,
+.app-shell-topnav .header-menu-category,
+.app-shell-topnav .header-menu-item,
+.app-shell-topnav .header-menu-footer > span { color: #1D2329 !important; }
+.app-shell-topnav .header-menu-category.active,
+.app-shell-topnav .header-menu-item:hover,
+.app-shell-topnav .header-menu-item.active,
+.app-shell-topnav .header-menu-footer button:hover {
+  background: #F2F4F5 !important;
+  color: #1D2329 !important;
+}
+.app-shell-topnav .header-menu-footer button,
+.app-shell-topnav .header-menu-footer .header-signout-button {
+  background: #fff !important;
+  color: #1D2329 !important;
+  border: 1px solid #DCE3E8 !important;
+}
+.app-shell-topnav .header-menu-footer .header-signout-button:hover {
+  background: #F2F4F5 !important;
+  color: #1D2329 !important;
 }

@@ -220,3 +220,36 @@ html[data-density="compact"] .content :where([class*="card"],[class*="panel"],[c
 .app-shell-topnav .header-menu-button.active { background: transparent !important; border: 0 !important; }
 .app-shell-topnav .global-search { position: absolute; top: calc(100% + 8px); right: 52px; z-index: 61; width: min(320px, calc(100vw - 32px)); height: auto; min-height: 40px; padding: 5px 9px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); box-shadow: 0 10px 28px rgba(0,0,0,.12); }
 .app-shell-topnav .global-search input { min-height: 30px; font-size: 12px; }
+
+
+/* Unified header/menu typography: +2px across categories, never below 11px. */
+.app-shell-topnav .header-brand-copy strong { font-size: 15px !important; }
+.app-shell-topnav .header-brand-copy small { font-size: 11px !important; }
+.app-shell-topnav .top-module-link,
+.app-shell-topnav .top-dropdown-item { font-size: 13px !important; }
+.app-shell-topnav .top-dropdown-heading,
+.app-shell-topnav .top-module-subnav-label { font-size: 11px !important; }
+.app-shell-topnav .top-subnav-item { font-size: 12px !important; }
+.app-shell-topnav .global-search input { font-size: 14px !important; }
+.app-shell-topnav .global-search-results button { font-size: 12px !important; }
+.app-shell-topnav .global-search-results small { font-size: 11px !important; }
+.app-shell-topnav .search-empty { font-size: 12px !important; }
+.app-shell-topnav .header-menu-panel-head strong { font-size: 15px !important; }
+.app-shell-topnav .header-menu-panel-head span { font-size: 12px !important; }
+.app-shell-topnav .header-menu-category { font-size: 13px !important; }
+.app-shell-topnav .header-menu-item { font-size: 12px !important; }
+.app-shell-topnav .header-menu-footer > span { font-size: 11px !important; }
+.app-shell-topnav .header-menu-footer button { font-size: 12px !important; }
+.app-shell-topnav .settings-only-heading h1 { font-size: clamp(24px, calc(2.2vw + 2px), 32px) !important; }
+.app-shell-topnav .settings-only-heading .lead { font-size: 14px !important; }
+.app-shell-topnav .settings-only-card h2 { font-size: 16px !important; }
+.app-shell-topnav .settings-only-card p,
+.app-shell-topnav .settings-only-control small,
+.app-shell-topnav .settings-only-choice span,
+.app-shell-topnav .settings-only-density small { font-size: 12px !important; }
+.app-shell-topnav .settings-only-control b,
+.app-shell-topnav .settings-only-choice b,
+.app-shell-topnav .settings-only-density b,
+.app-shell-topnav .settings-only-info p { font-size: 13px !important; }
+/* Catch remaining header and popup microcopy, including responsive legacy rules. */
+/* All popup text selectors above are explicitly set to 11px or larger. */
