@@ -1,0 +1,193 @@
+import { collection, doc, runTransaction, serverTimestamp } from "firebase/firestore";
+import { assertStoreId } from "../config/store.js";
+import { buildAuditRecord } from "./auditRecords.js";
+import { buildRecordMetadata } from "./recordMetadata.js";
+import { requireActorUid, requireText } from "./recordValidation.js";
+
+const SAFE_PAYMENT_ID = /^[A-Za-z0-9_-]{8,128}$/;
+const PAYMENT_TYPES = new Set(["cash", "card", "gcash", "maya", "qrph", "grabfood", "foodpanda"]);
+const roundMoney = value => Number(Number(value).toFixed(2));
+
+function normalizeTender(payment, amountApplied) {
+  const type = String(payment?.type || "").trim().toLowerCase();
+  if (!PAYMENT_TYPES.has(type)) throw new Error("Select a supported payment method.");
+  const amountTendered = Number(payment?.amountTendered);
+  if (!Number.isFinite(amountTendered) || amountTendered <= 0) {
+    throw new Error("Enter a valid tender amount.");
+  }
+  const changeDue = type === "cash" ? roundMoney(Math.max(0, amountTendered - amountApplied)) : 0;
+  if (type === "cash" && amountTendered < amountApplied) {
+    throw new Error("Cash tender must cover the amount being paid.");
+  }
+  if (type !== "cash" && Math.abs(amountTendered - amountApplied) > 0.01) {
+    throw new Error("Non-cash tender must exactly match the amount being paid.");
+  }
+  const referenceNumber = String(payment?.referenceNumber || "").trim();
+  const network = String(payment?.network || "").trim();
+  const last4 = String(payment?.last4 || "").trim();
+  const approvalCode = String(payment?.approvalCode || "").trim();
+  const platformOrderId = String(payment?.platformOrderId || "").trim();
+  if (["gcash", "maya", "qrph"].includes(type) && !referenceNumber) {
+    throw new Error("An e-wallet / QR Ph reference number is required.");
+  }
+  if (type === "card" && (!network || !/^\\d{4}$/.test(last4) || !approvalCode)) {
+    throw new Error("Card network, last four digits and approval code are required.");
+  }
+  if (["grabfood", "foodpanda"].includes(type) && !platformOrderId) {
+    throw new Error("The delivery platform order reference is required.");
+  }
+  return {
+    type, amountTendered: roundMoney(amountTendered), amountApplied: roundMoney(amountApplied),
+    changeDue, referenceNumber: referenceNumber || null, network: network || null,
+    last4: last4 || null, approvalCode: approvalCode || null,
+    platformOrderId: platformOrderId || null
+  };
+}
+
+/**
+ * Captures one idempotent tender across one or more split checks.
+ * All check balances, the parent sale balance and the immutable payment record
+ * are committed atomically. Cash-drawer and Sales Ledger posting are intentionally
+ * separate follow-up integrations; this transaction never claims those are posted.
+ */
+export async function settlePosSplitCheckPayment({
+  db, store, actorUid, orderId, paymentId, allocations, payment
+}) {
+  assertStoreId(store);
+  const actor = requireActorUid(actorUid, "A signed-in POS operator");
+  const order = requireText(orderId, "Sales order ID");
+  const id = requireText(paymentId, "Payment idempotency key");
+  if (!SAFE_PAYMENT_ID.test(id)) {
+    throw new Error("Payment idempotency keys must be 8–128 letters, numbers, underscores or hyphens.");
+  }
+  if (!Array.isArray(allocations) || allocations.length === 0) {
+    throw new Error("Allocate this payment to at least one split check.");
+  }
+  const normalized = allocations.map(row => ({
+    checkId: requireText(row?.checkId, "Split check ID"),
+    amountApplied: roundMoney(Number(row?.amountApplied))
+  }));
+  if (normalized.some(row => !Number.isFinite(row.amountApplied) || row.amountApplied <= 0)) {
+    throw new Error("Every check allocation must be a positive amount.");
+  }
+  const checkIds = normalized.map(row => row.checkId);
+  if (new Set(checkIds).size !== checkIds.length) {
+    throw new Error("Allocate a check only once per payment.");
+  }
+  const amountApplied = roundMoney(normalized.reduce((sum, row) => sum + row.amountApplied, 0));
+  const tender = normalizeTender(payment, amountApplied);
+  const saleRef = doc(db, "stores", store, "sales", order);
+  const planRef = doc(db, "stores", store, "sales", order, "splitCheckPlans", "current");
+  const paymentRef = doc(db, "stores", store, "sales", order, "payments", id);
+  const checkRefs = normalized.map(row =>
+    doc(db, "stores", store, "sales", order, "splitChecks", row.checkId)
+  );
+  const auditRef = doc(collection(db, "stores", store, "auditLogs"));
+
+  return runTransaction(db, async transaction => {
+    const [saleSnapshot, planSnapshot, paymentSnapshot, ...checkSnapshots] =
+      await Promise.all([
+        transaction.get(saleRef), transaction.get(planRef), transaction.get(paymentRef),
+        ...checkRefs.map(ref => transaction.get(ref))
+      ]);
+    if (paymentSnapshot.exists()) {
+      throw new Error("This payment reference has already been used. Do not submit the tender again.");
+    }
+    if (!saleSnapshot.exists() || !planSnapshot.exists()) {
+      throw new Error("The POS order or its split-check plan no longer exists.");
+    }
+    const sale = saleSnapshot.data();
+    const plan = planSnapshot.data();
+    if (sale.sourceModule !== "pos" || sale.storeId !== store || plan.status !== "active") {
+      throw new Error("This is not an active POS split-check order.");
+    }
+    if (sale.paymentStatus === "paid" || Number(sale.balanceDue) <= 0) {
+      throw new Error("This order has already been fully paid.");
+    }
+    if (plan.orderId !== order || !Array.isArray(plan.checkIds)) {
+      throw new Error("The split-check plan is invalid.");
+    }
+
+    const updates = [];
+    const checkAllocations = {};
+    for (let index = 0; index < normalized.length; index += 1) {
+      const allocation = normalized[index];
+      const checkSnapshot = checkSnapshots[index];
+      if (!checkSnapshot.exists() || !plan.checkIds.includes(allocation.checkId)) {
+        throw new Error("A selected split check is not part of this order.");
+      }
+      const check = checkSnapshot.data();
+      if (check.orderId !== order || check.paymentStatus === "paid") {
+        throw new Error("A selected split check is already paid or belongs to another order.");
+      }
+      const priorPaid = Number(check.paidAmount || 0);
+      const checkTotal = Number(check.total);
+      if (!Number.isFinite(priorPaid) || !Number.isFinite(checkTotal) ||
+          priorPaid < 0 || priorPaid > checkTotal) {
+        throw new Error("A split check has an invalid balance and cannot accept payment.");
+      }
+      const nextPaid = roundMoney(priorPaid + allocation.amountApplied);
+      if (nextPaid > checkTotal) throw new Error("Payment exceeds the remaining balance on a split check.");
+      const balanceDue = roundMoney(checkTotal - nextPaid);
+      updates.push({
+        ref: checkRefs[index], checkId: allocation.checkId,
+        paidAmount: nextPaid, balanceDue,
+        paymentStatus: balanceDue === 0 ? "paid" : "partially_paid"
+      });
+      checkAllocations[allocation.checkId] = allocation.amountApplied;
+    }
+
+    const saleTotal = roundMoney(Number(sale.total));
+    const priorSalePaid = roundMoney(Number(sale.paidAmount || 0));
+    const nextSalePaid = roundMoney(priorSalePaid + amountApplied);
+    if (!Number.isFinite(saleTotal) || nextSalePaid > saleTotal ||
+        Math.abs(amountApplied - updates.reduce((sum, row) => sum +
+          (row.paidAmount - Number(checkSnapshots[normalized.findIndex(x => x.checkId === row.checkId)].data().paidAmount || 0)), 0)) > 0.01) {
+      throw new Error("The payment allocation does not reconcile to the order.");
+    }
+    const balanceDue = roundMoney(saleTotal - nextSalePaid);
+    if (nextSalePaid > saleTotal || amountApplied > Number(sale.balanceDue) + 0.01) {
+      throw new Error("Payment exceeds the remaining order balance.");
+    }
+
+    const now = serverTimestamp();
+    const metadata = buildRecordMetadata({ actorUid: actor, timestamp: now });
+    transaction.set(paymentRef, {
+      paymentId: id, salesOrderId: order, orderNumber: sale.orderNumber || order,
+      ...tender, checkIds: normalized.map(row => row.checkId), checkAllocations,
+      settlementType: "split_check", status: "captured", actorUid: actor,
+      sourceModule: "pos", ...metadata
+    });
+    for (const update of updates) {
+      transaction.update(update.ref, {
+        paidAmount: update.paidAmount, balanceDue: update.balanceDue,
+        paymentStatus: update.paymentStatus, lastPaymentId: id,
+        updatedAt: now, updatedBy: actor, actorUid: actor
+      });
+    }
+    transaction.update(saleRef, {
+      paidAmount: nextSalePaid, balanceDue,
+      paymentStatus: balanceDue === 0 ? "paid" : "partially_paid",
+      paymentMethod: tender.type, lastPaymentId: id,
+      paidAt: balanceDue === 0 ? now : (sale.paidAt || null),
+      updatedAt: now, updatedBy: actor, actorUid: actor
+    });
+    transaction.set(auditRef, buildAuditRecord({
+      action: "pos_split_check_payment_captured", entityType: "sales_order",
+      entityId: order, actorUid: actor, sourceModule: "pos", createdAt: now,
+      details: {
+        orderNumber: sale.orderNumber || order, paymentId: id,
+        paymentMethod: tender.type, amountApplied, amountTendered: tender.amountTendered,
+        changeDue: tender.changeDue, checkAllocations, paidAmount: nextSalePaid,
+        balanceDue, paymentStatus: balanceDue === 0 ? "paid" : "partially_paid"
+      }
+    }));
+    return {
+      orderId: order, paymentId: id, amountApplied, amountTendered: tender.amountTendered,
+      changeDue: tender.changeDue, paidAmount: nextSalePaid, balanceDue,
+      paymentStatus: balanceDue === 0 ? "paid" : "partially_paid",
+      checks: updates.map(({ checkId, paidAmount, balanceDue: due, paymentStatus }) =>
+        ({ checkId, paidAmount, balanceDue: due, paymentStatus }))
+    };
+  });
+}
