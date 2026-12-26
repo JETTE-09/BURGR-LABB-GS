@@ -810,6 +810,8 @@ service cloud.firestore {
             ])
             && request.resource.data.cashSales is number
             && request.resource.data.cashSales > resource.data.get('cashSales', 0)
+            && 'lastPosPaymentId' in request.resource.data
+            && 'lastPosPaymentOrderId' in request.resource.data
             && request.resource.data.lastPosPaymentId is string
             && request.resource.data.lastPosPaymentOrderId is string
             && existsAfter(/databases/$(database)/documents/stores/$(storeId)/finance/cashMovements/records/$(('pos_tender_' + sessionId + '_' + request.resource.data.lastPosPaymentId)))
