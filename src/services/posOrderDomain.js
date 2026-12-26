@@ -107,3 +107,53 @@ export function validatePosCheckAllocations(orderLines, allocations) {
   }
   return [...checkIds].sort();
 }
+
+
+// Build a deterministic split-check pricing plan from immutable order-line snapshots.
+// Discounts are allocated proportionally by check subtotal; the final check absorbs
+// the rounding remainder so split totals always reconcile to the original order total.
+export function buildPosSplitCheckPlan(orderLines, allocations, discountAmount = 0) {
+  const checkIds = validatePosCheckAllocations(orderLines, allocations);
+  const linesById = new Map(orderLines.map(line => [String(line.id || line.productId || ""), line]));
+  const checkSubtotals = new Map(checkIds.map(id => [id, 0]));
+  for (const allocation of allocations) {
+    const line = linesById.get(String(allocation.lineId));
+    const unitPrice = Number(line.price);
+    if (!Number.isFinite(unitPrice) || unitPrice < 0) {
+      throw new Error("An original order line has an invalid snapshotted unit price.");
+    }
+    const amount = money(unitPrice * Number(allocation.quantity));
+    checkSubtotals.set(allocation.checkId, money(checkSubtotals.get(allocation.checkId) + amount));
+  }
+  const subtotal = money([...checkSubtotals.values()].reduce((sum, value) => sum + value, 0));
+  const discount = Number(discountAmount);
+  if (!Number.isFinite(discount) || discount < 0 || discount > subtotal) {
+    throw new Error("The order discount is invalid for split-check allocation.");
+  }
+  let remainingDiscount = money(discount);
+  let remainingSubtotal = subtotal;
+  const checks = checkIds.map((checkId, index) => {
+    const checkSubtotal = checkSubtotals.get(checkId);
+    const checkDiscount = index === checkIds.length - 1
+      ? remainingDiscount
+      : remainingSubtotal > 0
+        ? money(discount * (checkSubtotal / subtotal))
+        : 0;
+    remainingDiscount = money(remainingDiscount - checkDiscount);
+    remainingSubtotal = money(remainingSubtotal - checkSubtotal);
+    return {
+      checkId,
+      subtotal: checkSubtotal,
+      discountAmount: checkDiscount,
+      total: money(checkSubtotal - checkDiscount),
+      allocations: allocations.filter(row => row.checkId === checkId).map(row => ({
+        lineId: String(row.lineId), quantity: Number(row.quantity)
+      }))
+    };
+  });
+  const total = money(checks.reduce((sum, check) => sum + check.total, 0));
+  if (total !== money(subtotal - discount)) {
+    throw new Error("Split-check totals do not reconcile to the original order total.");
+  }
+  return { subtotal, discountAmount: money(discount), total, checks };
+}
