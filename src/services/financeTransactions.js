@@ -52,7 +52,7 @@ function movementPath(db,store,id){return doc(db,`stores/${store}/finance/cashMo
 export async function openCashDrawerTransaction({
   db,store,drawerName,cashierName,openingCounts,openingFloat,actorUid,
   terminalId="default",managerApprovalId=null,previousLeftInDrawer=null,
-  businessDate=new Date().toISOString().slice(0,10)
+  businessDate=new Date().toISOString().slice(0,10),branchName="Main"
 }) {
   assertActor(actorUid);
   const name=clean(drawerName).replace(/\s+/g," ");
@@ -76,7 +76,7 @@ export async function openCashDrawerTransaction({
       drawerName:name,cashierName:cashier,cashierUid:actorUid,terminalId,
       openingCounts:openingCounts||{},openingFloat:total,leftInDrawer:total,
       cashSales:0,cashRefunds:0,payIns:0,cashDrops:0,payouts:0,
-      businessDate,status:"open",startedAt:serverTimestamp(),startedBy:actorUid,
+      businessDate,branchName:clean(branchName)||"Main",status:"open",startedAt:serverTimestamp(),startedBy:actorUid,
       managerApprovalId:managerApprovalId||null,createdAt:serverTimestamp()
     });
     tx.set(lockRef,{active:true,sessionId:sessionRef.id,terminalId,drawerName:name,updatedAt:serverTimestamp(),updatedBy:actorUid});
@@ -230,4 +230,21 @@ export async function recordSafeDeposit({db,store,amount,depositSlipUrl,bankRefe
     audit(tx,db,store,{action:"safe_to_bank_deposit",entityType:"safe_deposit",entityId:depositRef.id,actorUid,details:{amount:value,bankReference:clean(bankReference)}});
   });
   return depositRef.id;
+}
+
+/** Manager approval is a separate immutable audit event; the closed count and variance are never rewritten. */
+export async function approveCashVariance({db,store,sessionId,actorUid,explanation}) {
+  assertActor(actorUid);
+  const note=clean(explanation);
+  if(!note) throw new Error("A written variance explanation is required.");
+  const sessionRef=sessionPath(db,store,sessionId);
+  await runTransaction(db,async tx=>{
+    const snap=await tx.get(sessionRef);
+    if(!snap.exists()||snap.data().status!=="closed") throw new Error("Only a closed shift can have its variance approved.");
+    const s=snap.data();
+    if(Math.abs(Number(s.cashVariance)||0)<0.005) throw new Error("This shift has no cash variance to approve.");
+    if(s.varianceApproval?.approvedAt) throw new Error("This variance has already been approved.");
+    tx.update(sessionRef,{varianceApproval:{approvedBy:actorUid,explanation:note,approvedAt:serverTimestamp()}});
+    audit(tx,db,store,{action:"cash_variance_approved",entityType:"cash_shift",entityId:sessionId,actorUid,terminalId:s.terminalId,shiftId:sessionId,managerApprovalId:actorUid,details:{cashVariance:Number(s.cashVariance)||0,explanation:note}});
+  });
 }

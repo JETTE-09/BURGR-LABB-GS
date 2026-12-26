@@ -22,6 +22,8 @@ import PromotionsCommandCenter from "./modules/PromotionsCommandCenter";
 import ReservationsCommandCenter from "./modules/ReservationsCommandCenter";
 import InventoryHub from "./modules/InventoryHub";
 import FinanceAnalytics from "./modules/FinanceAnalytics";
+import CashManagementCommandCenter from "./modules/CashManagementCommandCenter";
+import TransactionsSalesLedgerCommandCenter from "./modules/TransactionsSalesLedgerCommandCenter";
 import PeopleWorkforce from "./modules/PeopleWorkforce";
 import AdminSecurity from "./modules/AdminSecurity";
 import SettingsHardware from "./modules/SettingsHardware";
@@ -291,13 +293,11 @@ function App() {
                 "Stock Control":"stock",
                 "Purchasing":"purchasing",
                 "Raw Materials & Recipes":"recipes"
-              })[activeModule] || "catalog"} /> : activeSection === "finance" ? <FinanceAnalytics initialTab={({
-                "Cash Management":"cash",
-                "Transactions & Sales Ledger":"ledger",
+              })[activeModule] || "catalog"} /> : activeSection === "finance" ? (activeModule === "Cash Management" ? <CashManagementCommandCenter /> : activeModule === "Transactions & Sales Ledger" ? <TransactionsSalesLedgerCommandCenter /> : <FinanceAnalytics initialTab={({
                 "Expenses & Payables":"payables",
                 "Accounting & Tax":"accounting",
                 "Business Report & Performance":"business"
-              })[activeModule] || "cash"} /> : activeSection === "people" ? <PeopleWorkforce initialTab={({
+              })[activeModule] || "ledger"} />) : activeSection === "people" ? <PeopleWorkforce initialTab={({
                 "Staff / Employees":"staff",
                 "Attendance & Timekeeping":"attendance",
                 "HR & Payroll":"payroll"
