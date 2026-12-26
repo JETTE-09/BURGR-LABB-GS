@@ -131,7 +131,7 @@ export default function PointOfSale() {
         <button className="np-guest-button" onClick={()=>setShowGuests(v=>!v)}><UserRound size={16}/>{activeGuest?.name||"Customer / House Account"}</button>
         {showGuests&&<div className="np-guest-pop"><input value={guestSearch} onChange={e=>setGuestSearch(e.target.value)} placeholder="Find customer"/>{guests.filter(g=>(g.name||g.fullName||"").toLowerCase().includes(guestSearch.toLowerCase())||(g.phone||"").includes(guestSearch)).slice(0,8).map(g=><button key={g.id} onClick={()=>{setGuestId(g.id);setCustomer(g.name||g.fullName||"");setShowGuests(false)}}>{g.name||g.fullName||"Guest"} · {g.phone||"No phone"}</button>)}</div>}
       </div>
-      <div className="np-utilities"><button onClick={()=>setNotice(parked.length+" parked order(s) on this terminal")}><Pause size={15}/> Parked ({parked.length})</button><button onClick={()=>setNotice("Split check workflow is not enabled yet.")}><Split size={15}/> Split</button><button onClick={()=>window.print()}><Printer size={15}/> Reprint</button><span><LockKeyhole size={14}/> Shift status unavailable</span></div>
+      <div className="np-utilities"><button onClick={()=>setNotice(parked.length+" parked order(s) on this terminal")}><Pause size={15}/> Parked ({parked.length})</button><button onClick={()=>setNotice("Split check workflow is not enabled yet.")}><Split size={15}/> Split</button><button onClick={()=>window.print()}><Printer size={15}/> Reprint</button><span title="Paid checkout requires one open cashier shift in Cash Management"><LockKeyhole size={14}/> Open shift required for payment</span></div>
     </header>
     <div className="np-body">
       <section className="np-catalog">

@@ -175,11 +175,40 @@ export async function createPosOrderTransaction({
   );
   const promotionCandidates = await getDocs(activePromotionsQuery);
   const promotionRefs = promotionCandidates.docs.map(snapshot => snapshot.ref);
+  const ledgerRef = payment
+    ? doc(db, "stores", store, "finance", "salesLedger", "records", salesRef.id)
+    : null;
+  const ledgerCounterRef = payment
+    ? doc(db, "stores", store, "finance", "documentCounters", "records", "salesInvoice")
+    : null;
+  // Validate tender fields before shift lookup so actionable payment errors are not masked by shift state.
+  if (payment) normalizePayment(payment, Number(payment.amount));
+  let cashShiftRef = null;
+  let terminalId = null;
+  if (payment) {
+    const shifts = await getDocs(query(
+      collection(db, "stores", store, "finance", "cashSessions", "records"),
+      where("cashierUid", "==", actor)
+    ));
+    const owned = shifts.docs.filter(snapshot => snapshot.data().status === "open");
+    if (owned.length !== 1) {
+      throw new Error(owned.length
+        ? "More than one active cashier shift is assigned to this cashier. Resolve the shift conflict in Cash Management."
+        : "Paid checkout requires one open cashier shift assigned to the signed-in cashier. Open the appropriate terminal shift in Cash Management first.");
+    }
+    cashShiftRef = owned[0].ref;
+    terminalId = String(owned[0].data().terminalId || "").trim();
+    if (!terminalId) {
+      throw new Error("The active cashier shift has no terminal assignment. Correct it in Cash Management before taking payment.");
+    }
+  }
 
   return runTransaction(db, async transaction => {
     const snapshots = await Promise.all([
       ...productRefs.map(ref => transaction.get(ref)),
-      ...(guestRef ? [transaction.get(guestRef)] : [])
+      ...(guestRef ? [transaction.get(guestRef)] : []),
+      ...(cashShiftRef ? [transaction.get(cashShiftRef)] : []),
+      ...(ledgerCounterRef ? [transaction.get(ledgerCounterRef)] : [])
     ]);
     const products = new Map();
     productIds.forEach((id, index) => products.set(id, snapshots[index]));
@@ -208,6 +237,15 @@ export async function createPosOrderTransaction({
 
     const promotionSnapshots = promotionRefs.length
       ? await Promise.all(promotionRefs.map(ref => transaction.get(ref))) : [];
+    const cashShiftSnapshot = cashShiftRef ? snapshots[productRefs.length + (guestRef ? 1 : 0)] : null;
+    const ledgerIndex = productRefs.length + (guestRef ? 1 : 0) + (cashShiftRef ? 1 : 0);
+    const ledgerCounterSnapshot = ledgerCounterRef ? snapshots[ledgerIndex] : null;
+    if (cashShiftSnapshot && (!cashShiftSnapshot.exists() ||
+        cashShiftSnapshot.data().status !== "open" ||
+        cashShiftSnapshot.data().terminalId !== terminalId ||
+        cashShiftSnapshot.data().cashierUid !== actor)) {
+      throw new Error("The cashier shift changed before checkout. Reopen Cash Management and try again."); 
+    }
     const activePromotions = promotionSnapshots
       .filter(snapshot => snapshot.exists() && snapshot.data().status === "active")
       .map(snapshot => ({ id: snapshot.id, ...snapshot.data() }));
@@ -355,6 +393,120 @@ export async function createPosOrderTransaction({
         ...buildRecordMetadata({ actorUid: actor, timestamp: now })
       });
     }
+    if (paymentData && ledgerRef && ledgerCounterRef) {
+      const tenderType = paymentData.type;
+      const tenderAmount = total;
+      const counter = Number(ledgerCounterSnapshot?.data()?.lastNumber || 0) + 1;
+      const ledgerLines = itemSnapshots.map(item => {
+        const modifiers = [
+          ...(item.modifiers || []).map(modifier => ({
+            name: String(modifier.name || ""),
+            price: roundMoney(Number(modifier.priceDelta ?? modifier.price ?? 0))
+          })),
+          ...(item.addOns || []).map(addOn => ({
+            name: String(addOn.name || "Add-on"),
+            price: roundMoney(Number(addOn.price || 0) * Number(addOn.quantity || 0))
+          }))
+        ];
+        const modifierPrice = roundMoney(modifiers.reduce((sum, modifier) => sum + modifier.price, 0));
+        const baseUnitPrice = roundMoney(Number(item.basePrice ?? item.price ?? 0));
+        const recipeCost = (item.recipe || []).reduce((sum, part) =>
+          sum + Number(part.quantity || 0) * Number(part.unitCost || 0), 0);
+        const cogsComplete = Array.isArray(item.recipe) && item.recipe.length > 0 &&
+          item.recipe.every(part => part.unitCost !== undefined && part.unitCost !== null &&
+            Number.isFinite(Number(part.unitCost)) && Number(part.unitCost) >= 0);
+        return {
+          productId: item.productId || null,
+          name: item.name,
+          quantity: item.quantity,
+          unitPrice: baseUnitPrice,
+          modifierPrice,
+          unitCogs: cogsComplete ? roundMoney(recipeCost) : null,
+          lineGross: roundMoney(item.quantity * (baseUnitPrice + modifierPrice)),
+          modifiers,
+          recipeCostBasis: (item.recipe || []).map(part => ({
+            ingredientId: part.ingredientId || null,
+            ingredientName: String(part.ingredientName || ""),
+            quantity: Number(part.quantity || 0),
+            unitCost: Number(part.unitCost || 0),
+            unit: part.unit || null
+          }))
+        };
+      });
+      const grossSales = roundMoney(ledgerLines.reduce((sum, line) => sum + line.lineGross, 0));
+      const totalCogs = ledgerLines.every(line => line.unitCogs !== null)
+        ? roundMoney(ledgerLines.reduce((sum, line) => sum + line.unitCogs * line.quantity, 0))
+        : null;
+      const tender = {
+        type: tenderType,
+        amount: tenderAmount,
+        feeAmount: 0,
+        netExpectedPayout: tenderAmount,
+        referenceNumber: paymentData.referenceNumber || null,
+        network: paymentData.network || null,
+        last4: paymentData.last4 || null,
+        approvalCode: paymentData.approvalCode || null,
+        platformOrderId: paymentData.platformOrderId || null,
+        terminalId,
+        accountId: null
+      };
+      transaction.set(ledgerRef, {
+        transactionId: salesRef.id,
+        sourceSaleId: salesRef.id,
+        ledgerDocumentNumber: "BL-" + String(counter).padStart(8, "0"),
+        documentSequence: counter,
+        documentType: "internal_sales_record",
+        terminalId,
+        shiftId: cashShiftRef?.id || null,
+        zCounter: null,
+        openedAt: now,
+        paidAt: now,
+        cashierId: actor,
+        serverId: actor,
+        tableId: String(tableNumber || "").trim() || null,
+        customerId: guestId || null,
+        customerName: guest?.name || guest?.fullName || String(customerName || "").trim() || null,
+        status: "completed",
+        channel,
+        lines: ledgerLines,
+        grossSales,
+        promoDiscount: discountAmount,
+        statutoryDiscount: 0,
+        netSales: total,
+        deliveryFee: 0,
+        serviceCharge: 0,
+        tips: 0,
+        amountDue: total,
+        taxBreakdown: { status: "not_configured", amount: null },
+        discounts: { promo: discountAmount, statutory: 0 },
+        totalCogs,
+        cogsComplete: totalCogs !== null,
+        grossProfit: totalCogs !== null ? roundMoney(total - totalCogs) : null,
+        tenders: [tender],
+        tenderTotal: tenderAmount,
+        grossTender: tenderAmount,
+        merchantFees: 0,
+        netExpectedPayout: tenderAmount,
+        businessDate: new Date().toISOString().slice(0, 10),
+        sourceModule: "pos",
+        schemaVersion: 1,
+        correctionOf: null,
+        ...buildRecordMetadata({ actorUid: actor, timestamp: now })
+      });
+      transaction.set(ledgerCounterRef, {
+        lastNumber: counter,
+        updatedAt: now,
+        updatedBy: actor
+      }, { merge: true });
+      if (cashShiftRef && cashShiftSnapshot && tenderType === "cash") {
+        transaction.update(cashShiftRef, {
+          cashSales: roundMoney((Number(cashShiftSnapshot.data().cashSales) || 0) + tenderAmount),
+          lastPosSaleId: salesRef.id,
+          updatedAt: now,
+          updatedBy: actor
+        });
+      }
+    }
     const auditRef = doc(collection(db, "stores", store, "auditLogs"));
     transaction.set(auditRef, buildAuditRecord({
       action: "pos_order_created",
@@ -372,7 +524,8 @@ export async function createPosOrderTransaction({
         discountAmount,
         total,
         paymentStatus: paymentData ? "paid" : "unpaid",
-        paymentMethod: paymentData?.type || null
+        paymentMethod: paymentData?.type || null,
+        ledgerPosted: !!paymentData
       }
     }));
 
