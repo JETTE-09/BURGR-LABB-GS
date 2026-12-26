@@ -167,10 +167,10 @@ export async function settlePosSplitCheckPayment({
 
   return runTransaction(db, async transaction => {
     const [saleSnapshot, planSnapshot, paymentSnapshot, paymentRowsSnapshot,
-      ledgerSnapshot, ledgerCounterSnapshot, cashShiftSnapshot, cashMovementSnapshot,
+      ledgerCounterSnapshot, cashShiftSnapshot, cashMovementSnapshot,
       ...checkSnapshots] = await Promise.all([
         transaction.get(saleRef), transaction.get(planRef), transaction.get(paymentRef),
-        transaction.get(paymentsQuery), transaction.get(ledgerRef), transaction.get(ledgerCounterRef),
+        transaction.get(paymentsQuery), transaction.get(ledgerCounterRef),
         cash ? transaction.get(cashShiftRef) : Promise.resolve(null),
         cash ? transaction.get(cashMovementRef) : Promise.resolve(null),
         ...checkRefs.map(ref => transaction.get(ref))
@@ -280,9 +280,6 @@ export async function settlePosSplitCheckPayment({
 
     let ledgerPosted = false;
     if (balanceDue === 0) {
-      if (ledgerSnapshot.exists()) {
-        throw new Error("A Sales Ledger record already exists for this order.");
-      }
       if (!Array.isArray(sale.items) || sale.items.length === 0) {
         throw new Error("The paid POS order has no immutable item snapshots for Sales Ledger posting.");
       }
