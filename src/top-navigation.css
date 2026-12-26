@@ -335,3 +335,155 @@ html[data-density="compact"] .content :where([class*="card"],[class*="panel"],[c
   .app-shell-topnav .global-search { padding: 0 6px; }
   .app-shell-topnav .global-search input::placeholder { color: transparent; }
 }
+
+
+/* Centered elongated glass search — single seamless control. */
+.app-shell-topnav .app-header {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, min(52vw, 660px)) minmax(0, 1fr) !important;
+  align-items: center !important;
+  column-gap: clamp(14px, 2.4vw, 34px) !important;
+  flex-wrap: nowrap !important;
+  min-height: 76px;
+}
+.app-shell-topnav .header-brand {
+  grid-column: 1 !important;
+  justify-self: start !important;
+  min-width: 0;
+}
+.app-shell-topnav > .app-header > .global-search {
+  grid-column: 2 !important;
+  justify-self: center !important;
+  position: relative !important;
+  inset: auto !important;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 12px !important;
+  width: 100% !important;
+  max-width: 660px;
+  min-width: 0;
+  height: 48px !important;
+  padding: 0 18px 0 25px !important;
+  overflow: visible;
+  border: 1px solid rgba(255,255,255,.58) !important;
+  border-radius: 999px !important;
+  background:
+    linear-gradient(112deg, rgba(255,255,255,.72) 0%, rgba(255,255,255,.38) 38%, rgba(222,226,232,.28) 100%),
+    rgba(210,216,224,.22) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(145%);
+  backdrop-filter: blur(20px) saturate(145%);
+  box-shadow:
+    inset 0 1.5px 2px rgba(255,255,255,.92),
+    inset 0 -1px 2px rgba(74,83,96,.12),
+    0 7px 18px rgba(43,49,58,.13),
+    0 1px 3px rgba(255,255,255,.5) !important;
+  transition: box-shadow .18s ease, background .18s ease, transform .18s ease;
+}
+.app-shell-topnav > .app-header > .global-search:focus-within {
+  border-color: rgba(255,255,255,.78) !important;
+  background:
+    linear-gradient(112deg, rgba(255,255,255,.82), rgba(255,255,255,.46) 58%, rgba(222,226,232,.34)),
+    rgba(210,216,224,.28) !important;
+  box-shadow:
+    inset 0 1.5px 2px rgba(255,255,255,.98),
+    inset 0 -1px 2px rgba(74,83,96,.10),
+    0 9px 24px rgba(43,49,58,.17),
+    0 0 0 3px rgba(255,255,255,.18) !important;
+}
+.app-shell-topnav > .app-header > .global-search > input,
+.app-shell-topnav > .app-header > .global-search > input:hover,
+.app-shell-topnav > .app-header > .global-search > input:focus,
+.app-shell-topnav > .app-header > .global-search > input:focus-visible {
+  flex: 1 1 auto;
+  width: 100% !important;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0 !important;
+  border: 0 !important;
+  outline: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #39414c !important;
+  font-size: 15px !important;
+  font-weight: 450;
+  letter-spacing: .1px;
+  appearance: none;
+  -webkit-appearance: none;
+}
+.app-shell-topnav > .app-header > .global-search > input::placeholder {
+  color: rgba(57,65,76,.66) !important;
+  opacity: 1;
+}
+.app-shell-topnav > .app-header > .global-search > svg {
+  order: 2;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  color: rgba(66,76,89,.72) !important;
+  stroke-width: 1.8;
+}
+.app-shell-topnav > .app-header > .global-search .global-search-results {
+  top: calc(100% + 12px);
+  border: 1px solid rgba(255,255,255,.72);
+  border-radius: 14px;
+  background: rgba(250,249,247,.94);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
+  backdrop-filter: blur(18px) saturate(135%);
+  box-shadow: 0 18px 38px rgba(40,38,35,.17);
+}
+.app-shell-topnav .header-tools {
+  grid-column: 3 !important;
+  justify-self: end !important;
+  display: flex !important;
+  align-items: center;
+  margin: 0 !important;
+}
+.app-shell-topnav .header-menu-button {
+  width: auto !important;
+  min-width: 0 !important;
+  padding: 0 2px !important;
+}
+@media (max-width: 900px) {
+  .app-shell-topnav .app-header {
+    grid-template-columns: minmax(120px, .8fr) minmax(220px, 1.5fr) auto !important;
+    column-gap: 14px !important;
+  }
+  .app-shell-topnav > .app-header > .global-search {
+    height: 44px !important;
+    padding: 0 15px 0 20px !important;
+  }
+}
+@media (max-width: 600px) {
+  .app-shell-topnav .app-header {
+    grid-template-columns: minmax(0, .8fr) minmax(150px, 1.25fr) auto !important;
+    column-gap: 8px !important;
+    min-height: 64px;
+    padding: 8px 12px;
+  }
+  .app-shell-topnav > .app-header > .global-search {
+    height: 39px !important;
+    padding: 0 11px 0 14px !important;
+    gap: 7px !important;
+  }
+  .app-shell-topnav > .app-header > .global-search > input {
+    font-size: 13px !important;
+  }
+  .app-shell-topnav > .app-header > .global-search > svg {
+    width: 17px;
+    height: 17px;
+  }
+  .app-shell-topnav .header-menu-button { font-size: 12px; }
+}
+@media (max-width: 390px) {
+  .app-shell-topnav .app-header {
+    grid-template-columns: minmax(0, .72fr) minmax(132px, 1fr) auto !important;
+    column-gap: 6px !important;
+  }
+  .app-shell-topnav .header-brand-copy strong { font-size: 11px !important; }
+  .app-shell-topnav > .app-header > .global-search { padding-inline: 10px !important; }
+}
+
+/* Keeps the glass search centered independently of right-side header tools. */
