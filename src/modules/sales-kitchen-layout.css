@@ -343,3 +343,22 @@
   .sk-split-payment-summary{flex-wrap:wrap}
   .sk-split-payment-summary small{margin-left:0;width:100%}
 }
+
+
+/* POS availability: unavailable products remain inspectable, but never addable. */
+.sk-pos-availability-warning {
+  display: grid;
+  gap: 4px;
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(151, 91, 54, .28);
+  border-radius: 10px;
+  background: rgba(151, 91, 54, .08);
+  color: var(--text-primary, #4b4038);
+  font-size: 12px;
+}
+.sk-pos-availability-warning strong { font-size: 12px; }
+.sk-pos-availability-warning span { line-height: 1.45; }
+.sk-pos-product.unavailable { cursor: pointer; }
+.sk-pos-product.unavailable:disabled { opacity: 1; }
+.sk-pos-modifier-footer button:disabled { opacity: .45; cursor: not-allowed; }
