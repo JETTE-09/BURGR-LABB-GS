@@ -186,3 +186,67 @@ export function buildPosSplitCheckPlan(orderLines, allocations, discountAmount =
   }
   return { subtotal, discountAmount: money(discount), total, checks };
 }
+
+
+// Calculate partial-payment allocation across split checks without mutating source records.
+// A payment may be divided across checks, but each check cannot be over-settled.
+export function buildPosCheckPaymentPlan(checks, paymentAllocations = []) {
+  if (!Array.isArray(checks) || checks.length === 0 || !Array.isArray(paymentAllocations)) {
+    throw new Error("Payment allocation requires at least one split check.");
+  }
+
+  const checkBalances = new Map();
+  for (const check of checks) {
+    const checkId = String(check?.checkId || "").trim();
+    const total = Number(check?.total);
+    if (!checkId || !Number.isFinite(total) || total < 0 || checkBalances.has(checkId)) {
+      throw new Error("The split-check plan contains an invalid or duplicate check.");
+    }
+    checkBalances.set(checkId, { total: money(total), paidAmount: 0 });
+  }
+
+  const seenAllocations = new Set();
+  const normalizedAllocations = [];
+  for (const allocation of paymentAllocations) {
+    const checkId = String(allocation?.checkId || "").trim();
+    const paymentId = String(allocation?.paymentId || "").trim();
+    const amountApplied = Number(allocation?.amountApplied);
+    if (!checkBalances.has(checkId)) {
+      throw new Error("A payment allocation references an unknown split check.");
+    }
+    if (!paymentId || !Number.isFinite(amountApplied) || amountApplied <= 0) {
+      throw new Error("Each payment allocation needs a payment ID and a positive applied amount.");
+    }
+    const pair = JSON.stringify([paymentId, checkId]);
+    if (seenAllocations.has(pair)) {
+      throw new Error("A payment is allocated more than once to the same split check.");
+    }
+    seenAllocations.add(pair);
+    const balance = checkBalances.get(checkId);
+    balance.paidAmount = money(balance.paidAmount + amountApplied);
+    if (balance.paidAmount > balance.total) {
+      throw new Error("Payment allocations exceed the amount due on a split check.");
+    }
+    normalizedAllocations.push({ paymentId, checkId, amountApplied: money(amountApplied) });
+  }
+
+  const plannedChecks = [...checkBalances.entries()].map(([checkId, balance]) => {
+    const balanceDue = money(balance.total - balance.paidAmount);
+    return {
+      checkId,
+      total: balance.total,
+      paidAmount: balance.paidAmount,
+      balanceDue,
+      paymentStatus: balanceDue === 0 ? "paid" : balance.paidAmount > 0 ? "partially_paid" : "unpaid"
+    };
+  });
+  const total = money(plannedChecks.reduce((sum, check) => sum + check.total, 0));
+  const totalPaid = money(plannedChecks.reduce((sum, check) => sum + check.paidAmount, 0));
+  return {
+    total,
+    totalPaid,
+    balanceDue: money(total - totalPaid),
+    checks: plannedChecks,
+    allocations: normalizedAllocations
+  };
+}
