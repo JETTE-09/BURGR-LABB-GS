@@ -109,7 +109,6 @@ export default function SalesKitchen({ initialView = 'pos' }) {
     const stopInventory = onSnapshot(inventoryRef, snap => {
       const all = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       setInventoryItems(all);
-      const materialById = new Map(all.filter(x => x.recordType === "raw_material").map(x => [x.id, x]));
       const catalog = all.map(data => {
         const name = data.name || data.productName || data.title;
         const price = Number(data.sellingPrice ?? data.price);
