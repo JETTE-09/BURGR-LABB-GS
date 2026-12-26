@@ -15,8 +15,8 @@ export function calculatePosProductAvailability(product, inventoryItems = []) {
   }
 
   if (product?.stockMode === "stocked") {
-    const stock = Number(product.stockOnHand);
-    if (!Number.isFinite(stock) || stock < 0) {
+    const stock = product.stockOnHand;
+    if (typeof stock !== "number" || !Number.isFinite(stock) || stock < 0) {
       return { available: 0, reason: "Finished-product stock has not been counted." };
     }
     const available = Math.floor(stock);
