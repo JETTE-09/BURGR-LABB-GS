@@ -137,11 +137,16 @@ function installFetch({ notifications = [], subscription = { subscriptions: [] }
   };
   return () => { globalThis.fetch = original; };
 }
-async function addPairing(db, token, { claimed_at = null } = {}) {
+async function externalIdFor(guestId = "guest-test") {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode("test-only-secret"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode("burgr-labb:" + guestId));
+  return "guest_" + Array.from(new Uint8Array(signature), b => b.toString(16).padStart(2, "0")).join("");
+}
+async function addPairing(db, token, { claimed_at = null, guest_external_id = "guest_external_test" } = {}) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
   const hash = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
   db.pairings.set(hash, {
-    token_hash: hash, guest_external_id: "guest_external_test",
+    token_hash: hash, guest_external_id,
     created_by_uid: "employee-test", created_at: Math.floor(Date.now() / 1000),
     expires_at: Math.floor(Date.now() / 1000) + 900, claimed_at
   });
@@ -159,12 +164,8 @@ test("UUIDv5 idempotency key is stable, valid and unique per logical order event
 
 test("repeated completed-order events enqueue and send only once after success", async () => {
   const DB = new FakeDB();
-  DB.consents.set("guest_" + "x", { consent_status: "opted_in" });
-  const externalId = "guest_" + await (async () => {
-    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode("test-only-secret"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-    const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode("burgr-labb:guest-test"));
-    return Array.from(new Uint8Array(sig), b => b.toString(16).padStart(2, "0")).join("");
-  })();
+  const externalId = await externalIdFor();
+  
   DB.consents.set(externalId, { consent_status: "opted_in" });
   const notifications = [];
   const restore = installFetch({ notifications });
@@ -229,8 +230,9 @@ test("retry scheduler does not exceed the configured eight-attempt ceiling", asy
 test("revocation suppresses queued retries and later completed-order events", async () => {
   const DB = new FakeDB();
   const token = "b".repeat(64);
-  const hash = await addPairing(DB, token, { claimed_at: Math.floor(Date.now() / 1000) });
-  DB.consents.set("guest_external_test", { consent_status: "opted_in" });
+  const externalId = await externalIdFor();
+  const hash = await addPairing(DB, token, { claimed_at: Math.floor(Date.now() / 1000), guest_external_id: externalId });
+  DB.consents.set(externalId, { consent_status: "opted_in" });
   DB.outbox.set("order_completed:waiting", {
     event_id: "order_completed:waiting", guest_external_id: "guest_external_test",
     status: "pending", attempts: 1, created_at: 1
@@ -245,6 +247,12 @@ test("revocation suppresses queued retries and later completed-order events", as
     await retryPending(env(DB));
     assert.equal(notifications.length, 0);
     assert.equal(DB.outbox.get("order_completed:waiting").status, "skipped");
+    const later = await worker.fetch(request("/api/events/order-completed", { orderId: "order-after-revoke" }, {
+      authorization: "Bearer employee-token"
+    }), env(DB));
+    assert.equal(later.status, 200);
+    assert.equal(DB.outbox.get("order_completed:order-after-revoke").status, "skipped");
+    assert.equal(notifications.length, 0);
     assert.ok(DB.pairings.get(hash).claimed_at);
   } finally { restore(); }
 });
