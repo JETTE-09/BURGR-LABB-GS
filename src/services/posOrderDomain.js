@@ -56,8 +56,8 @@ export function calculatePosProductAvailability(product, inventoryItems = []) {
         reason: `Recipe component ${requirement.name} is missing or is not a raw material / prepared sub-recipe.`
       };
     }
-    const stock = Number(material.stockOnHand);
-    if (!Number.isFinite(stock) || stock < 0) {
+    const stock = material.stockOnHand;
+    if (typeof stock !== "number" || !Number.isFinite(stock) || stock < 0) {
       return {
         available: 0,
         reason: `Stock has not been counted for ${material.name || requirement.name}.`
