@@ -44,3 +44,33 @@ test("split-check allocations must assign every original unit exactly once", () 
     { lineId: "drink-line", quantity: 1, checkId: "A" }
   ]), /exceed/);
 });
+
+import { buildPosSplitCheckPlan } from "../src/services/posOrderDomain.js";
+
+test("split-check plan allocates snapshotted line prices and prorates discounts exactly", () => {
+  const plan = buildPosSplitCheckPlan([
+    { id: "burger", quantity: 2, price: 100 },
+    { id: "fries", quantity: 1, price: 50 }
+  ], [
+    { lineId: "burger", quantity: 1, checkId: "A" },
+    { lineId: "burger", quantity: 1, checkId: "B" },
+    { lineId: "fries", quantity: 1, checkId: "A" }
+  ], 15);
+  assert.equal(plan.subtotal, 250);
+  assert.equal(plan.discountAmount, 15);
+  assert.equal(plan.total, 235);
+  assert.equal(plan.checks.reduce((sum, check) => sum + check.total, 0), 235);
+  assert.deepEqual(plan.checks.map(check => check.checkId), ["A", "B"]);
+  assert.equal(plan.checks.reduce((sum, check) => sum + check.discountAmount, 0), 15);
+});
+
+test("split-check plan rejects invalid prices and discounts", () => {
+  assert.throws(() => buildPosSplitCheckPlan(
+    [{ id: "x", quantity: 1, price: -1 }],
+    [{ lineId: "x", quantity: 1, checkId: "A" }], 0
+  ), /invalid snapshotted unit price/);
+  assert.throws(() => buildPosSplitCheckPlan(
+    [{ id: "x", quantity: 1, price: 10 }],
+    [{ lineId: "x", quantity: 1, checkId: "A" }], 11
+  ), /discount is invalid/);
+});
