@@ -190,10 +190,9 @@ function SettingsOnly({ theme, setTheme, density, setDensity }) {
   );
 }
 
-function App() {
+function App({ onSignOut }) {
   const [theme, setTheme] = useState(() => localStorage.getItem("burgr-theme") || "light");
   const [density, setDensity] = useState(() => localStorage.getItem("burgr-density") || "comfortable");
-  const { onSignOut } = arguments[0] || {};
   const [activeSection, setActiveSection] = useState(() => readSavedNavigation().section);
   const [activeModule, setActiveModule] = useState(() => readSavedNavigation().module);
   const [menuOpen, setMenuOpen] = useState(false);
