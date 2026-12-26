@@ -36,12 +36,12 @@ service cloud.firestore {
     // retain independent access records. An active employee may provision only
     // their own customer record; that record remains readable after termination.
     match /stores/{storeId}/websiteAccess/{uid} {
+      // The identity owner may always read only their own access record.
+      // This includes suspended customer records so the website can show a
+      // clear inactive-account state instead of a Firestore permission error.
+      // Reading this record never grants customer or employee privileges.
       allow get: if owner(storeId)
-        || (signedIn()
-          && request.auth.uid == uid
-          && (!exists(/databases/$(database)/documents/stores/$(storeId)/websiteAccess/$(uid))
-            || (resource.data.accountType == 'customer'
-              && (resource.data.status == 'active' || activeMember(storeId)))));
+        || (signedIn() && request.auth.uid == uid);
       allow list: if owner(storeId);
       allow create: if signedIn()
         && request.auth.uid == uid
