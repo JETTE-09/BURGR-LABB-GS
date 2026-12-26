@@ -725,8 +725,8 @@ service cloud.firestore {
           || (
             permitted(storeId, 'sales', 'write')
             && request.resource.data.sourceSaleId == transactionId
-            && get(/databases/$(database)/documents/stores/$(storeId)/sales/$(transactionId)).data.actorUid == request.auth.uid
-            && request.resource.data.amountDue == get(/databases/$(database)/documents/stores/$(storeId)/sales/$(transactionId)).data.total
+            && getAfter(/databases/$(database)/documents/stores/$(storeId)/sales/$(transactionId)).data.actorUid == request.auth.uid
+            && request.resource.data.amountDue == getAfter(/databases/$(database)/documents/stores/$(storeId)/sales/$(transactionId)).data.total
             && request.resource.data.tenderTotal == get(/databases/$(database)/documents/stores/$(storeId)/sales/$(transactionId)).data.total
           )
         );
@@ -786,7 +786,7 @@ service cloud.firestore {
       allow delete: if false;
     }
     match /stores/{storeId}/finance/documentCounters/records/{counterId} {
-      allow read: if permitted(storeId, 'finance', 'read');
+      allow read: if permitted(storeId, 'finance', 'read') || permitted(storeId, 'sales', 'write');
       allow create, update: if (permitted(storeId, 'finance', 'write')
           || permitted(storeId, 'sales', 'write'))
         && request.resource.data.lastNumber is int
