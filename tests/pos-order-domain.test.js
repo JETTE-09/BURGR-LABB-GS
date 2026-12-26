@@ -74,3 +74,41 @@ test("split-check plan rejects invalid prices and discounts", () => {
     [{ lineId: "x", quantity: 1, checkId: "A" }], 11
   ), /discount is invalid/);
 });
+
+
+test("split-check allocation trims identifiers and prices against normalized check IDs", () => {
+  const plan = buildPosSplitCheckPlan(
+    [{ id: " burger ", quantity: 1, price: 100 }],
+    [{ lineId: " burger ", quantity: 1, checkId: " A " }],
+    0
+  );
+  assert.deepEqual(plan.checks.map(check => check.checkId), ["A"]);
+  assert.equal(plan.checks[0].total, 100);
+});
+
+test("split-check allocation rejects duplicate original line identifiers", () => {
+  assert.throws(() => validatePosCheckAllocations(
+    [{ id: "same", quantity: 1 }, { productId: "same", quantity: 1 }],
+    [{ lineId: "same", quantity: 2, checkId: "A" }]
+  ), /duplicate line identifiers/);
+});
+
+test("split-check allocation rejects duplicate line/check rows instead of double-counting", () => {
+  assert.throws(() => validatePosCheckAllocations(
+    [{ id: "burger", quantity: 2 }],
+    [
+      { lineId: "burger", quantity: 1, checkId: "A" },
+      { lineId: "burger", quantity: 1, checkId: " A " }
+    ]
+  ), /repeats the same order line and check/);
+});
+
+test("split-check allocation rejects blank and unknown normalized identifiers", () => {
+  const lines = [{ id: "burger", quantity: 1 }];
+  assert.throws(() => validatePosCheckAllocations(lines, [
+    { lineId: "burger", quantity: 1, checkId: "   " }
+  ]), /positive whole-number quantity/);
+  assert.throws(() => validatePosCheckAllocations(lines, [
+    { lineId: "other", quantity: 1, checkId: "A" }
+  ]), /unknown order line/);
+});
