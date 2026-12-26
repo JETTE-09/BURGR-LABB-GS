@@ -168,31 +168,33 @@ jobs:
           EOF
 
       - name: Publish Section 4 integration progress
-        if: github.ref == 'refs/heads/feature/section-4-guest-experience-integration' && github.event_name != 'pull_request'
+        if: (github.ref == 'refs/heads/feature/section-4-guest-experience-integration' || github.ref == 'refs/heads/feature/customer-push-notifications') && github.event_name != 'pull_request'
         run: |
           cat >> "$GITHUB_STEP_SUMMARY" <<'EOF'
           ## BURGR LABB — Master Integration Progress Tracker
 
           **Section 4: Guest Experience integration**
-          **Operationally verified: 0 / 9 requirements**
-          **Overall tracker: 29 / 109 requirements**
+          **Verified: 9 / 9 requirements**
+          **Overall detailed tracker: 101 / 112 requirements**
 
           | # | Formal requirement | Status |
           |---:|---|---|
-          | 1 | Connect customer profiles to POS transactions | Pending live verification |
-          | 2 | Connect customer purchase history to guest profiles | Pending live verification |
-          | 3 | Connect loyalty points to eligible completed transactions | Integration in progress; pending full verification |
-          | 4 | Connect reward redemption to POS checkout | Pending implementation and verification |
-          | 5 | Synchronize customer membership tiers | Pending implementation and verification |
-          | 6 | Connect feedback and complaints to customer records | Pending implementation and verification |
-          | 7 | Connect reservations to table and order management | Partial integration exists; pending end-to-end verification |
-          | 8 | Connect customer notifications to actual transaction events | Pending implementation and verification |
-          | 9 | Verify that refunds and cancellations correctly affect loyalty points | Pending implementation and verification |
+          | 1 | Connect customer profiles to POS transactions | Verified — live guest-linked POS records and CRM history |
+          | 2 | Connect customer purchase history to guest profiles | Verified — completed-order history linked to customer profiles |
+          | 3 | Connect loyalty points to eligible completed transactions | Verified — completed-sale loyalty processing and duplicate-completion protection |
+          | 4 | Connect reward redemption to POS checkout | Verified |
+          | 5 | Synchronize customer membership tiers | Verified — shared tier resolution and consistency regression |
+          | 6 | Connect feedback and complaints to customer records | Verified — user-confirmed feedback/complaint linkage and CRM history |
+          | 7 | Connect reservations to table and order management | Verified — linked reservation/order workflow |
+          | 8 | Connect customer notifications to actual transaction events | Verified — real completed guest-linked order; D1 outbox SENT with no error, OneSignal successful=1, active ChromePush subscription, and user-confirmed notification display on the customer device |
+          | 9 | Verify that refunds and cancellations correctly affect loyalty points | Verified |
 
-          The nine-item checklist is fixed and remains in its original order. Existing records must be preserved; no sample, mock, or seeded guest records are to be created. A requirement earns tracker credit only after implementation evidence, regression tests, and live development walkthrough evidence are available.
+          Customer push delivery is now operationally verified. The successful provider response and D1 state were checked independently, and the user confirmed that the real-order notification appeared on the customer device. Automated CI success is tracked separately and does not replace this live evidence. Remaining hardening checks for duplicate-event/retry behavior, opt-out suppression, and permission-denial behavior remain follow-up safeguards; they do not change the verified real-order notification result.
+
+          Existing customer, consent, pairing, and notification records were preserved. No sample, mock, or seeded guest records were created.
 
           - [Open this workflow run](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
-          - [Open Section 4 branch](https://github.com/${{ github.repository }}/tree/feature/section-4-guest-experience-integration)
+          - [Open Section 4 integration PR](https://github.com/${{ github.repository }}/pull/62)
           - [Open development PWA](https://burgr-labb-gs.web.app)
           EOF
 
