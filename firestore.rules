@@ -85,6 +85,49 @@ service cloud.firestore {
       allow create: if cashierPaymentCreate(storeId, orderId, paymentId);
       allow update, delete: if false;
     }
+    match /stores/{storeId}/sales/{orderId}/splitCheckPlans/{planId} {
+      let salePath = /databases/$(database)/documents/stores/$(storeId)/sales/$(orderId);
+      allow read: if permitted(storeId, 'sales', 'read');
+      allow create: if permitted(storeId, 'sales', 'write')
+        && planId == 'current'
+        && exists(salePath)
+        && !exists(/databases/$(database)/documents/stores/$(storeId)/sales/$(orderId)/splitCheckPlans/current)
+        && get(salePath).data.sourceModule == 'pos'
+        && get(salePath).data.storeId == storeId
+        && get(salePath).data.paymentStatus == 'unpaid'
+        && get(salePath).data.paidAmount == 0
+        && request.resource.data.planId == planId
+        && request.resource.data.orderId == orderId
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.sourceModule == 'pos'
+        && request.resource.data.status == 'active'
+        && request.resource.data.checkIds is list
+        && request.resource.data.checkIds.size() >= 2
+        && request.resource.data.total == get(salePath).data.total
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.createdBy == request.auth.uid;
+      allow update, delete: if false;
+    }
+    match /stores/{storeId}/sales/{orderId}/splitChecks/{checkId} {
+      let planPath = /databases/$(database)/documents/stores/$(storeId)/sales/$(orderId)/splitCheckPlans/current;
+      allow read: if permitted(storeId, 'sales', 'read');
+      allow create: if permitted(storeId, 'sales', 'write')
+        && existsAfter(planPath)
+        && checkId in getAfter(planPath).data.checkIds
+        && request.resource.data.checkId == checkId
+        && request.resource.data.orderId == orderId
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.sourceModule == 'pos'
+        && request.resource.data.paymentStatus == 'unpaid'
+        && request.resource.data.paidAmount == 0
+        && request.resource.data.balanceDue == request.resource.data.total
+        && request.resource.data.total is number
+        && request.resource.data.total >= 0
+        && request.resource.data.allocations is list
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.createdBy == request.auth.uid;
+      allow update, delete: if false;
+    }
     match /stores/{storeId}/sales/{orderId}/receiptEvents/{eventId} {
       allow read: if permitted(storeId, 'sales', 'read');
       allow create: if managerOrOwner(storeId)
