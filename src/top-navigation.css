@@ -8,7 +8,8 @@
 .app-shell-topnav .header-brand-copy small{font-size:8px;letter-spacing:1.35px;color:#8b8178;font-weight:700}
 .app-shell-topnav .top-module-nav{display:flex;align-items:center;gap:3px;flex:1 1 auto;min-width:0;overflow:visible}
 .app-shell-topnav .top-module-link{display:flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:0 9px;border:1px solid transparent;border-radius:8px;background:transparent;color:#61574e;font-size:11px;font-weight:700;white-space:nowrap;cursor:pointer}
-.app-shell-topnav .top-module-link:hover,.app-shell-topnav .top-module-link.expanded{background:#f5f2ee;color:#46372c}
+.app-shell-topnav .top-module-link:hover,.app-shell-topnav .top-module-link{position:relative}
+.app-shell-topnav .top-module-link.expanded{background:#f5f2ee;color:#46372c}
 .app-shell-topnav .top-module-link.active{background:#f0e9e2;border-color:#e3d7cc;color:#723e31}
 .app-shell-topnav .top-module-group{position:relative;flex:0 0 auto}
 .app-shell-topnav .top-module-dropdown{position:absolute;top:calc(100% + 9px);left:0;z-index:55;display:flex;flex-direction:column;gap:3px;width:245px;max-height:min(70vh,520px);overflow:auto;padding:9px;border:1px solid #e7e0d8;border-radius:11px;background:#fff;box-shadow:0 16px 40px rgba(40,30,22,.16)}
@@ -74,4 +75,32 @@
  .app-shell-topnav .global-search{width:118px}
  .app-shell-topnav .global-search input::placeholder{color:transparent}
  .app-shell-topnav .header-menu-grid{grid-template-columns:1fr}
+}
+
+
+/* Inline second-row module navigation: no floating submenu dropdowns. */
+.app-shell-topnav .app-header{flex-wrap:wrap;align-content:flex-start;min-height:0;height:auto;row-gap:5px}
+.app-shell-topnav .top-module-nav{order:2;flex:1 1 auto;min-width:0}
+.app-shell-topnav .header-tools{order:3}
+.app-shell-topnav .top-module-subnav{order:4;display:flex;align-items:center;gap:5px;flex:1 1 100%;min-width:0;min-height:38px;padding:5px 0 1px;border-top:1px solid #eee9e4;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
+.app-shell-topnav .top-module-subnav-label{flex:0 0 auto;padding:0 10px 0 2px;color:#9a8c80;font-size:9px;font-weight:800;letter-spacing:.8px;text-transform:uppercase}
+.app-shell-topnav .top-subnav-item{flex:0 0 auto;min-height:29px;padding:5px 10px;border:1px solid transparent;border-radius:7px;background:transparent;color:#6e6258;font-size:10px;font-weight:650;white-space:nowrap;cursor:pointer}
+.app-shell-topnav .top-subnav-item:hover{background:#f6f2ee;color:#563d31}
+.app-shell-topnav .top-subnav-item.active{border-color:#e2d5ca;background:#f0e9e2;color:#723e31}
+.app-shell-topnav .top-module-group{position:static}
+.app-shell-topnav .top-module-dropdown{display:none}
+.app-shell-topnav .top-module-link.expanded{background:#f5f2ee;color:#46372c}
+.app-shell-topnav .top-module-link.expanded::after{content:"";position:absolute;bottom:-7px;left:12px;right:12px;height:2px;border-radius:2px;background:#a67564}
+@media(max-width:1320px){
+ .app-shell-topnav .app-header{row-gap:4px}
+ .app-shell-topnav .top-module-nav{order:3;flex:1 1 100%;padding:2px 0 1px}
+ .app-shell-topnav .header-tools{order:2;margin-left:auto}
+ .app-shell-topnav .top-module-subnav{order:4;min-height:36px}
+}
+@media(max-width:720px){
+ .app-shell-topnav .app-header{row-gap:3px;padding-bottom:7px}
+ .app-shell-topnav .top-module-nav{order:3;flex:1 1 100%;padding:1px 0 2px}
+ .app-shell-topnav .top-module-subnav{min-height:35px;gap:4px;padding-top:4px}
+ .app-shell-topnav .top-module-subnav-label{padding-right:5px;font-size:8px}
+ .app-shell-topnav .top-subnav-item{min-height:28px;padding:5px 8px;font-size:9px}
 }

@@ -157,7 +157,7 @@ function App() {
   const [activeSection, setActiveSection] = useState(() => readSavedNavigation().section);
   const [activeModule, setActiveModule] = useState(() => readSavedNavigation().module);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [expandedSection, setExpandedSection] = useState("overview");
+  const [expandedSection, setExpandedSection] = useState(() => readSavedNavigation().section);
   const [query, setQuery] = useState("");
   const [installPrompt, setInstallPrompt] = useState(null);
 
@@ -289,26 +289,34 @@ function App() {
           </button>
           {sections.map(section => {
             const Icon = section.icon;
-            const items = submenuConfig[section.id] || [];
             const expanded = expandedSection === section.id;
             const labels = { sales: "Operations", guests: "Customers", inventory: "Supply", finance: "Finance", people: "Workforce", admin: "Control" };
             return (
               <div className="top-module-group" key={section.id}>
                 <button className={`top-module-link ${activeSection === section.id ? "active" : ""} ${expanded ? "expanded" : ""}`} type="button"
-                  aria-expanded={expanded} onClick={() => setExpandedSection(expanded ? "" : section.id)}>
-                  <Icon size={16}/><span>{labels[section.id] || section.title}</span><ChevronDown size={13}/>
+                  aria-expanded={expanded} onClick={() => setExpandedSection(section.id)}>
+                  <Icon size={16}/><span>{labels[section.id] || section.title}</span>
                 </button>
-                {expanded && <div className="top-module-dropdown">
-                  <div className="top-dropdown-heading">{labels[section.id] || section.title}</div>
-                  {items.map(([label, view]) => (
-                    <button type="button" key={view} className={`top-dropdown-item ${activeSection === section.id && activeModule === label ? "active" : ""}`}
-                      onClick={() => chooseSubmodule(section, label, view)}>{label}</button>
-                  ))}
-                </div>}
               </div>
             );
           })}
         </nav>
+
+        {sections.map(section => {
+          if (expandedSection !== section.id) return null;
+          const labels = { sales: "Operations", guests: "Customers", inventory: "Supply", finance: "Finance", people: "Workforce", admin: "Control" };
+          const items = submenuConfig[section.id] || [];
+          return (
+            <nav className="top-module-subnav" aria-label={`${labels[section.id] || section.title} submodules`} key={section.id}>
+              <span className="top-module-subnav-label">{labels[section.id] || section.title}</span>
+              {items.map(([label, view]) => (
+                <button type="button" key={view} className={`top-subnav-item ${activeSection === section.id && activeModule === label ? "active" : ""}`}
+                  aria-current={activeSection === section.id && activeModule === label ? "page" : undefined}
+                  onClick={() => chooseSubmodule(section, label, view)}>{label}</button>
+              ))}
+            </nav>
+          );
+        })}
 
         <div className="header-tools">
           <div className={`global-search ${query ? "has-query" : ""}`}>
