@@ -23,9 +23,9 @@ Firebase remains the source of truth for staff identity and business records. Fi
 - The Worker checks for an active OneSignal Web Push subscription before recording consent.
 - The implemented business event is a completed Sales order. The Worker re-reads the canonical Sales record, requires `status=completed`, and requires a linked `guestId`. Client-supplied message content is not trusted.
 - A unique D1 event key prevents duplicate enqueueing. A stable UUIDv5 idempotency key is sent to OneSignal.
-- Pending deliveries are retried by the scheduled handler, with a maximum of 8 attempts.
+- Pending deliveries are retried by the scheduled handler, with a maximum of 8 attempts. Retry requests reuse the same deterministic UUIDv5 OneSignal idempotency key for the logical order event.
 - Successful delivery is recorded only when OneSignal returns a notification ID. An HTTP success without a notification ID is not treated as confirmed delivery.
-- Customers can revoke consent through their claimed pairing link. Staff cannot silently opt customers in.
+- Customers can revoke consent through their claimed pairing link. Revocation is persisted server-side before the browser SDK is asked to opt out, and all queued pending events for that customer are marked skipped. Staff cannot silently opt customers in.
 - D1 does not store customer names, email addresses, phone numbers, or order amounts. OneSignal external IDs are HMAC-derived opaque identifiers.
 
 ## Runtime secrets
@@ -69,15 +69,16 @@ The schema is in `schema.sql`. The existing deployed database is already configu
 
 ## Integration status and testing
 
-The Worker backend is deployed, but that alone does not prove that a customer received a notification. End-to-end readiness still depends on configured runtime secrets, an active customer subscription and consent, and the PWA's staff pairing and completed-sale event integration.
+The Worker backend is deployed and a real completed-order notification has been verified end to end on the consenting customer device. The D1 outbox was marked sent without an error, OneSignal reported one successful downstream delivery, and the user confirmed the notification appeared on the device. This operational test does not replace regression testing for retry, revocation, and permission-denial safeguards.
 
 Verify with a consenting test customer account:
 
 1. Staff pairing and one-time link expiry.
 2. Customer opt-in and server-side subscription verification.
 3. Completed-order event authorization and canonical Firestore status check.
-4. Duplicate event handling and stable OneSignal idempotency.
-5. Scheduled retry behavior and final outbox status.
-6. Customer revocation and prevention of subsequent sends.
+4. Duplicate event handling and stable OneSignal idempotency (automated regression test).
+5. Scheduled retry behavior and attempt ceiling (automated regression tests).
+6. Customer revocation and suppression of queued/subsequent sends (automated regression test).
+7. Browser permission denial must leave the pairing token unclaimed and must not record consent (automated regression test).
 
-Never use real customer data for test notifications without the customer's consent. Never block or roll back a completed sale if notification delivery is unavailable.
+Automated hardening tests use an in-memory D1 test double and mocked provider responses; they do not connect to or write to the live D1 database, OneSignal app, or Firestore. Never use real customer data for test notifications without the customer's consent. Never block or roll back a completed sale if notification delivery is unavailable.
