@@ -3,7 +3,7 @@ name: BURGR LABB CI and Environment Deploy
 
 on:
   push:
-    branches: [main, release-candidate/2026-12-26]
+    branches: [main, release-candidate/2026-12-26, deploy/pos-split-check-dev]
   pull_request:
     branches: [main, release-candidate/2026-12-26]
   workflow_dispatch:
@@ -236,7 +236,7 @@ jobs:
           EOF
 
   deploy-development:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/release-candidate/2026-12-26'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/release-candidate/2026-12-26' || github.ref == 'refs/heads/deploy/pos-split-check-dev')
     needs: verify
     runs-on: ubuntu-latest
     steps:
