@@ -106,6 +106,20 @@ test('member cannot read another employee attendance', async () => {
   await assertFails(getDoc(doc(db, `stores/${store}/workforce/attendance/records/other-test`)));
 });
 
+
+test('prep reservations read from Guest Experience records only with guest read permission', async () => {
+  const managerDb = env.authenticatedContext('manager').firestore();
+  const cashierDb = env.authenticatedContext('cashier').firestore();
+  const reservation = doc(cashierDb, `stores/${store}/guests/reservations/records/prep-reservation-test`);
+  await env.withSecurityRulesDisabled(async ctx => {
+    await setDoc(doc(ctx.firestore(), `stores/${store}/guests/reservations/records/prep-reservation-test`), {
+      date: '2026-12-25', partySize: 8, status: 'booked'
+    });
+  });
+  await assertSucceeds(getDoc(reservation));
+  await assertFails(getDoc(doc(managerDb, `stores/${store}/guests/reservations/records/prep-reservation-test`)));
+});
+
 test('manager with inventory permission can create and read production batches', async () => {
   const db = env.authenticatedContext('manager').firestore();
   const ref = doc(db, `stores/${store}/prepBatches/test-batch`);

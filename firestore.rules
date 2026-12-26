@@ -78,6 +78,26 @@ service cloud.firestore {
       allow delete: if permitted(storeId, 'sales', 'write')
         && !cashierMember(storeId);
     }
+    match /stores/{storeId}/sales/{orderId}/receiptEvents/{eventId} {
+      allow read: if permitted(storeId, 'sales', 'read');
+      allow create: if managerOrOwner(storeId)
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.receiptId == orderId
+        && request.resource.data.type == 'receipt_reprint';
+      allow update, delete: if false;
+    }
+
+    match /stores/{storeId}/sales/{orderId}/receiptControls/{controlId} {
+      allow read: if permitted(storeId, 'sales', 'read');
+      allow create, update: if managerOrOwner(storeId)
+        && controlId == 'summary'
+        && request.resource.data.receiptId == orderId
+        && request.resource.data.reprintCount is int
+        && request.resource.data.reprintCount > 0
+        && request.resource.data.updatedBy == request.auth.uid;
+      allow delete: if false;
+    }
+
     match /stores/{storeId}/kitchen/{orderId} {
       allow read: if permitted(storeId, 'kitchen', 'read');
       allow create: if permitted(storeId, 'kitchen', 'write')
