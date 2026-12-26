@@ -4,7 +4,8 @@ import { buildAuditRecord } from "./auditRecords.js";
 import { buildRecordMetadata } from "./recordMetadata.js";
 import { requireActorUid, requireText } from "./recordValidation.js";
 
-const SAFE_PAYMENT_ID = /^[A-Za-z0-9_-]{8,128}$/;\nconst SAFE_CHECK_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const SAFE_PAYMENT_ID = /^[A-Za-z0-9_-]{8,128}$/;
+const SAFE_CHECK_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const PAYMENT_TYPES = new Set(["cash", "card", "gcash", "maya", "qrph", "grabfood", "foodpanda"]);
 const roundMoney = value => Number(Number(value).toFixed(2));
 
@@ -30,7 +31,7 @@ function normalizeTender(payment, amountApplied) {
   if (["gcash", "maya", "qrph"].includes(type) && !referenceNumber) {
     throw new Error("An e-wallet / QR Ph reference number is required.");
   }
-  if (type === "card" && (!network || !/^\\d{4}$/.test(last4) || !approvalCode)) {
+  if (type === "card" && (!network || !/^\d{4}$/.test(last4) || !approvalCode)) {
     throw new Error("Card network, last four digits and approval code are required.");
   }
   if (["grabfood", "foodpanda"].includes(type) && !platformOrderId) {
@@ -70,7 +71,10 @@ export async function settlePosSplitCheckPayment({
   if (normalized.some(row => !Number.isFinite(row.amountApplied) || row.amountApplied <= 0)) {
     throw new Error("Every check allocation must be a positive amount.");
   }
-  if (normalized.some(row => !SAFE_CHECK_ID.test(row.checkId))) {\n    throw new Error("Split-check IDs contain unsupported characters.");\n  }\n  const checkIds = normalized.map(row => row.checkId);
+  if (normalized.some(row => !SAFE_CHECK_ID.test(row.checkId))) {
+    throw new Error("Split-check IDs contain unsupported characters.");
+  }
+  const checkIds = normalized.map(row => row.checkId);
   if (new Set(checkIds).size !== checkIds.length) {
     throw new Error("Allocate a check only once per payment.");
   }
