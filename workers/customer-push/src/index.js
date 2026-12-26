@@ -254,26 +254,43 @@ OneSignalDeferred.push(async function(OneSignal){
   externalId=data.externalId;button.disabled=false;say("Your secure link is ready. Select the button only if you want to enable order updates.");
  }catch(error){say(error.message||"Unable to prepare notifications.");}
 });
+function withTimeout(promise, label, milliseconds=15000) {
+ return Promise.race([
+  promise,
+  new Promise((_,reject)=>setTimeout(()=>reject(new Error(label+" timed out. Please reload the page and try again.")),milliseconds))
+ ]);
+}
 button.addEventListener("click",async()=>{
  button.disabled=true;
  try{
-  const requestGranted=await OneSignal.Notifications.requestPermission();
+  say("Step 1 of 4: Checking browser notification permission…");
+  const requestGranted=await withTimeout(OneSignal.Notifications.requestPermission(),"Browser permission request",30000);
   const nativePermission=window.Notification?window.Notification.permission:"unsupported";
   const sdkNativePermission=OneSignal.Notifications.permissionNative||"unknown";
   const pushSupported=OneSignal.Notifications.isPushSupported();
   if(!(requestGranted||OneSignal.Notifications.permission||nativePermission==="granted")){
    throw new Error("Permission diagnostic — browser: "+nativePermission+"; OneSignal: "+sdkNativePermission+"; push supported: "+pushSupported+". No subscription was created.");
   }
-  await OneSignal.login(externalId);
-  await OneSignal.User.PushSubscription.optIn();
-  const started=Date.now();let subscribed=false;
-  while(Date.now()-started<12000){const id=OneSignal.User.PushSubscription.id;if(id){subscribed=true;break;}await new Promise(resolve=>setTimeout(resolve,400));}
-  if(!subscribed)throw new Error("The browser did not confirm a push subscription. Please try again.");
-  const response=await fetch("${apiOrigin}/api/consent",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token})});
+  say("Step 2 of 4: Linking this browser to your customer profile…");
+  await withTimeout(OneSignal.login(externalId),"OneSignal customer linking");
+  say("Step 3 of 4: Registering this browser for order updates…");
+  await withTimeout(OneSignal.User.PushSubscription.optIn(),"OneSignal push opt-in",20000);
+  const started=Date.now();let subscriptionId=null;
+  while(Date.now()-started<15000){
+   subscriptionId=OneSignal.User.PushSubscription.id;
+   if(subscriptionId)break;
+   await new Promise(resolve=>setTimeout(resolve,500));
+  }
+  if(!subscriptionId)throw new Error("OneSignal did not provide a browser subscription ID. Check Chrome notification and site settings, then reload and try again.");
+  say("Step 4 of 4: Verifying your subscription securely…");
+  const response=await withTimeout(fetch("${apiOrigin}/api/consent",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token})}),"Server verification");
   const data=await response.json();if(!response.ok)throw new Error(data.error||"Consent could not be verified.");
   say("You're subscribed to BURGR LABB order updates. You can turn them off at any time.");
   stop.hidden=false;
- }catch(error){say(error.message||"Subscription could not be completed.");button.disabled=false;}
+ }catch(error){
+  say(error.message||"Subscription could not be completed. Reload the page and try again.");
+  button.disabled=false;
+ }
 });
 stop.addEventListener("click",async()=>{
  stop.disabled=true;
