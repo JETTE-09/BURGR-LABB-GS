@@ -251,7 +251,6 @@ function App() {
     admin: [
       ["Roles & Permissions (RBAC)", "roles"],
       ["Audit Log", "audit"],
-      ["Settings & Hardware", "settings"],
       ["Data Management", "data"]
     ],
     others: [
@@ -348,7 +347,8 @@ function App() {
           </button>
         </div>
 
-        {menuOpen && <div className="header-menu-panel">
+        {menuOpen && <button type="button" className="menu-modal-backdrop" aria-label="Close modules menu" onClick={() => setMenuOpen(false)} />}
+        {menuOpen && <div className="header-menu-panel" role="dialog" aria-modal="true" aria-label="Business modules">
           <div className="header-menu-panel-head"><strong>All business modules</strong><span>Choose a workspace</span></div>
           <div className="header-menu-grid">
             <section className="header-menu-section">
