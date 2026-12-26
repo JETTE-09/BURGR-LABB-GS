@@ -250,3 +250,76 @@ test('inactive members cannot append audit events', async () => {
     action: 'blocked', actorUid: 'inactive'
   }));
 });
+
+test('verified customer can create and read only their own website access record', async () => {
+  const customerDb = env.authenticatedContext('customer-uid', {
+    email: 'customer@example.com',
+    email_verified: true
+  }).firestore();
+  const own = doc(customerDb, `stores/${store}/websiteAccess/customer-uid`);
+  await assertSucceeds(setDoc(own, {
+    accountType: 'customer',
+    status: 'active',
+    displayName: 'Customer',
+    email: 'customer@example.com',
+    createdAt: new Date()
+  }));
+  await assertSucceeds(getDoc(own));
+  await assertFails(getDoc(doc(customerDb, `stores/${store}/websiteAccess/another-customer`)));
+  await assertFails(updateDoc(own, { status: 'suspended' }));
+  await assertFails(deleteDoc(own));
+});
+
+test('unverified customer cannot create website access or claim an employee identity', async () => {
+  const unverifiedDb = env.authenticatedContext('unverified-customer', {
+    email: 'unverified@example.com',
+    email_verified: false
+  }).firestore();
+  await assertFails(setDoc(doc(unverifiedDb, `stores/${store}/websiteAccess/unverified-customer`), {
+    accountType: 'customer',
+    status: 'active',
+    displayName: 'Unverified',
+    email: 'unverified@example.com',
+    createdAt: new Date()
+  }));
+  const verifiedDb = env.authenticatedContext('self-promoted-employee', {
+    email: 'employee@example.com',
+    email_verified: true
+  }).firestore();
+  await assertFails(setDoc(doc(verifiedDb, `stores/${store}/websiteAccess/self-promoted-employee`), {
+    accountType: 'employee',
+    status: 'active',
+    displayName: 'Employee',
+    email: 'employee@example.com',
+    createdAt: new Date()
+  }));
+});
+
+test('customer CRM links are owner-managed and private to the linked customer', async () => {
+  const ownerDb = env.authenticatedContext('owner').firestore();
+  const customerDb = env.authenticatedContext('customer-uid', {
+    email: 'customer@example.com',
+    email_verified: true
+  }).firestore();
+  const otherDb = env.authenticatedContext('other-customer', {
+    email: 'other@example.com',
+    email_verified: true
+  }).firestore();
+  await env.withSecurityRulesDisabled(async ctx => {
+    await setDoc(doc(ctx.firestore(), `stores/${store}/websiteAccess/customer-uid`), {
+      accountType: 'customer', status: 'active'
+    });
+  });
+  const link = doc(ownerDb, `stores/${store}/websiteCustomerLinks/customer-uid`);
+  await assertSucceeds(setDoc(link, {
+    uid: 'customer-uid',
+    guestId: 'crm-customer-123',
+    status: 'linked',
+    updatedBy: 'owner'
+  }));
+  await assertSucceeds(getDoc(doc(customerDb, `stores/${store}/websiteCustomerLinks/customer-uid`)));
+  await assertFails(getDoc(doc(otherDb, `stores/${store}/websiteCustomerLinks/customer-uid`)));
+  await assertFails(setDoc(doc(customerDb, `stores/${store}/websiteCustomerLinks/other-customer`), {
+    uid: 'other-customer', guestId: 'crm-customer-123', status: 'linked', updatedBy: 'other-customer'
+  }));
+});
