@@ -359,6 +359,16 @@ test("cash POS checkout rejects a missing cashier-owned active shift before crea
   }), /requires one open cashier shift/);
 });
 
+test("non-cash POS checkout also requires a real cashier shift for terminal attribution", async () => {
+  const productId = await fixture({ price: 50 });
+  const db = env.authenticatedContext("cashier").firestore();
+  await assert.rejects(() => createPosOrderTransaction({
+    db, store, actorUid: "cashier", channel: "Takeout",
+    cart: [{ id: productId, quantity: 1 }],
+    payment: { type: "gcash", amount: 50, referenceNumber: "GC-NO-SHIFT" }
+  }), /requires one open cashier shift/);
+});
+
 test("POS rejects incomplete non-cash tender details before creating an order", async () => {
   const productId = await fixture({ price: 50 });
   const db = env.authenticatedContext("cashier").firestore();
