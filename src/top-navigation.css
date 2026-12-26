@@ -176,3 +176,23 @@
 .app-shell-topnav .header-menu-footer .header-signout-button:hover { background:var(--color-blue-deep) !important; color:#fff !important; }
 html[data-density="compact"] .content :where([class*="card"],[class*="panel"],[class*="tile"],[class*="widget"],[class*="metric"],[class*="kpi"],[class*="stat"]) { padding:10px !important; }
 @media(max-width:760px) { .settings-only-grid { grid-template-columns:1fr; } .settings-only-info { grid-column:auto; } }
+
+
+/* Search is one control: only the outer wrapper carries a border. */
+.app-shell-topnav .global-search > input,
+.app-shell-topnav .global-search > input:hover,
+.app-shell-topnav .global-search > input:focus,
+.app-shell-topnav .global-search > input:focus-visible,
+.app-shell-topnav .global-search > input:active {
+  border: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  appearance: none !important;
+  -webkit-appearance: none !important;
+}
+.app-shell-topnav .global-search:focus-within {
+  border: 1px solid var(--color-blue) !important;
+  outline: none !important;
+  box-shadow: 0 0 0 3px var(--focus-ring) !important;
+}
