@@ -205,7 +205,7 @@ export async function createPosOrderTransaction({
       ...productRefs.map(ref => transaction.get(ref)),
       ...(guestRef ? [transaction.get(guestRef)] : []),
       ...(cashShiftRef ? [transaction.get(cashShiftRef)] : []),
-      ...(ledgerRef ? [transaction.get(ledgerRef), transaction.get(ledgerCounterRef)] : [])
+      ...(ledgerCounterRef ? [transaction.get(ledgerCounterRef)] : [])
     ]);
     const products = new Map();
     productIds.forEach((id, index) => products.set(id, snapshots[index]));
@@ -236,9 +236,7 @@ export async function createPosOrderTransaction({
       ? await Promise.all(promotionRefs.map(ref => transaction.get(ref))) : [];
     const cashShiftSnapshot = cashShiftRef ? snapshots[productRefs.length + (guestRef ? 1 : 0)] : null;
     const ledgerIndex = productRefs.length + (guestRef ? 1 : 0) + (cashShiftRef ? 1 : 0);
-    const ledgerSnapshot = ledgerRef ? snapshots[ledgerIndex] : null;
-    const ledgerCounterSnapshot = ledgerCounterRef ? snapshots[ledgerIndex + 1] : null;
-    if (ledgerSnapshot?.exists()) throw new Error("A ledger settlement already exists for this order.");
+    const ledgerCounterSnapshot = ledgerCounterRef ? snapshots[ledgerIndex] : null;
     if (cashShiftSnapshot && (!cashShiftSnapshot.exists() ||
         cashShiftSnapshot.data().status !== "open" ||
         cashShiftSnapshot.data().terminalId !== terminalId ||
