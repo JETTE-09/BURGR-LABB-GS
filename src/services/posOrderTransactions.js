@@ -176,7 +176,6 @@ export async function createPosOrderTransaction({
   const promotionCandidates = await getDocs(activePromotionsQuery);
   const promotionRefs = promotionCandidates.docs.map(snapshot => snapshot.ref);
   const paymentType = String(payment?.type || "").trim().toLowerCase();
-  const terminalId = "main-register";
   const ledgerRef = payment
     ? doc(db, "stores", store, "finance", "salesLedger", "records", salesRef.id)
     : null;
@@ -184,20 +183,23 @@ export async function createPosOrderTransaction({
     ? doc(db, "stores", store, "finance", "documentCounters", "records", "salesInvoice")
     : null;
   let cashShiftRef = null;
-  if (payment && paymentType === "cash") {
+  let terminalId = null;
+  if (payment) {
     const shifts = await getDocs(query(
       collection(db, "stores", store, "finance", "cashSessions", "records"),
       where("cashierUid", "==", actor)
     ));
-    const owned = shifts.docs.filter(snapshot =>
-      snapshot.data().terminalId === terminalId && snapshot.data().status === "open"
-    );
+    const owned = shifts.docs.filter(snapshot => snapshot.data().status === "open");
     if (owned.length !== 1) {
       throw new Error(owned.length
-        ? "More than one active cashier shift is assigned to this POS terminal. Resolve the shift conflict in Cash Management."
-        : "Cash checkout requires an open Main Drawer shift assigned to the signed-in cashier. Open the shift in Cash Management first.");
+        ? "More than one active cashier shift is assigned to this cashier. Resolve the shift conflict in Cash Management."
+        : "Paid checkout requires one open cashier shift assigned to the signed-in cashier. Open the appropriate terminal shift in Cash Management first.");
     }
     cashShiftRef = owned[0].ref;
+    terminalId = String(owned[0].data().terminalId || "").trim();
+    if (!terminalId) {
+      throw new Error("The active cashier shift has no terminal assignment. Correct it in Cash Management before taking payment.");
+    }
   }
 
   return runTransaction(db, async transaction => {
