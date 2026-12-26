@@ -325,22 +325,27 @@ test('customer CRM links are owner-managed and private to the linked customer', 
 });
 
 test('active employee can create a customer identity that survives employee deactivation', async () => {
-  const employeeDb = env.authenticatedContext('manager', {
-    email: 'manager@example.com',
+  await env.withSecurityRulesDisabled(async ctx => {
+    await setDoc(doc(ctx.firestore(), `stores/${store}/members/website-employee`), {
+      active: true, role: 'staff', permissions
+    });
+  });
+  const employeeDb = env.authenticatedContext('website-employee', {
+    email: 'employee@example.com',
     email_verified: false
   }).firestore();
-  const own = doc(employeeDb, `stores/${store}/websiteAccess/manager`);
+  const own = doc(employeeDb, `stores/${store}/websiteAccess/website-employee`);
   await assertSucceeds(setDoc(own, {
     accountType: 'customer',
     status: 'active',
     displayName: 'Employee',
-    email: 'manager@example.com',
+    email: 'employee@example.com',
     createdAt: new Date()
   }));
   await assertSucceeds(getDoc(own));
 
   await env.withSecurityRulesDisabled(async ctx => {
-    await updateDoc(doc(ctx.firestore(), `stores/${store}/members/manager`), {
+    await updateDoc(doc(ctx.firestore(), `stores/${store}/members/website-employee`), {
       active: false
     });
   });
