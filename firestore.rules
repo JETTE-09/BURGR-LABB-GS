@@ -762,7 +762,7 @@ service cloud.firestore {
         && request.resource.data.updatedBy == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'payIns', 'cashDrops', 'payouts', 'cashRefunds', 'cashSales', 'updatedAt', 'updatedBy',
-          'lastPosSaleId', 'lastPosPaymentId', 'closingCounts', 'actualCash', 'expectedCash', 'cashVariance',
+          'lastPosSaleId', 'lastPosPaymentId', 'lastPosPaymentOrderId', 'closingCounts', 'actualCash', 'expectedCash', 'cashVariance',
           'nonCashReconciliation', 'status', 'closedAt', 'closedBy'
         ])
         && (
@@ -771,31 +771,23 @@ service cloud.firestore {
               permitted(storeId, 'sales', 'write')
               && resource.data.cashierUid == request.auth.uid
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-                'cashSales', 'lastPosSaleId', 'updatedAt', 'updatedBy'
-              ])
-              && request.resource.data.cashSales is number
-              && request.resource.data.cashSales > resource.data.get('cashSales', 0)
-              && request.resource.data.lastPosSaleId is string
-              && getAfter(/databases/$(database)/documents/stores/$(storeId)/finance/salesLedger/records/$(request.resource.data.lastPosSaleId)).data.shiftId == sessionId
-              && getAfter(/databases/$(database)/documents/stores/$(storeId)/finance/salesLedger/records/$(request.resource.data.lastPosSaleId)).data.tenders[0].type == 'cash'
-              && request.resource.data.cashSales - resource.data.get('cashSales', 0)
-                == getAfter(/databases/$(database)/documents/stores/$(storeId)/finance/salesLedger/records/$(request.resource.data.lastPosSaleId)).data.tenderTotal
-            )
-            ||
-            (
-              permitted(storeId, 'sales', 'write')
-              && resource.data.cashierUid == request.auth.uid
-              && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-                'cashSales', 'lastPosPaymentId', 'updatedAt', 'updatedBy'
+                'cashSales', 'lastPosPaymentId', 'lastPosPaymentOrderId', 'updatedAt', 'updatedBy'
               ])
               && request.resource.data.cashSales is number
               && request.resource.data.cashSales > resource.data.get('cashSales', 0)
               && request.resource.data.lastPosPaymentId is string
-              && getAfter(/databases/$(database)/documents/stores/$(storeId)/sales/$(getAfter(/databases/$(database)/documents/stores/$(storeId)/finance/cashMovements/records/$(('pos_tender_' + sessionId + '_' + request.resource.data.lastPosPaymentId))).data.orderId)/payments/$(request.resource.data.lastPosPaymentId)).data.type == 'cash'
-              && getAfter(/databases/$(database)/documents/stores/$(storeId)/sales/$(getAfter(/databases/$(database)/documents/stores/$(storeId)/finance/cashMovements/records/$(('pos_tender_' + sessionId + '_' + request.resource.data.lastPosPaymentId))).data.orderId)/payments/$(request.resource.data.lastPosPaymentId)).data.shiftId == sessionId
+              && request.resource.data.lastPosPaymentOrderId is string
+              && existsAfter(/databases/$(database)/documents/stores/$(storeId)/finance/cashMovements/records/$(('pos_tender_' + sessionId + '_' + request.resource.data.lastPosPaymentId)))
+              && existsAfter(/databases/$(database)/documents/stores/$(storeId)/sales/$(request.resource.data.lastPosPaymentOrderId)/payments/$(request.resource.data.lastPosPaymentId))
+              && getAfter(/databases/$(database)/documents/stores/$(storeId)/sales/$(request.resource.data.lastPosPaymentOrderId)/payments/$(request.resource.data.lastPosPaymentId)).data.type == 'cash'
+              && getAfter(/databases/$(database)/documents/stores/$(storeId)/sales/$(request.resource.data.lastPosPaymentOrderId)/payments/$(request.resource.data.lastPosPaymentId)).data.settlementType == 'split_check'
+              && getAfter(/databases/$(database)/documents/stores/$(storeId)/sales/$(request.resource.data.lastPosPaymentOrderId)/payments/$(request.resource.data.lastPosPaymentId)).data.shiftId == sessionId
+              && getAfter(/databases/$(database)/documents/stores/$(storeId)/finance/cashMovements/records/$(('pos_tender_' + sessionId + '_' + request.resource.data.lastPosPaymentId))).data.orderId == request.resource.data.lastPosPaymentOrderId
+              && getAfter(/databases/$(database)/documents/stores/$(storeId)/finance/cashMovements/records/$(('pos_tender_' + sessionId + '_' + request.resource.data.lastPosPaymentId))).data.paymentId == request.resource.data.lastPosPaymentId
               && getAfter(/databases/$(database)/documents/stores/$(storeId)/finance/cashMovements/records/$(('pos_tender_' + sessionId + '_' + request.resource.data.lastPosPaymentId))).data.amountApplied
                 == request.resource.data.cashSales - resource.data.get('cashSales', 0)
-              && getAfter(/databases/$(database)/documents/stores/$(storeId)/finance/cashMovements/records/$(('pos_tender_' + sessionId + '_' + request.resource.data.lastPosPaymentId))).data.paymentId == request.resource.data.lastPosPaymentId
+              && getAfter(/databases/$(database)/documents/stores/$(storeId)/sales/$(request.resource.data.lastPosPaymentOrderId)/payments/$(request.resource.data.lastPosPaymentId)).data.amountApplied
+                == request.resource.data.cashSales - resource.data.get('cashSales', 0)
             )
           )
           || permitted(storeId, 'finance', 'write')
