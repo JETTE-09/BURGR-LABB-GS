@@ -276,3 +276,70 @@
 .sk-pos-statusbar button{border:0;background:transparent;color:#355b3d;font-size:10px;font-weight:800}
 @media(max-width:1200px){.sk-pos-columns{grid-template-columns:minmax(0,1fr) minmax(260px,.9fr)}.sk-pos-modifier{grid-column:1;grid-row:2}.sk-pos-ticket{grid-column:2;grid-row:1 / span 2}.sk-pos-catalog{grid-column:1;grid-row:1}}
 @media(max-width:760px){.sk-pos-command{align-items:stretch;flex-direction:column}.sk-pos-channels{width:100%}.sk-pos-tools{flex-wrap:wrap}.sk-pos-columns{display:flex;flex-direction:column;min-height:0}.sk-pos-catalog,.sk-pos-modifier,.sk-pos-ticket{padding:12px}.sk-pos-product-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.sk-pos-ticket-lines{max-height:320px}.sk-pos-statusbar{align-items:flex-start;flex-direction:column}.sk-pos-v2{min-height:0}}
+
+/* Split-check and payment workbench */
+.sk-order-actions button,.sk-secondary-action{min-height:34px;border:1px solid #cfc6bd;border-radius:8px;background:#f7f5f2;color:#51453d;padding:7px 10px;font-size:11px;font-weight:750}
+.sk-split-overlay{position:fixed;inset:0;z-index:1200;display:grid;place-items:center;padding:18px;background:rgba(29,27,25,.52);backdrop-filter:blur(3px)}
+.sk-split-modal{box-sizing:border-box;width:min(760px,100%);max-height:min(92vh,900px);overflow:auto;display:flex;flex-direction:column;gap:14px;padding:18px;background:#f7f6f3;border:1px solid #d8d0c8;border-radius:16px;box-shadow:0 22px 70px rgba(24,20,17,.28);color:#302923}
+.sk-split-header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding-bottom:12px;border-bottom:1px solid #e4ddd6}
+.sk-split-header small{font-size:9px;letter-spacing:1.2px;font-weight:850;color:#8a7869}
+.sk-split-header h2{margin:4px 0;font-size:19px;line-height:1.25}
+.sk-split-header p{margin:0;color:#81766d;font-size:11px}
+.sk-split-header>button{width:34px;height:34px;border:1px solid #d8d0c8;border-radius:9px;background:#fff;color:#4a4038;font-size:22px}
+.sk-split-error,.sk-split-message{padding:10px 12px;border-radius:8px;font-size:11px;line-height:1.45}
+.sk-split-error{background:#f8e9e6;color:#8a3328;border:1px solid #e8c9c2}
+.sk-split-message{background:#edf2eb;color:#3f6045;border:1px solid #d5e1d2}
+.sk-split-setup,.sk-split-payment{display:grid;gap:13px;min-height:0}
+.sk-split-intro{display:grid;gap:4px}
+.sk-split-intro strong{font-size:12px}
+.sk-split-intro span{font-size:11px;color:#81766d}
+.sk-split-table{display:grid;gap:0;border:1px solid #e3dcd4;border-radius:10px;overflow:hidden;background:#fff}
+.sk-split-row{display:grid;grid-template-columns:minmax(150px,1fr) 48px 82px 82px;gap:10px;align-items:center;padding:10px 12px;border-bottom:1px solid #eee9e4}
+.sk-split-row:last-child{border-bottom:0}
+.sk-split-row-head{background:#f0ece7;color:#7a6e64;font-size:9px;font-weight:850;text-transform:uppercase;letter-spacing:.5px}
+.sk-split-row>div{display:grid;gap:3px;min-width:0}
+.sk-split-row>div strong{font-size:11px;overflow-wrap:anywhere}
+.sk-split-row>div small,.sk-split-row>small{font-size:9px;color:#8b8179}
+.sk-split-row>b{text-align:center;font-size:12px}
+.sk-split-row input,.sk-split-amounts input,.sk-split-payment-fields input,.sk-split-payment-fields select{box-sizing:border-box;width:100%;min-width:0;min-height:38px;border:1px solid #d9d0c7;border-radius:8px;background:#fff;color:#302923;padding:8px 9px;font:inherit;font-size:12px}
+.sk-split-assigned{grid-column:1/-1;text-align:right}
+.sk-split-footer{display:flex;justify-content:flex-end;gap:8px;padding-top:4px}
+.sk-split-footer button{min-height:42px;border:1px solid #d7cec5;border-radius:9px;background:#fff;color:#51463d;padding:9px 14px;font-size:11px;font-weight:800}
+.sk-split-footer button.primary{background:#554638;border-color:#554638;color:#fff}
+.sk-split-footer button:disabled{opacity:.55}
+.sk-split-check-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.sk-split-check-card{padding:12px;border:1px solid #e1d8cf;border-radius:10px;background:#fff}
+.sk-split-check-card>div{display:flex;justify-content:space-between;gap:8px}
+.sk-split-check-card small{font-size:9px;letter-spacing:.8px;font-weight:850;color:#8a7869}
+.sk-split-check-card span{font-size:9px;color:#8b7868;text-transform:uppercase}
+.sk-split-check-card span.paid{color:#4e7454}
+.sk-split-check-card>strong{display:block;margin-top:7px;font-size:20px}
+.sk-split-check-card p{margin:4px 0 0;font-size:10px;color:#81766d}
+.sk-split-section-heading h3,.sk-split-history h3{margin:0;font-size:13px}
+.sk-split-section-heading p{margin:3px 0 0;font-size:10px;color:#81766d}
+.sk-split-amounts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.sk-split-amounts label,.sk-split-payment-fields label{display:grid;gap:5px;min-width:0;font-size:10px;font-weight:750;color:#75685d}
+.sk-split-amounts input:disabled{background:#f0eeeb;color:#9a928a}
+.sk-split-payment-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.sk-split-payment-summary{display:flex;align-items:center;gap:12px;padding:11px 12px;border-radius:9px;background:#eee9e3;color:#786c62;font-size:11px}
+.sk-split-payment-summary strong{font-size:18px;color:#352c25}
+.sk-split-payment-summary small{margin-left:auto;color:#6e6258;font-size:10px}
+.sk-split-history{display:grid;gap:7px;padding-top:11px;border-top:1px solid #e4ddd6}
+.sk-split-history>p{margin:0;font-size:10px;color:#897f76}
+.sk-split-history>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px;padding:8px 10px;border:1px solid #e7e0d9;border-radius:8px;background:#fff}
+.sk-split-history>div span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;color:#6f6258}
+.sk-split-history>div strong{font-size:11px}
+.sk-split-history>div small{grid-column:1/-1;font-size:9px;color:#92877d}
+@media(max-width:620px){
+  .sk-split-overlay{padding:7px}
+  .sk-split-modal{max-height:96vh;padding:12px;border-radius:12px}
+  .sk-split-header h2{font-size:16px}
+  .sk-split-row{grid-template-columns:minmax(90px,1fr) 30px 62px 62px;gap:6px;padding:8px}
+  .sk-split-row input,.sk-split-amounts input,.sk-split-payment-fields input,.sk-split-payment-fields select{min-height:40px;padding:7px}
+  .sk-split-payment-fields,.sk-split-amounts{grid-template-columns:1fr}
+  .sk-split-check-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .sk-split-footer{flex-wrap:wrap}
+  .sk-split-footer button{flex:1}
+  .sk-split-payment-summary{flex-wrap:wrap}
+  .sk-split-payment-summary small{margin-left:0;width:100%}
+}
