@@ -57,6 +57,14 @@
   --control-height: 36px;
   --button-height: 36px;
   --button-radius: 8px;
+  --card-padding: 12px;
+  --panel-padding: 12px;
+  --section-gap: 16px;
+  --card-gap: 9px;
+  --filter-height: 30px;
+  --icon-control-size: 34px;
+  --table-cell-padding-y: 9px;
+  --table-cell-padding-x: 10px;
 
   /* Shared type scale */
   --text-xs: 10px;
