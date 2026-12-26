@@ -11,6 +11,7 @@ import { DEFAULT_LOYALTY_CONFIG } from "../services/loyaltyRewards.js";
 import { buildReservationOrderLink } from "../services/reservationOrderLink.js";
 import { createPosSplitCheckPlan } from "../services/posSplitCheckTransactions.js";
 import { settlePosSplitCheckPayment } from "../services/posSplitCheckPaymentTransactions.js";
+import { calculatePosProductAvailability } from "../services/posOrderDomain.js";
 import { calculateOrderPromotions, isPromotionEligible, validateVoucher, calculateVoucherDiscount } from "../services/promotionEngine.js";
 import {
   Plus, Minus, ShoppingBag, ChefHat, Clock3, CheckCircle2,
@@ -114,26 +115,14 @@ export default function SalesKitchen({ initialView = 'pos' }) {
         const price = Number(data.sellingPrice ?? data.price);
         if (data.isMenuItem !== true || data.active === false ||
             !name || !Number.isFinite(price) || price < 0) return null;
-        let available = null;
-        if (data.stockMode === "stocked") {
-          available = typeof data.stockOnHand === "number" && Number.isFinite(data.stockOnHand)
-            ? data.stockOnHand : 0;
-        } else if (Array.isArray(data.recipe) && data.recipe.length) {
-          const limits = data.recipe.map(line => {
-            const material = materialById.get(line.ingredientId);
-            if (!material || typeof material.stockOnHand !== "number" ||
-                !Number.isFinite(Number(line.quantity)) || Number(line.quantity) <= 0) return 0;
-            return Math.floor(material.stockOnHand / Number(line.quantity));
-          });
-          available = Math.min(...limits);
-        } else {
-          available = 0;
-        }
+        const availability = calculatePosProductAvailability(data, all);
+        const available = availability.available;
         return {
           id: data.id, name, price,
           category: data.category || data.categoryName || "Other",
           recipe: data.recipe || [],
           outOfStock: data.outOfStock === true,
+          availabilityReason: availability.reason,
           comboUpgradeProductId: data.comboUpgradeProductId || data.comboProductId || null,
           stockMode: data.stockMode === "stocked" ? "stocked" : "made_to_order",
           available
@@ -1187,7 +1176,7 @@ export default function SalesKitchen({ initialView = 'pos' }) {
                 {productsLoading && <p className="sk-empty">Loading live menu...</p>}
                 {!productsLoading && !visibleProducts.filter(p => show86 ? (p.outOfStock || p.available === 0) : !(p.outOfStock || p.available === 0)).length && <p className="sk-empty">{show86 ? "No products are currently marked 86." : "No matching active products. Configure products in Products & Menu Catalog."}</p>}
                 {visibleProducts.filter(p => show86 ? (p.outOfStock || p.available === 0) : !(p.outOfStock || p.available === 0)).map(product => (
-                  <button key={product.id} className={"sk-pos-product" + (selectedProduct?.id === product.id ? " selected" : "") + (product.outOfStock || product.available === 0 ? " unavailable" : "")} disabled={product.outOfStock || product.available === 0} onClick={() => setSelectedProduct(product)}>
+                  <button key={product.id} type="button" className={"sk-pos-product" + (selectedProduct?.id === product.id ? " selected" : "") + (product.outOfStock || product.available === 0 ? " unavailable" : "")} aria-disabled={product.outOfStock || product.available === 0} onClick={() => setSelectedProduct(product)}>
                     <small>{product.category || "Other"}</small><strong>{product.name}</strong><b>{money(channelPrice(product, service))}</b>
                     <span>{product.available === 0 || product.outOfStock ? "86 · Unavailable" : product.available !== null ? product.available + " available" : "Available"}</span>
                     {(product.modifierGroups?.length || product.modifiers?.length) ? <i>Modifiers configured</i> : null}
@@ -1207,6 +1196,13 @@ export default function SalesKitchen({ initialView = 'pos' }) {
               <div className="sk-pos-column-title"><div><small>ITEM BUILDER</small><h2>{selectedProduct ? selectedProduct.name : "Select a product"}</h2></div><button onClick={() => setSelectedProduct(null)} disabled={!selectedProduct}>×</button></div>
               {selectedProduct ? <>
                 <div className="sk-pos-selected-price"><span>Active channel price</span><b>{money(channelPrice(selectedProduct, service))}</b></div>
+                {(selectedProduct.outOfStock || selectedProduct.available === 0) && (
+                  <div className="sk-pos-availability-warning" role="status">
+                    <strong>Currently unavailable</strong>
+                    <span>{selectedProduct.availabilityReason || "This item is marked 86 or its required stock is not available."} It can be inspected, but cannot be added to the ticket until stock is available.
+                    </span>
+                  </div>
+                )}
                 {selectedProduct.comboUpgradeProductId && cart.some(line => line.id === selectedProduct.id) && <button className="sk-pos-meal" onClick={() => { upgradeToCombo(selectedProduct); setSelectedProduct(null); }}>Make it a meal</button>}
                 <div className="sk-pos-modifier-content">
                   <h3>Product details</h3>
@@ -1219,7 +1215,7 @@ export default function SalesKitchen({ initialView = 'pos' }) {
                   <h3>Kitchen notes</h3>
                   <p>Use the ticket note field for instructions. Standardized allergy flags and ingredient swaps require configured modifier-to-BOM rules.</p>
                 </div>
-                <div className="sk-pos-modifier-footer"><button onClick={() => setSelectedProduct(null)}>Cancel</button><button className="primary" onClick={() => { changeItem(selectedProduct, 1); setSelectedProduct(null); }}>Add to ticket</button></div>
+                <div className="sk-pos-modifier-footer"><button onClick={() => setSelectedProduct(null)}>Cancel</button><button className="primary" disabled={selectedProduct.outOfStock || selectedProduct.available === 0} onClick={() => { changeItem(selectedProduct, 1); setSelectedProduct(null); }}>Add to ticket</button></div>
               </> : <div className="sk-pos-builder-empty"><ShoppingBag size={28}/><p>Choose a menu tile to inspect it and add it to the live ticket.</p></div>}
             </aside>
 
