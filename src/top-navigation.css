@@ -624,3 +624,24 @@ html[data-density="compact"] .content :where([class*="card"],[class*="panel"],[c
   .app-shell-topnav .header-menu-button.modules-trigger { font-size:10px; }
   .app-shell-topnav .account-menu-button { width:32px; }
 }
+
+
+/* Knowledge Center dropdown modal */
+.app-shell-topnav .header-knowledge-button { gap:5px; }
+.app-shell-topnav .header-knowledge-button[aria-expanded="true"] { color:var(--color-blue-deep); }
+.app-shell-topnav .knowledge-center-modal {
+  position:fixed; z-index:52; top:86px; right:clamp(64px,7vw,112px);
+  width:min(620px,calc(100vw - 28px)); max-height:min(72vh,680px); overflow:auto;
+  border:1px solid var(--line); border-radius:16px; background:var(--panel); color:var(--text);
+  box-shadow:0 24px 64px rgba(24,30,36,.24);
+}
+.app-shell-topnav .knowledge-center-modal-head { display:flex; align-items:flex-start; justify-content:space-between; gap:18px; padding:20px 22px 17px; border-bottom:1px solid var(--line); }
+.app-shell-topnav .knowledge-center-modal-head span { color:var(--muted); font-size:10px; font-weight:800; letter-spacing:.12em; }
+.app-shell-topnav .knowledge-center-modal-head h2 { margin:5px 0 4px; font-size:19px; }
+.app-shell-topnav .knowledge-center-modal-head p { margin:0; color:var(--muted); font-size:12px; }
+.app-shell-topnav .knowledge-center-modal-head>button { display:grid; place-items:center; width:34px; height:34px; border:0; border-radius:8px; background:var(--panel2); color:var(--text); cursor:pointer; }
+.app-shell-topnav .knowledge-center-modal-body { padding:20px 22px 24px; }
+.app-shell-topnav .knowledge-center-empty { display:grid; justify-items:center; gap:8px; min-height:190px; align-content:center; text-align:center; color:var(--muted); }
+.app-shell-topnav .knowledge-center-empty strong { color:var(--text); font-size:14px; }
+.app-shell-topnav .knowledge-center-empty p { max-width:360px; margin:0; font-size:12px; line-height:1.5; }
+@media(max-width:720px) { .app-shell-topnav .knowledge-center-modal { top:76px; right:10px; } }
