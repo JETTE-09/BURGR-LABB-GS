@@ -35,11 +35,12 @@ service cloud.firestore {
     // Shared website identity: employees reuse their existing active member UID;
     // customers receive a separate, self-owned website access record.
     match /stores/{storeId}/websiteAccess/{uid} {
-      allow get: if signedIn()
-        && request.auth.uid == uid
-        && request.auth.token.email_verified == true
-        && resource.data.accountType == 'customer'
-        && resource.data.status == 'active';
+      allow get: if owner(storeId)
+        || (signedIn()
+          && request.auth.uid == uid
+          && request.auth.token.email_verified == true
+          && resource.data.accountType == 'customer'
+          && resource.data.status == 'active');
       allow list: if owner(storeId);
       allow create: if signedIn()
         && request.auth.uid == uid
@@ -51,7 +52,13 @@ service cloud.firestore {
           'accountType', 'status', 'displayName', 'email', 'createdAt'
         ])
         && request.resource.data.email == request.auth.token.email;
-      allow update, delete: if false;
+      allow update: if owner(storeId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'updatedAt', 'updatedBy'
+        ])
+        && request.resource.data.status in ['active', 'suspended']
+        && request.resource.data.updatedBy == request.auth.uid;
+      allow delete: if false;
     }
 
     // CRM linking is owner-controlled. A customer can read only their own
@@ -66,6 +73,19 @@ service cloud.firestore {
         && request.resource.data.uid == uid
         && request.resource.data.guestId is string
         && request.resource.data.guestId.size() > 0
+        && request.resource.data.status == 'linked'
+        && request.resource.data.updatedBy == request.auth.uid;
+      allow delete: if owner(storeId);
+    }
+
+    // Reverse index enforces one CRM profile per website customer identity.
+    // Only the owner can read or mutate this index.
+    match /stores/{storeId}/websiteCustomerLinksByGuest/{guestId} {
+      allow get, list: if owner(storeId);
+      allow create, update: if owner(storeId)
+        && request.resource.data.guestId == guestId
+        && request.resource.data.uid is string
+        && request.resource.data.uid.size() > 0
         && request.resource.data.status == 'linked'
         && request.resource.data.updatedBy == request.auth.uid;
       allow delete: if owner(storeId);
