@@ -45,7 +45,7 @@ test("split-check allocations must assign every original unit exactly once", () 
   ]), /exceed/);
 });
 
-import { buildPosSplitCheckPlan } from "../src/services/posOrderDomain.js";
+import { buildPosSplitCheckPlan, buildPosCheckPaymentPlan } from "../src/services/posOrderDomain.js";
 
 test("split-check plan allocates snapshotted line prices and prorates discounts exactly", () => {
   const plan = buildPosSplitCheckPlan([
@@ -111,4 +111,55 @@ test("split-check allocation rejects blank and unknown normalized identifiers", 
   assert.throws(() => validatePosCheckAllocations(lines, [
     { lineId: "other", quantity: 1, checkId: "A" }
   ]), /unknown order line/);
+});
+
+
+test("split-check payments support partial settlement and exact remaining balances", () => {
+  const plan = buildPosCheckPaymentPlan(
+    [{ checkId: "A", total: 150 }, { checkId: "B", total: 100 }],
+    [
+      { paymentId: "cash-1", checkId: "A", amountApplied: 50 },
+      { paymentId: "wallet-1", checkId: "A", amountApplied: 100 },
+      { paymentId: "cash-2", checkId: "B", amountApplied: 40 }
+    ]
+  );
+  assert.equal(plan.total, 250);
+  assert.equal(plan.totalPaid, 190);
+  assert.equal(plan.balanceDue, 60);
+  assert.deepEqual(plan.checks.map(check => check.paymentStatus), ["paid", "partially_paid"]);
+  assert.deepEqual(plan.checks.map(check => check.balanceDue), [0, 60]);
+});
+
+test("split-check payments allow one tender to be allocated across different checks", () => {
+  const plan = buildPosCheckPaymentPlan(
+    [{ checkId: "A", total: 60 }, { checkId: "B", total: 40 }],
+    [
+      { paymentId: "combined-card", checkId: "A", amountApplied: 60 },
+      { paymentId: "combined-card", checkId: "B", amountApplied: 40 }
+    ]
+  );
+  assert.equal(plan.totalPaid, 100);
+  assert.equal(plan.balanceDue, 0);
+  assert.ok(plan.checks.every(check => check.paymentStatus === "paid"));
+});
+
+test("split-check payments reject unknown checks, duplicates and overpayment", () => {
+  const checks = [{ checkId: "A", total: 100 }];
+  assert.throws(() => buildPosCheckPaymentPlan(checks, [
+    { paymentId: "p1", checkId: "missing", amountApplied: 10 }
+  ]), /unknown split check/);
+  assert.throws(() => buildPosCheckPaymentPlan(checks, [
+    { paymentId: "p1", checkId: "A", amountApplied: 40 },
+    { paymentId: "p1", checkId: " A ", amountApplied: 10 }
+  ]), /more than once/);
+  assert.throws(() => buildPosCheckPaymentPlan(checks, [
+    { paymentId: "p1", checkId: "A", amountApplied: 101 }
+  ]), /exceed the amount due/);
+});
+
+test("split-check payment plan rejects invalid check and tender amounts", () => {
+  assert.throws(() => buildPosCheckPaymentPlan([{ checkId: "A", total: -1 }]), /invalid or duplicate check/);
+  assert.throws(() => buildPosCheckPaymentPlan([{ checkId: "A", total: 100 }], [
+    { paymentId: "", checkId: "A", amountApplied: 10 }
+  ]), /payment ID and a positive applied amount/);
 });
