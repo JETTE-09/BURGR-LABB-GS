@@ -40,6 +40,10 @@ export default function RecentOrdersReceipts(){
   watch(doc(db,...ROOT,"finance","accountingSettings"),s=>setSettings(s.exists()?s.data():{}),"Tax settings access");
   return()=>stops.forEach(stop=>stop());
  },[]);
+ const guestById=useMemo(()=>new Map(guests.map(g=>[g.id,g])),[guests]);
+ const guestForOrder=o=>o?.guestId?guestById.get(o.guestId)||null:null;
+ const customerNameFor=o=>o?.customerName||o?.guestName||guestForOrder(o)?.name||(o?.guestId?"Linked customer profile":"Walk-in");
+ const customerPhoneFor=o=>o?.guestPhone||o?.phone||guestForOrder(o)?.phone||"";
  const branches=useMemo(()=>["All Branches",...new Set(orders.map(o=>o.branchName||o.branchId).filter(Boolean))],[orders]);
  const shifts=useMemo(()=>["All Shifts",...new Set([...orders.map(o=>o.shiftId||o.zReadingId),...readings.map(r=>r.shiftId||r.id)].filter(Boolean).map(String))],[orders,readings]);
  const filtered=useMemo(()=>{
@@ -55,7 +59,7 @@ export default function RecentOrdersReceipts(){
    const hay=[o.id,orderLabel(o),o.orderNumber,o.queueNumber,o.buzzerNumber,o.dailyQueueNumber,o.externalReference,o.externalRef,o.channelReference,o.paymentReference,o.tableNumber,o.tableId,o.checkId,o.customerName,o.guestName,o.guestPhone,o.phone,guestForOrder(o)?.name,guestForOrder(o)?.phone,o.createdByName,o.cashierName,o.serverName,channelOf(o),tenders,items].join(" ").toLowerCase();
    return channelMatch&&statusMatch&&shiftMatch&&branchMatch&&dateMatch&&(!q||hay.includes(q));
   });
- },[orders,query,from,to,channel,status,shift,branch]);
+ },[orders,guests,guestById,query,from,to,channel,status,shift,branch]);
  const pageRows=filtered.slice(0,page*PAGE_SIZE);
  const selected=filtered.find(o=>o.id===selectedId)||pageRows[0]||null;
  const ticket=selected?ledger.find(x=>x.orderId===selected.id||x.transactionId===selected.id||x.receiptId===selected.id)||null:null;
