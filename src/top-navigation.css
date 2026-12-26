@@ -201,3 +201,22 @@ html[data-density="compact"] .content :where([class*="card"],[class*="panel"],[c
 /* Translucent module popup keeps the workspace visible behind the menu. */
 .app-shell-topnav .menu-modal-backdrop { background: rgba(19, 39, 53, .09) !important; backdrop-filter: blur(1px); }
 .app-shell-topnav .header-menu-panel { background: rgba(255, 255, 255, .84) !important; backdrop-filter: blur(12px) saturate(125%); }
+
+
+/* Icon-only header controls: no button borders, outlines or filled chrome. */
+.app-shell-topnav .header-tools { gap: 14px; }
+.app-shell-topnav .header-search-button,
+.app-shell-topnav .header-menu-button {
+  display: grid; place-items: center; width: 38px; height: 38px; min-width: 38px;
+  padding: 0; border: 0 !important; border-radius: 0; outline: 0; box-shadow: none !important;
+  background: transparent !important; color: var(--text); cursor: pointer;
+}
+.app-shell-topnav .header-search-button:hover,
+.app-shell-topnav .header-search-button:focus-visible,
+.app-shell-topnav .header-menu-button:hover,
+.app-shell-topnav .header-menu-button:focus-visible {
+  border: 0 !important; background: transparent !important; box-shadow: none !important; color: var(--color-blue-deep);
+}
+.app-shell-topnav .header-menu-button.active { background: transparent !important; border: 0 !important; }
+.app-shell-topnav .global-search { position: absolute; top: calc(100% + 8px); right: 52px; z-index: 61; width: min(320px, calc(100vw - 32px)); height: auto; min-height: 40px; padding: 5px 9px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); box-shadow: 0 10px 28px rgba(0,0,0,.12); }
+.app-shell-topnav .global-search input { min-height: 30px; font-size: 12px; }
