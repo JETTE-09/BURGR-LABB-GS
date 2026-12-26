@@ -368,6 +368,8 @@ service cloud.firestore {
         && getAfter(paymentPath).data.shiftId == request.resource.data.shiftId
         && getAfter(paymentPath).data.terminalId == request.resource.data.terminalId
         && getAfter(paymentPath).data.amountApplied == request.resource.data.amountApplied
+        && getAfter(paymentPath).data.amountTendered == request.resource.data.cashTendered
+        && getAfter(paymentPath).data.changeDue == request.resource.data.changeDue
         && movementId == 'pos_tender_' + request.resource.data.shiftId + '_' + paymentId;
     }
 
