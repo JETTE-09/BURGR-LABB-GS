@@ -1,43 +1,83 @@
 # BURGR LABB customer push notifications
 
-This Worker is an external notification boundary. It does not require Firebase Blaze, Cloud Functions, or a Firebase billing upgrade. Firebase remains the source of truth for staff identity and business records; Cloudflare D1 stores only opaque customer routing IDs, consent state, one-time pairing hashes, and an idempotent delivery outbox.
+This repository contains the Cloudflare Worker that handles opt-in customer order notifications for BURGR LABB.
 
-## Current implementation scope
+## Deployment and architecture
 
-- Staff pairing endpoint verifies the Firebase ID token through Firebase Identity Toolkit and reads the customer profile through Firestore REST using that same user token. Firestore Security Rules remain authoritative.
-- Pair links contain a cryptographically random, one-time token; only its SHA-256 hash is stored in D1 and it expires after 15 minutes.
-- Customer opt-in page clearly explains the purpose before asking for browser permission. It requests push permission only after a customer presses the opt-in button.
-- The Worker verifies an active Web Push subscription against the OneSignal REST API before recording consent.
-- The only implemented business event is a completed Sales order. The Worker independently re-reads the canonical Sales record and requires status=completed and a linked guestId; client-supplied message content is never trusted.
-- A D1 unique event key prevents duplicate enqueue. OneSignal receives the same idempotency key. A scheduled Worker retries pending delivery.
-- No customer name, email, phone, order amount, or message body is stored in D1. OneSignal external IDs are HMAC-derived opaque identifiers.
-- Customers can revoke consent through the Worker endpoint using their claimed pairing link as a consent-management credential, even after the 15-minute opt-in window; staff cannot silently opt customers in.
+- Worker: `burgr-labb-customer-push`
+- Public Worker origin: `https://burgr-labb-customer-push.jette-zuniega.workers.dev`
+- Cloudflare D1 database: `burgr-labb-customer-push`
+- Firebase project: `burgr-labb-gs`
+- Store: `burgr-labb`
+- Scheduled retry: every 5 minutes; up to 8 attempts per pending event.
 
-## Required Cloudflare and OneSignal setup
+The Worker is deployed. Its D1 binding, non-secret environment variables, and cron trigger are configured in `wrangler.toml`. The OneSignal REST API key, Firebase Web API key, and customer-ID HMAC secret are runtime secrets and must never be committed.
 
-1. Create a Cloudflare D1 database named `burgr-labb-customer-push`; replace the placeholder database_id in `wrangler.toml`.
-2. Run `wrangler d1 execute burgr-labb-customer-push --file=workers/customer-push/schema.sql`.
-3. Create a OneSignal Web Push app. Configure the exact Worker customer origin as the allowed site origin and use HTTPS.
-4. Set the real OneSignal App ID in `wrangler.toml`.
-5. Set Worker secrets (never commit these values):
-   - `FIREBASE_API_KEY`: Firebase Web API key for the existing `burgr-labb-gs` project (used only to validate ID tokens with Identity Toolkit).
-   - `ONESIGNAL_REST_API_KEY`: OneSignal REST API key.
-   - `CUSTOMER_ID_SECRET`: random high-entropy secret used for HMAC customer identifiers.
-6. Deploy the Worker to a development-only Cloudflare environment and confirm `/health` before enabling PWA calls.
-7. Configure the OneSignal service worker files and exact Worker origin in OneSignal. Do not use the Firebase Hosting origin for customer subscriptions unless OneSignal has explicitly approved that origin.
-8. Integrate the staff pairing endpoint into the CRM customer profile and call `/api/events/order-completed` only after the POS completion transaction has committed. Send the current Firebase ID token in the Authorization header. Never block or roll back a completed sale if notification delivery is unavailable.
-9. Complete real-device opt-in, opt-out, duplicate-event, retry, and delivery tests using a consenting test customer account before marking Section 4 requirement 8 complete.
+Firebase remains the source of truth for staff identity and business records. Firestore Security Rules remain authoritative. D1 stores opaque customer routing IDs, consent state, one-time pairing-token hashes, and an idempotent delivery outbox.
+
+## Implemented safeguards and behavior
+
+- Staff pairing verifies the Firebase ID token and reads the customer profile through Firestore REST using that same user token.
+- Pair links use cryptographically random one-time tokens. Only SHA-256 hashes are stored in D1; links expire after 15 minutes.
+- The customer opt-in page explains the notification purpose before requesting browser permission. Permission is requested only after the customer chooses to opt in.
+- The Worker checks for an active OneSignal Web Push subscription before recording consent.
+- The implemented business event is a completed Sales order. The Worker re-reads the canonical Sales record, requires `status=completed`, and requires a linked `guestId`. Client-supplied message content is not trusted.
+- A unique D1 event key prevents duplicate enqueueing. A stable UUIDv5 idempotency key is sent to OneSignal.
+- Pending deliveries are retried by the scheduled handler, with a maximum of 8 attempts.
+- Successful delivery is recorded only when OneSignal returns a notification ID. An HTTP success without a notification ID is not treated as confirmed delivery.
+- Customers can revoke consent through their claimed pairing link. Staff cannot silently opt customers in.
+- D1 does not store customer names, email addresses, phone numbers, or order amounts. OneSignal external IDs are HMAC-derived opaque identifiers.
+
+## Runtime secrets
+
+Configure these secrets in the Cloudflare Worker environment. Never put their values in this repository or in GitHub workflow files.
+
+- `FIREBASE_API_KEY` — Firebase Web API key for Identity Toolkit ID-token verification.
+- `ONESIGNAL_REST_API_KEY` — OneSignal REST API key.
+- `CUSTOMER_ID_SECRET` — high-entropy secret used to derive opaque customer identifiers.
+
+The deployed Worker must have all three secrets configured. The GitHub deployment workflow also requires repository Actions secrets:
+
+- `CLOUDFLARE_API_TOKEN` — scoped Cloudflare API token with permission to deploy Workers.
+- `CLOUDFLARE_ACCOUNT_ID` — Cloudflare account ID containing the Worker and D1 database.
+
+## GitHub Actions deployment
+
+The workflow at `.github/workflows/deploy-worker.yml` is manual-only. It deploys the Worker when an authorized maintainer runs **Actions → Deploy customer push Worker → Run workflow**. It does not automatically deploy on every commit.
+
+Before using it, add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` under the repository's **Settings → Secrets and variables → Actions**. The workflow does not create, reset, or migrate the D1 database.
+
+For a local deployment, run from this directory:
+
+```sh
+npx wrangler@latest deploy
+```
 
 ## Endpoints
 
-- `GET /health` — service health only.
+- `GET /health` — service health check.
 - `POST /api/pair` — authenticated staff request with `{ "guestId": "..." }`; returns a short-lived customer link.
 - `GET /subscribe?token=...` — customer-facing opt-in page.
-- `POST /api/claim` — validates a one-time pairing link and returns the opaque OneSignal external ID.
-- `POST /api/consent` — verifies the OneSignal Web Push subscription server-side and records explicit consent.
-- `POST /api/revoke` — records revocation for a still-valid pairing link.
+- `POST /api/claim` — validates a pairing link and returns the opaque OneSignal external ID.
+- `POST /api/consent` — verifies an active OneSignal Web Push subscription and records explicit consent.
+- `POST /api/revoke` — records customer consent revocation.
 - `POST /api/events/order-completed` — authenticated staff event request with `{ "orderId": "..." }`; re-reads the completed Sales record before enqueueing.
 
-## Important deployment blockers
+## D1 schema
 
-The Worker is not live until a Cloudflare account, D1 database, OneSignal app, app ID, and secrets are configured. The Worker serves the OneSignal root-scope service-worker script required for web push. The PWA event hooks and CRM pairing UI are intentionally not represented as complete in this initial backend slice. No live notifications are sent by this repository change alone. Firebase project settings, billing, Firestore rules, and production hosting are not changed by this Worker.
+The schema is in `schema.sql`. The existing deployed database is already configured in `wrangler.toml`. Do not run destructive database commands or recreate the database during routine deployment.
+
+## Integration status and testing
+
+The Worker backend is deployed, but that alone does not prove that a customer received a notification. End-to-end readiness still depends on configured runtime secrets, an active customer subscription and consent, and the PWA's staff pairing and completed-sale event integration.
+
+Verify with a consenting test customer account:
+
+1. Staff pairing and one-time link expiry.
+2. Customer opt-in and server-side subscription verification.
+3. Completed-order event authorization and canonical Firestore status check.
+4. Duplicate event handling and stable OneSignal idempotency.
+5. Scheduled retry behavior and final outbox status.
+6. Customer revocation and prevention of subsequent sends.
+
+Never use real customer data for test notifications without the customer's consent. Never block or roll back a completed sale if notification delivery is unavailable.
