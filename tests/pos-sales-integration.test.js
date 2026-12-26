@@ -304,7 +304,10 @@ test("POS captures a tender atomically with the Sales and Kitchen order", async 
   assert.equal(payment.amountApplied, 50);
   assert.equal(payment.changeDue, 0);
   assert.equal(payment.status, "captured");
-  const ledger = (await getDoc(doc(db, `stores/${store}/finance/salesLedger/records/${result.orderId}`))).data();
+  let ledger;
+  await env.withSecurityRulesDisabled(async context => {
+    ledger = (await getDoc(doc(context.firestore(), `stores/${store}/finance/salesLedger/records/${result.orderId}`))).data();
+  });
   assert.equal(ledger.sourceSaleId, result.orderId);
   assert.equal(ledger.tenderTotal, 50);
   assert.equal(ledger.tenders[0].type, "gcash");
@@ -325,7 +328,10 @@ test("cash POS checkout posts the ledger and updates only the signed-in cashier'
     cart: [{ id: productId, quantity: 1 }],
     payment: { type: "cash", amount: 60 }
   });
-  const ledger = (await getDoc(doc(db, `stores/${store}/finance/salesLedger/records/${result.orderId}`))).data();
+  let ledger;
+  await env.withSecurityRulesDisabled(async context => {
+    ledger = (await getDoc(doc(context.firestore(), `stores/${store}/finance/salesLedger/records/${result.orderId}`))).data();
+  });
   const shift = (await getDoc(doc(db, `stores/${store}/finance/cashSessions/records/pos-main-shift`))).data();
   assert.equal(result.changeDue, 10);
   assert.equal(ledger.shiftId, "pos-main-shift");
