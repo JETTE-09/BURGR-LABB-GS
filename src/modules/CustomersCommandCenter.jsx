@@ -35,7 +35,7 @@ export default function CustomersCommandCenter(){
  const pageRows=filtered.slice((page-1)*PAGE,page*PAGE),totalPages=Math.max(1,Math.ceil(filtered.length/PAGE));
  const personOrders=selected?(historyByCustomer[selected.id]||[]):[],personAccount=selected?accountByCustomer[selected.id]:null,personLedger=personAccount?ledger.filter(x=>x.accountId===personAccount.id).sort((a,b)=>ms(b.createdAt)-ms(a.createdAt)):[],personReservations=selected?reservations.filter(r=>r.guestId===selected.id||((selected.phone||"")&&r.phone===selected.phone)).sort((a,b)=>ms(b.createdAt)-ms(a.createdAt)):[],personLoyalty=selected?loyalty.filter(x=>x.guestId===selected.id).sort((a,b)=>ms(b.createdAt)-ms(a.createdAt)):[];
  const selectedWebsiteLink=selected?websiteLinks.find(x=>x.guestId===selected.id):null;
- const availableWebsiteAccounts=websiteAccounts.filter(x=>!websiteLinks.some(link=>link.id===x.id&&link.guestId!==selected?.id));
+ const availableWebsiteAccounts=websiteAccounts.filter(x=>x.status==="active"&&!websiteLinks.some(link=>link.id===x.id&&link.guestId!==selected?.id));
  function message(text){setError("");setNotice(text);}
  async function run(action,success){setBusy(true);setError("");setNotice("");try{await action();message(success);}catch(e){setError(e.message||"The action could not be completed.");}finally{setBusy(false);}}
  function newProfile(){setEditingId("");setProfile({...emptyProfile});setShowProfile(true);}
