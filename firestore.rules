@@ -41,7 +41,9 @@ service cloud.firestore {
     }
 
     match /stores/{storeId}/loyalty/{doc=**} {
-      allow read: if managerOrOwner(storeId);
+      // POS needs the current program rules to calculate eligible earning at checkout.
+      // Guest-read permission grants read-only access; program changes remain manager-only.
+      allow read: if managerOrOwner(storeId) || permitted(storeId, 'guests', 'read');
       allow create, update, delete: if managerOrOwner(storeId);
     }
 

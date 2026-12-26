@@ -7,6 +7,8 @@ import { resolveEntityId } from "../config/recordIdentity.js";
 import { buildAuditRecord } from "./auditRecords.js";
 import { buildRecordMetadata } from "./recordMetadata.js";
 import { requireActorUid, requireText } from "./recordValidation.js";
+import { DEFAULT_LOYALTY_CONFIG } from "./loyaltyRewards.js";
+import { prepareLoyaltyReward, applyLoyaltyReward } from "./loyaltyTransaction.js";
 
 export async function updateOrderStatusTransaction({
   db, store, orderId, status, actorUid = null, extraFields = {}
@@ -29,6 +31,44 @@ export async function updateOrderStatusTransaction({
     const current = salesSnap.data();
     const currentStatus = current.status || "new";
     const kitchenStatus = kitchenSnap.data().status || "new";
+    const reservationRef = current.reservationId
+      ? doc(db, "stores", store, "guests", "reservations", "records", current.reservationId)
+      : null;
+    const reservationSnap = reservationRef ? await tx.get(reservationRef) : null;
+    if (reservationRef && (!reservationSnap?.exists() || reservationSnap.data().salesOrderId !== transactionId)) {
+      throw new Error("The linked reservation no longer references this POS order.");
+    }
+    let loyaltyReward = null;
+    if (status === "completed" && current.guestId) {
+      const settingsRef = doc(db, "stores", store, "loyalty", "settings");
+      const settingsSnap = await tx.get(settingsRef);
+      loyaltyReward = await prepareLoyaltyReward(tx, {
+        db,
+        store,
+        orderId: transactionId,
+        guestId: current.guestId,
+        total: Math.max(0,
+          Number(current.subtotal ?? current.total ?? current.net_amount ?? current.netSales ?? 0) -
+          Number(current.discountAmount || 0)
+        ),
+        config: settingsSnap.exists() ? settingsSnap.data() : DEFAULT_LOYALTY_CONFIG,
+        context: {
+          channel: String(current.serviceType || current.channel || "dine-in")
+            .toLowerCase().replace(/[^a-z]+/g, "_").replace(/^_|_$/g, ""),
+          items: (current.items || []).map(item => ({
+            id: item.id,
+            category: item.category,
+            quantity: item.quantity,
+            price: Number(item.price || 0),
+            netLineTotal: Number(item.price || 0) * Number(item.quantity || 0) * (
+              Number(current.subtotal || 0) > 0
+                ? Math.max(0, Number(current.subtotal || 0) - Number(current.discountAmount || 0)) / Number(current.subtotal || 0)
+                : 1
+            )
+          }))
+        }
+      });
+    }
 
     if (!ORDER_STATUSES.includes(status))
       throw new Error("Invalid order status.");
@@ -237,11 +277,30 @@ export async function updateOrderStatusTransaction({
       ...updates,
       ...buildRecordMetadata({ actorUid, timestamp: now, existing: kitchenSnap.data() })
     });
+    if (reservationRef) tx.update(reservationRef, {
+      orderStatus: status,
+      orderUpdatedAt: now,
+      updatedAt: now,
+      updatedBy: actorUid,
+      ...(status === "completed" ? { orderCompletedAt: now } : {}),
+      ...(status === "cancelled" ? { orderCancelledAt: now } : {})
+    });
+    if (loyaltyReward) {
+      applyLoyaltyReward(tx, loyaltyReward, {
+        orderNumber: current.orderNumber || transactionId,
+        actorUid,
+        now
+      });
+    }
     const auditRef = doc(collection(db, "stores", store, "auditLogs"));
     tx.set(auditRef, buildAuditRecord({
       action: "order_status_changed", entityType: "sales_order", entityId: transactionId,
       actorUid, sourceModule: "sales-kitchen", oldValue: currentStatus, newValue: status,
-      details: { orderNumber: current.orderNumber || transactionId }, createdAt: now
+      details: {
+        orderNumber: current.orderNumber || transactionId,
+        loyaltyPointsAwarded: loyaltyReward?.points || 0,
+        guestId: current.guestId || null
+      }, createdAt: now
     }));
     return status;
   });
