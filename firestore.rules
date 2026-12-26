@@ -71,6 +71,19 @@ service cloud.firestore {
       allow delete: if owner(storeId);
     }
 
+    // Reverse index enforces one CRM profile per website customer identity.
+    // Only the owner can read or mutate this index.
+    match /stores/{storeId}/websiteCustomerLinksByGuest/{guestId} {
+      allow get, list: if owner(storeId);
+      allow create, update: if owner(storeId)
+        && request.resource.data.guestId == guestId
+        && request.resource.data.uid is string
+        && request.resource.data.uid.size() > 0
+        && request.resource.data.status == 'linked'
+        && request.resource.data.updatedBy == request.auth.uid;
+      allow delete: if owner(storeId);
+    }
+
     function managerOrOwner(storeId) {
       return activeMember(storeId)
         && (
