@@ -188,7 +188,8 @@ export async function createPosOrderTransaction({
     const shifts = await getDocs(query(
       collection(db, "stores", store, "finance", "cashSessions", "records"),
       where("terminalId", "==", terminalId),
-      where("status", "==", "open")
+      where("status", "==", "open"),
+      where("cashierUid", "==", actor)
     ));
     const owned = shifts.docs.filter(snapshot => snapshot.data().cashierUid === actor);
     if (owned.length !== 1) {
