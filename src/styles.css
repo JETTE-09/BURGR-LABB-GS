@@ -854,3 +854,6 @@
 @media(max-width:1250px){.cc-topbar{grid-template-columns:1fr 1fr}.cc-actions{grid-column:1/-1;justify-content:flex-start}.cc-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.cc-split{grid-template-columns:minmax(0,1.3fr) minmax(280px,1fr)}.cc-dock{grid-template-columns:1fr 2fr}.cc-dock>div:last-child{grid-column:1/-1;flex-direction:row;justify-content:flex-end}}
 @media(max-width:900px){.cc-topbar{position:relative;grid-template-columns:1fr}.cc-split{grid-template-columns:1fr}.cc-inspector{position:relative;top:auto;max-height:none;order:-1}.cc-actions{grid-column:auto}.cc-dock{position:relative}}
 @media(max-width:600px){.cc-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.cc-kpis article{padding:9px}.cc-form-grid{grid-template-columns:1fr}.cc-wide{grid-column:auto}.cc-dock{grid-template-columns:1fr}.cc-dock>div:last-child{grid-column:auto;align-items:flex-start}.cc-actions button{flex:1}.cc-scope{align-items:flex-start}.cc-pagination{flex-wrap:wrap}.cc-pagination span{flex-basis:100%}}
+
+/* Owner-controlled website identity link actions */
+.cc-inspector .cc-danger{color:#b5473d;border-color:#b5473d55;background:#b5473d10}
