@@ -28,6 +28,7 @@
     "test:guest-feedback": "firebase emulators:exec --only firestore \"node --test tests/guest-feedback-transactions.test.js\" --project burgr-labb-gs",
     "test:guest-membership-tier": "node --test tests/guest-membership-tier.test.js",
     "test:reservation-order-link": "node --test tests/reservation-order-link.test.js",
+    "test:customer-push-worker": "node --test tests/customer-push-worker.test.js",
     "test:financial-statements": "node --test tests/financial-statements.test.js"
   },
   "dependencies": {
