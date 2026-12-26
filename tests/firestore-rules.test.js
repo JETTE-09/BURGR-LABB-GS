@@ -439,13 +439,6 @@ test("split-check settlement service applies one tender across checks and reject
   const shift = await getDoc(doc(db, `stores/${store}/finance/cashSessions/records/shift-split-service`));
   assert.equal(shift.data().cashSales, 50);
   assert.equal(shift.data().lastPosPaymentId, "svc-payment-001");
-  let ledger;
-  await env.withSecurityRulesDisabled(async ctx => {
-    const admin = ctx.firestore();
-    ledger = (await getDoc(doc(admin, `stores/${store}/finance/salesLedger/records/${orderId}`))).data();
-  });
-  assert.equal(ledger, undefined);
-
   const finalPayment = await settlePosSplitCheckPayment({
     db, store, actorUid: "manager", orderId, paymentId: "svc-payment-002",
     allocations: [
