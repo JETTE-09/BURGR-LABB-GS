@@ -487,3 +487,68 @@ html[data-density="compact"] .content :where([class*="card"],[class*="panel"],[c
 }
 
 /* Keeps the glass search centered independently of right-side header tools. */
+
+
+/* Final override: the glass search is a single seamless capsule.
+   Neutralize browser and global input chrome so no inner rectangle can appear. */
+#root .app-shell-topnav > .app-header > .global-search {
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+  overflow: hidden !important;
+  border: 1px solid rgba(255,255,255,.62) !important;
+  border-radius: 999px !important;
+  background:
+    linear-gradient(112deg, rgba(255,255,255,.74) 0%, rgba(255,255,255,.42) 48%, rgba(222,226,232,.30) 100%),
+    rgba(210,216,224,.24) !important;
+  box-shadow:
+    inset 0 1.5px 2px rgba(255,255,255,.96),
+    inset 0 -1px 2px rgba(74,83,96,.10),
+    0 7px 18px rgba(43,49,58,.13) !important;
+}
+#root .app-shell-topnav > .app-header > .global-search > input,
+#root .app-shell-topnav > .app-header > .global-search > input:hover,
+#root .app-shell-topnav > .app-header > .global-search > input:focus,
+#root .app-shell-topnav > .app-header > .global-search > input:focus-visible,
+#root .app-shell-topnav > .app-header > .global-search > input:active {
+  all: unset !important;
+  display: block !important;
+  box-sizing: border-box !important;
+  flex: 1 1 auto !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  height: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  outline: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  color: #39414c !important;
+  font: 450 15px/1.2 inherit !important;
+  letter-spacing: .1px !important;
+}
+#root .app-shell-topnav > .app-header > .global-search > input::placeholder {
+  color: rgba(57,65,76,.66) !important;
+  opacity: 1 !important;
+}
+#root .app-shell-topnav > .app-header > .global-search > svg {
+  flex: 0 0 20px !important;
+  width: 20px !important;
+  height: 20px !important;
+  margin: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: rgba(66,76,89,.72) !important;
+}
+#root .app-shell-topnav > .app-header > .global-search:focus-within {
+  border-color: rgba(255,255,255,.78) !important;
+  box-shadow:
+    inset 0 1.5px 2px rgba(255,255,255,.98),
+    inset 0 -1px 2px rgba(74,83,96,.10),
+    0 9px 24px rgba(43,49,58,.16) !important;
+}
