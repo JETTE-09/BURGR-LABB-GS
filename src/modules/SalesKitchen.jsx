@@ -1170,11 +1170,11 @@ export default function SalesKitchen({ initialView = 'pos' }) {
                 <button className={activeCategory === "All" ? "active" : ""} onClick={() => setActiveCategory("All")}>All items</button>
               </div>
               {parkedOrders.length > 0 && <div className="sk-pos-parked"><b>Parked orders</b>{parkedOrders.map(order => <button key={order.id} onClick={() => resumeParkedOrder(order.id)}>Resume · {order.customer || order.table || new Date(order.parkedAt).toLocaleTimeString()} · {order.cart.reduce((n,x)=>n+x.quantity,0)} items</button>)}</div>}
-              <div className="sk-pos-catalog-heading"><div><h2>Menu catalog</h2><p>Live products and active channel prices</p></div><span>{visibleProducts.filter(p => show86 ? (p.outOfStock || p.available === 0) : !(p.outOfStock || p.available === 0)).length} products</span></div>
+              <div className="sk-pos-catalog-heading"><div><h2>Menu catalog</h2><p>Live products and active channel prices</p></div><span>{visibleProducts.filter(p => show86 ? (p.outOfStock || p.available === 0) : true).length} products</span></div>
               <div className="sk-pos-product-grid">
                 {productsLoading && <p className="sk-empty">Loading live menu...</p>}
-                {!productsLoading && !visibleProducts.filter(p => show86 ? (p.outOfStock || p.available === 0) : !(p.outOfStock || p.available === 0)).length && <p className="sk-empty">{show86 ? "No products are currently marked 86." : "No matching active products. Configure products in Products & Menu Catalog."}</p>}
-                {visibleProducts.filter(p => show86 ? (p.outOfStock || p.available === 0) : !(p.outOfStock || p.available === 0)).map(product => (
+                {!productsLoading && !visibleProducts.filter(p => show86 ? (p.outOfStock || p.available === 0) : true).length && <p className="sk-empty">{show86 ? "No products are currently marked 86." : "No matching active products. Configure products in Products & Menu Catalog."}</p>}
+                {visibleProducts.filter(p => show86 ? (p.outOfStock || p.available === 0) : true).map(product => (
                   <button key={product.id} type="button" className={"sk-pos-product" + (selectedProduct?.id === product.id ? " selected" : "") + (product.outOfStock || product.available === 0 ? " unavailable" : "")} aria-disabled={product.outOfStock || product.available === 0} onClick={() => setSelectedProduct(product)}>
                     <small>{product.category || "Other"}</small><strong>{product.name}</strong><b>{money(channelPrice(product, service))}</b>
                     <span>{product.available === 0 || product.outOfStock ? "86 · Unavailable" : product.available !== null ? product.available + " available" : "Available"}</span>
