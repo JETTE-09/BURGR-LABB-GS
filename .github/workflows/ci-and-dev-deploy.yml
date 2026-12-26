@@ -58,7 +58,7 @@ jobs:
           VITE_FIREBASE_APP_ID: "1:614556938784:web:08130edcab957eee6f0245"
 
   deploy-development:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/recovery/latest-layout-restore'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/business-report-performance-workbench'
     needs: verify
     runs-on: ubuntu-latest
     steps:
