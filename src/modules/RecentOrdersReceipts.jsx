@@ -2,6 +2,7 @@ import React,{useEffect,useMemo,useState} from "react";
 import {auth,db} from "../firebase";
 import { STORE_ID, STORE_ROOT } from "../config/store";
 import { buildAuditRecord } from "../services/auditRecords.js";
+import { notifyCompletedOrder } from "../services/customerPush.js";
 import {collection,doc,onSnapshot,runTransaction,serverTimestamp} from "firebase/firestore";
 import {Search,Printer,ReceiptText,FileDown,RefreshCw,CalendarDays,ShieldCheck,ChevronDown,ExternalLink,Clock3,Wallet,RotateCcw,FileText} from "lucide-react";
 import "./recent-orders-receipts.css";
@@ -22,7 +23,7 @@ const settled=o=>["paid","settled","completed","closed"].includes(statusOf(o))||
 const refunded=o=>["refunded","partially_refunded","voided","cancelled","comp"].includes(statusOf(o));
 
 export default function RecentOrdersReceipts(){
- const [orders,setOrders]=useState([]),[ledger,setLedger]=useState([]),[readings,setReadings]=useState([]),[member,setMember]=useState(null),[settings,setSettings]=useState({});
+ const [orders,setOrders]=useState([]),[guests,setGuests]=useState([]),[ledger,setLedger]=useState([]),[readings,setReadings]=useState([]),[member,setMember]=useState(null),[settings,setSettings]=useState({});
  const [query,setQuery]=useState(""),[from,setFrom]=useState(dayKey(new Date())),[to,setTo]=useState(dayKey(new Date()));
  const [channel,setChannel]=useState("All Channels"),[status,setStatus]=useState("All Statuses"),[shift,setShift]=useState("All Shifts"),[branch,setBranch]=useState("All Branches");
  const [savedView,setSavedView]=useState("Custom"),[selectedId,setSelectedId]=useState(""),[page,setPage]=useState(1),[selectedRows,setSelectedRows]=useState([]);
@@ -32,12 +33,17 @@ export default function RecentOrdersReceipts(){
   const stops=[];
   const watch=(path,fn,label)=>stops.push(onSnapshot(path,fn,e=>setError(label+": "+e.message)));
   watch(collection(db,...ROOT,"sales"),s=>setOrders(s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(asDate(b.createdAt)?.getTime()||0)-(asDate(a.createdAt)?.getTime()||0))),"Sales access");
+   watch(collection(db,...ROOT,"guests"),s=>setGuests(s.docs.map(d=>({id:d.id,...d.data()}))),"Customer profiles access");
   watch(collection(db,...ROOT,"finance","salesLedger","records"),s=>setLedger(s.docs.map(d=>({id:d.id,...d.data()}))),"Sales ledger access");
   watch(collection(db,...ROOT,"finance","cashReadings","records"),s=>setReadings(s.docs.map(d=>({id:d.id,...d.data()}))),"Z-reading access");
   if(auth.currentUser?.uid)watch(doc(db,...ROOT,"members",auth.currentUser.uid),s=>setMember(s.exists()?{id:s.id,...s.data()}:null),"Staff access");
   watch(doc(db,...ROOT,"finance","accountingSettings"),s=>setSettings(s.exists()?s.data():{}),"Tax settings access");
   return()=>stops.forEach(stop=>stop());
  },[]);
+ const guestById=useMemo(()=>new Map(guests.map(g=>[g.id,g])),[guests]);
+ const guestForOrder=o=>o?.guestId?guestById.get(o.guestId)||null:null;
+ const customerNameFor=o=>o?.customerName||o?.guestName||guestForOrder(o)?.name||(o?.guestId?"Linked customer profile":"Walk-in");
+ const customerPhoneFor=o=>o?.guestPhone||o?.phone||guestForOrder(o)?.phone||"";
  const branches=useMemo(()=>["All Branches",...new Set(orders.map(o=>o.branchName||o.branchId).filter(Boolean))],[orders]);
  const shifts=useMemo(()=>["All Shifts",...new Set([...orders.map(o=>o.shiftId||o.zReadingId),...readings.map(r=>r.shiftId||r.id)].filter(Boolean).map(String))],[orders,readings]);
  const filtered=useMemo(()=>{
@@ -50,10 +56,10 @@ export default function RecentOrdersReceipts(){
    const dateMatch=(!from||date>=from)&&(!to||date<=to);
    const tenders=tenderRows(o).map(t=>[t.reference,t.referenceNumber,t.paymentReference,t.last4,t.cardLast4,t.authCode,t.method,t.provider].join(" ")).join(" ");
    const items=lineItems(o).map(i=>[i.name,i.productName,i.sku,i.notes,...(i.modifiers||i.selectedModifiers||[]).map(m=>typeof m==="string"?m:m.name||m.label)].join(" ")).join(" ");
-   const hay=[o.id,orderLabel(o),o.orderNumber,o.queueNumber,o.buzzerNumber,o.dailyQueueNumber,o.externalReference,o.externalRef,o.channelReference,o.paymentReference,o.tableNumber,o.tableId,o.checkId,o.customerName,o.guestName,o.guestPhone,o.phone,o.createdByName,o.cashierName,o.serverName,channelOf(o),tenders,items].join(" ").toLowerCase();
+   const hay=[o.id,orderLabel(o),o.orderNumber,o.queueNumber,o.buzzerNumber,o.dailyQueueNumber,o.externalReference,o.externalRef,o.channelReference,o.paymentReference,o.tableNumber,o.tableId,o.checkId,o.customerName,o.guestName,o.guestPhone,o.phone,guestForOrder(o)?.name,guestForOrder(o)?.phone,o.createdByName,o.cashierName,o.serverName,channelOf(o),tenders,items].join(" ").toLowerCase();
    return channelMatch&&statusMatch&&shiftMatch&&branchMatch&&dateMatch&&(!q||hay.includes(q));
   });
- },[orders,query,from,to,channel,status,shift,branch]);
+ },[orders,guests,guestById,query,from,to,channel,status,shift,branch]);
  const pageRows=filtered.slice(0,page*PAGE_SIZE);
  const selected=filtered.find(o=>o.id===selectedId)||pageRows[0]||null;
  const ticket=selected?ledger.find(x=>x.orderId===selected.id||x.transactionId===selected.id||x.receiptId===selected.id)||null:null;
@@ -72,6 +78,17 @@ export default function RecentOrdersReceipts(){
   const settledValue=filtered.filter(settled).reduce((n,o)=>n+amountOf(o),0),pending=filtered.filter(o=>!settled(o)&&!refunded(o)).reduce((n,o)=>n+amountOf(o),0);
   return {gross,discounts,reversals:reversals.length,reversalValue,settledValue,pending};
  },[filtered]);
+ async function retryCustomerNotification(order){
+  if(!order?.id||statusOf(order)!=="completed"||!order.guestId){setError("Only completed orders linked to a customer profile can be retried.");return;}
+  setBusy(true);setError("");setNotice("");
+  try{
+   const result=await notifyCompletedOrder(order.id);
+   if(result?.accepted)setNotice("Customer notification retry submitted. Check the opted-in device and delivery logs.");
+   else if(result?.skipped)setNotice("The server skipped this notification. Check the order's customer link and Worker logs.");
+   else setNotice("The retry request did not confirm acceptance. Check Worker logs before trying again.");
+  }catch(e){setError(e.message||"Customer notification retry failed.");}
+  finally{setBusy(false);}
+ }
  const clearFilters=()=>{setQuery("");setFrom("");setTo("");setChannel("All Channels");setStatus("All Statuses");setShift("All Shifts");setBranch("All Branches");setSavedView("Custom");setPage(1);};
  const applyView=v=>{setSavedView(v);setPage(1);if(v==="Today's Exceptions"){setFrom(dayKey(new Date()));setTo(dayKey(new Date()));setStatus("Voided");}else if(v==="SC/PWD Receipts"){setFrom("");setTo("");setStatus("All Statuses");setQuery("senior");}else if(v==="Unsettled Tenders"){setFrom("");setTo("");setStatus("Open / Unsettled");setQuery("");}else clearFilters();};
  const exportCsv=()=>{
@@ -129,7 +146,7 @@ export default function RecentOrdersReceipts(){
    <section className="ror-ledger-panel">
     <div className="ror-panel-heading"><div><h2>Orders & receipts ledger</h2><p>Tap a row to lock its receipt in the inspector.</p></div><span>{pageRows.length} / {filtered.length} loaded</span></div>
     <div className="ror-table-wrap"><table className="ror-table"><thead><tr><th><input aria-label="Select visible rows" type="checkbox" checked={pageRows.length>0&&pageRows.every(o=>selectedRows.includes(o.id))} onChange={e=>setSelectedRows(e.target.checked?[...new Set([...selectedRows,...pageRows.map(o=>o.id)])]:selectedRows.filter(id=>!pageRows.some(o=>o.id===id)))}/></th><th>Timestamp / shift</th><th>Receipt / order</th><th>Channel / context</th><th>Items</th><th>Cashier / tender</th><th>Net total</th><th>Status</th></tr></thead><tbody>
-    {pageRows.map(o=><tr key={o.id} className={selected?.id===o.id?"selected":""} onClick={()=>setSelectedId(o.id)} onDoubleClick={()=>{setSelectedId(o.id);setReceiptOpen(true);}}><td onClick={e=>e.stopPropagation()}><input type="checkbox" checked={selectedRows.includes(o.id)} onChange={()=>toggleRow(o.id)}/></td><td><b>{stamp(o.createdAt)}</b><small>{o.shiftId||o.zReadingId||"No shift ID"}</small></td><td><b>{orderLabel(o)}</b><small>{o.id}</small></td><td><b>{channelOf(o)}</b><small>{o.tableNumber?"Table "+o.tableNumber:o.queueNumber?"Queue "+o.queueNumber:o.externalReference||"—"}</small></td><td><b>{lineItems(o).reduce((n,i)=>n+Number(i.quantity||1),0)} items</b><small>{lineItems(o).slice(0,2).map(i=>i.name||i.productName||"Item").join(", ")||"No item detail"}</small></td><td><b>{o.cashierName||o.serverName||o.createdByName||o.createdBy||"—"}</b><small>{tenderRows(o).map(tenderName).join(" / ")||o.paymentMethod||"Tender not saved"}</small></td><td><b>{money(amountOf(o))}</b></td><td><span className={"ror-status "+(settled(o)?"settled":refunded(o)?"reversed":"pending")}>{o.status||o.paymentStatus||"Open"}</span></td></tr>)}
+    {pageRows.map(o=><tr key={o.id} className={selected?.id===o.id?"selected":""} onClick={()=>setSelectedId(o.id)} onDoubleClick={()=>{setSelectedId(o.id);setReceiptOpen(true);}}><td onClick={e=>e.stopPropagation()}><input type="checkbox" checked={selectedRows.includes(o.id)} onChange={()=>toggleRow(o.id)}/></td><td><b>{stamp(o.createdAt)}</b><small>{o.shiftId||o.zReadingId||"No shift ID"}</small></td><td><b>{orderLabel(o)}</b><small>{o.id}</small><small>{customerNameFor(o)}{customerPhoneFor(o)?" · "+customerPhoneFor(o):""}</small></td><td><b>{channelOf(o)}</b><small>{o.tableNumber?"Table "+o.tableNumber:o.queueNumber?"Queue "+o.queueNumber:o.externalReference||"—"}</small></td><td><b>{lineItems(o).reduce((n,i)=>n+Number(i.quantity||1),0)} items</b><small>{lineItems(o).slice(0,2).map(i=>i.name||i.productName||"Item").join(", ")||"No item detail"}</small></td><td><b>{o.cashierName||o.serverName||o.createdByName||o.createdBy||"—"}</b><small>{tenderRows(o).map(tenderName).join(" / ")||o.paymentMethod||"Tender not saved"}</small></td><td><b>{money(amountOf(o))}</b></td><td><span className={"ror-status "+(settled(o)?"settled":refunded(o)?"reversed":"pending")}>{o.status||o.paymentStatus||"Open"}</span></td></tr>)}
     {!pageRows.length&&<tr><td colSpan="8" className="ror-empty">No saved orders match the selected filters.</td></tr>}
     </tbody></table></div>
     <div className="ror-ledger-foot"><span>{selectedRows.length} selected</span><button onClick={exportCsv}><FileDown size={15}/> Export filtered CSV</button><button disabled={!selectedRows.length} onClick={()=>{const rows=filtered.filter(o=>selectedRows.includes(o.id));const csv=[["Receipt","Order ID","Timestamp","Net","Status"],...rows.map(o=>[orderLabel(o),o.id,stamp(o.createdAt),amountOf(o),o.status||"open"])].map(r=>r.map(v=>'"'+String(v??"").replace(/"/g,'""')+'"').join(",")).join("\r\n");const blob=new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="burgr-labb-selected-orders.csv";a.click();URL.revokeObjectURL(url);}}><FileDown size={15}/> Export selected</button><button onClick={()=>window.print()}><Printer size={15}/> Print ledger</button></div>
@@ -138,8 +155,9 @@ export default function RecentOrdersReceipts(){
    <aside className="ror-inspector">
     {!selected?<div className="ror-inspector-empty"><ReceiptText size={30}/><b>Select a transaction</b><span>Receipt and audit details will appear here.</span></div>:<>
      <div className="ror-inspector-head"><div><span className="ror-kicker">RECEIPT INSPECTOR</span><h2>{orderLabel(selected)}</h2><small>{stamp(selected.createdAt)} · {channelOf(selected)}</small></div><span className={"ror-status "+(settled(selected)?"settled":refunded(selected)?"reversed":"pending")}>{selected.status||"Open"}</span></div>
-     <div className="ror-business-head"><b>{selected.businessName||settings.businessName||"BURGR LABB"}</b><small>{selected.branchName||selected.branchId||"Branch not recorded"}</small><strong>{selected.invoiceNumber||selected.receiptNumber||selected.orNumber||"No invoice / OR number saved"}</strong><small>Tax mode: {taxMode} · Issued {stamp(selected.issuedAt||selected.createdAt)}</small><small>Cashier: {selected.cashierName||selected.serverName||selected.createdByName||selected.createdBy||"Not recorded"}</small><small>{channelOf(selected)} · {selected.tableNumber?"Table "+selected.tableNumber:selected.queueNumber?"Queue "+selected.queueNumber:"No table / queue reference"}</small></div>
+     <div className="ror-business-head"><b>{selected.businessName||settings.businessName||"BURGR LABB"}</b><small>{selected.branchName||selected.branchId||"Branch not recorded"}</small><strong>{selected.invoiceNumber||selected.receiptNumber||selected.orNumber||"No invoice / OR number saved"}</strong><small>Tax mode: {taxMode} · Issued {stamp(selected.issuedAt||selected.createdAt)}</small><small>Cashier: {selected.cashierName||selected.serverName||selected.createdByName||selected.createdBy||"Not recorded"}</small><small>{channelOf(selected)} · {selected.tableNumber?"Table "+selected.tableNumber:selected.queueNumber?"Queue "+selected.queueNumber:"No table / queue reference"}</small><small>Customer: {customerNameFor(selected)}</small>{customerPhoneFor(selected)&&<small>Phone: {customerPhoneFor(selected)}</small>}</div>
      <div className="ror-inspector-actions"><button onClick={printReceipt}><ReceiptText size={15}/> Preview / print</button><button disabled={!manager||busy} onClick={reprint}><Printer size={15}/> {busy?"Authorizing…":"Reprint copy"}</button></div>
+      {statusOf(selected)==="completed"&&selected.guestId&&<button className="ror-retry-notification" disabled={busy} onClick={()=>retryCustomerNotification(selected)}>{busy?"Submitting…":"Retry customer notification"}</button>}
      {!manager&&<p className="ror-small-note"><ShieldCheck size={13}/> Reprints require an active manager / owner / admin account. Duplicate print is recorded in the audit trail.</p>}
      <div className="ror-receipt-lines"><h3>Itemized sale</h3>{items.length?items.map((it,i)=><div className="ror-receipt-line" key={it.id||i}><div><b>{Number(it.quantity||1)}× {it.name||it.productName||"Item"}</b><small>{(it.modifiers||it.selectedModifiers||[]).map(m=>typeof m==="string"?m:m.name||m.label).join(", ")||it.notes||""}</small>{it.discount? <small>Discount: {money(it.discount)}</small>:null}</div><strong>{money(Number(it.lineTotal??(Number(it.price||0)*Number(it.quantity||1))))}</strong></div>):<p className="ror-small-note">No item lines were saved on this order.</p>}</div>
      <div className="ror-receipt-totals">{[["Gross subtotal",selected.gross_amount??selected.subtotal??selected.total],["Promos / discounts",selected.discountAmount??selected.discount_total??0],["Senior / PWD relief",selected.seniorDiscount??selected.pwdDiscount??selected.statutoryDiscount??0],["VAT / tax",taxAmount],["Service charge",selected.serviceCharge??selected.service_charge??0],["Total due",amountOf(selected)]].map(([label,value],i)=><div className={i===5?"total":""} key={label}><span>{label}</span><b>{money(value)}</b></div>)}</div>
