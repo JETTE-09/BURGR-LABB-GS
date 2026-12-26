@@ -552,3 +552,75 @@ html[data-density="compact"] .content :where([class*="card"],[class*="panel"],[c
     inset 0 -1px 2px rgba(74,83,96,.10),
     0 9px 24px rgba(43,49,58,.16) !important;
 }
+
+
+/* Header account menu and direct Knowledge Center navigation. */
+.app-shell-topnav .header-tools { gap: clamp(12px, 1.6vw, 22px) !important; }
+.app-shell-topnav .header-menu-button.modules-trigger { display:inline-flex !important; gap:5px; white-space:nowrap; }
+.app-shell-topnav .header-knowledge-button {
+  display:inline-flex; align-items:center; justify-content:center; min-height:38px;
+  padding:0 2px; border:0; background:transparent; color:var(--text);
+  font:700 13px/1 inherit; white-space:nowrap; cursor:pointer;
+}
+.app-shell-topnav .header-knowledge-button:hover,
+.app-shell-topnav .header-knowledge-button[aria-current="page"] { color:var(--color-blue-deep); }
+.app-shell-topnav .account-menu-button {
+  display:grid; place-items:center; width:38px; height:38px; padding:0;
+  border:0 !important; border-radius:8px; background:transparent !important;
+  color:var(--text); cursor:pointer;
+}
+.app-shell-topnav .account-menu-button:hover,
+.app-shell-topnav .account-menu-button[aria-expanded="true"] { background:var(--panel2) !important; }
+.app-shell-topnav .account-menu-panel {
+  position:fixed; z-index:51; top:86px; right:clamp(12px,2vw,30px);
+  width:min(340px,calc(100vw - 24px)); padding:16px;
+  border:1px solid var(--line); border-radius:14px;
+  background:var(--panel); color:var(--text);
+  box-shadow:0 20px 55px rgba(24,30,36,.20);
+}
+.app-shell-topnav .account-menu-profile { display:flex; align-items:center; gap:12px; min-width:0; }
+.app-shell-topnav .account-menu-avatar {
+  display:grid; place-items:center; flex:0 0 42px; width:42px; height:42px;
+  border-radius:50%; background:var(--color-blue-soft); color:var(--color-blue-deep);
+  font-size:17px; font-weight:800;
+}
+.app-shell-topnav .account-menu-identity { display:flex; flex-direction:column; gap:4px; min-width:0; }
+.app-shell-topnav .account-menu-identity strong { font-size:14px; overflow-wrap:anywhere; }
+.app-shell-topnav .account-menu-identity span { color:var(--muted); font-size:12px; }
+.app-shell-topnav .account-menu-identity small { color:var(--muted); font-size:11px; overflow-wrap:anywhere; }
+.app-shell-topnav .account-menu-divider { height:1px; margin:14px 0; background:var(--line); }
+.app-shell-topnav .account-menu-theme { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:4px 0 13px; }
+.app-shell-topnav .account-menu-theme>span { display:flex; align-items:center; gap:9px; font-size:13px; font-weight:650; }
+.app-shell-topnav .account-theme-switch {
+  width:42px; height:24px; padding:3px; border:1px solid var(--control-border);
+  border-radius:20px; background:var(--line); cursor:pointer;
+}
+.app-shell-topnav .account-theme-switch>span { display:block; width:16px; height:16px; border-radius:50%; background:#fff; box-shadow:0 1px 3px #0003; transition:transform .16s ease; }
+.app-shell-topnav .account-theme-switch.on { background:var(--color-blue); border-color:var(--color-blue); }
+.app-shell-topnav .account-theme-switch.on>span { transform:translateX(17px); }
+.app-shell-topnav .account-menu-shortcuts { display:flex; flex-direction:column; gap:5px; }
+.app-shell-topnav .account-menu-shortcuts button {
+  display:flex; align-items:center; gap:10px; min-height:40px; padding:8px 9px;
+  border:0; border-radius:8px; background:transparent; color:var(--text);
+  text-align:left; font-size:12px; font-weight:650;
+}
+.app-shell-topnav .account-menu-shortcuts button:disabled { opacity:.48; cursor:not-allowed; }
+.app-shell-topnav .account-menu-signout {
+  display:flex; align-items:center; justify-content:center; gap:8px; width:100%;
+  min-height:40px; margin-top:12px; padding:8px 12px;
+  border:1px solid var(--color-blue); border-radius:8px;
+  background:var(--color-blue); color:#fff; font-size:12px; font-weight:750; cursor:pointer;
+}
+.app-shell-topnav .account-menu-signout:hover { background:var(--color-blue-deep); }
+@media(max-width:720px) {
+  .app-shell-topnav .header-tools { gap:10px !important; }
+  .app-shell-topnav .header-knowledge-button { font-size:11px; }
+  .app-shell-topnav .header-menu-button.modules-trigger { font-size:11px; }
+  .app-shell-topnav .account-menu-panel { top:76px; right:10px; }
+}
+@media(max-width:430px) {
+  .app-shell-topnav .header-tools { gap:6px !important; }
+  .app-shell-topnav .header-knowledge-button { font-size:10px; }
+  .app-shell-topnav .header-menu-button.modules-trigger { font-size:10px; }
+  .app-shell-topnav .account-menu-button { width:32px; }
+}
