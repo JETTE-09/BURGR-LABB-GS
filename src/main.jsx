@@ -105,9 +105,9 @@ const sections = [
     id: "others", title: "Others", subtitle: "Workspace resources & account", icon: BriefcaseBusiness,
     groups: [
       ["Settings", "Store profile", "Preferences", "System configuration"],
-      ["Knowledge Center", "Guides", "Policies", "Operational references"],
-      ["User Details", "Staff profile", "Account information", "Access role"]
-    ]
+      ["Knowledge Center", "Guides", "Policies", "Operational references"]
+    ],
+    accountShortcuts: ["Employee Account", "Customer Account"]
   }
 ];
 
@@ -293,8 +293,7 @@ function App({ onSignOut }) {
     ],
     others: [
       ["Settings", "settings"],
-      ["Knowledge Center", "knowledge"],
-      ["User Details", "user"]
+      ["Knowledge Center", "knowledge"]
     ]
   };
 
@@ -403,6 +402,10 @@ function App({ onSignOut }) {
                   <button type="button" className={`header-menu-item ${activeSection === section.id && activeModule === group[0] ? "active" : ""}`} key={group[0]}
                     onClick={() => chooseModule(section, group[0])}>{group[0]}</button>
                 ))}
+                {section.accountShortcuts?.map(label => (
+                  <button type="button" className="header-menu-item account-shortcut-pending" key={label}
+                    disabled title="Destination link will be added later">{label}</button>
+                ))}
               </section>;
             })}
           </div>
@@ -436,7 +439,7 @@ function App({ onSignOut }) {
                 "Staff / Employees":"staff",
                 "Attendance & Timekeeping":"attendance",
                 "HR & Payroll":"payroll"
-              })[activeModule] || "staff"} />) : activeSection === "admin" && activeModule === "Settings & Hardware" ? <SettingsHardwareWorkbench /> : activeSection === "admin" && activeModule === "Data Management" ? <DataManagement /> : activeSection === "admin" && activeModule === "Roles & Permissions (RBAC)" ? <RBACCommandCenter /> : activeSection === "admin" && activeModule === "Audit Log" ? <AuditLogForensics /> : activeSection === "admin" ? <AdminSecurity initialTab={({ "Audit Log":"audit", "Data Management":"data" })[activeModule] || "audit"} /> : activeSection === "others" && activeModule === "Settings" ? <SettingsOnly theme={theme} setTheme={setTheme} density={density} setDensity={setDensity} /> : activeSection === "others" ? <section className="module-heading"><div className="eyebrow">WORKSPACE RESOURCES</div><h1>{activeModule}</h1><p className="lead">{activeModule === "Knowledge Center" ? "Guides, policies, and operational references will be organized here." : "Staff profile and account information will be available here."}</p></section> : <>
+              })[activeModule] || "staff"} />) : activeSection === "admin" && activeModule === "Settings & Hardware" ? <SettingsHardwareWorkbench /> : activeSection === "admin" && activeModule === "Data Management" ? <DataManagement /> : activeSection === "admin" && activeModule === "Roles & Permissions (RBAC)" ? <RBACCommandCenter /> : activeSection === "admin" && activeModule === "Audit Log" ? <AuditLogForensics /> : activeSection === "admin" ? <AdminSecurity initialTab={({ "Audit Log":"audit", "Data Management":"data" })[activeModule] || "audit"} /> : activeSection === "others" && activeModule === "Settings" ? <SettingsOnly theme={theme} setTheme={setTheme} density={density} setDensity={setDensity} /> : activeSection === "others" ? <section className="module-heading"><div className="eyebrow">WORKSPACE RESOURCES</div><h1>{activeModule}</h1><p className="lead">Guides, policies, and operational references will be organized here.</p></section> : <>
               <div className="module-heading">
                 <div className="eyebrow">{current?.subtitle.toUpperCase()}</div>
                 <h1>{current?.title}</h1>
