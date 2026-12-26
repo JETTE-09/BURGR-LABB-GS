@@ -70,13 +70,28 @@ async function guestExternalId(env, guestId) {
   return `guest_${await hmac(`${env.STORE_ID}:${guestId}`, env.CUSTOMER_ID_SECRET)}`;
 }
 async function oneSignalUser(env, externalId) {
-  const response = await fetch(
-    `https://api.onesignal.com/apps/${encodeURIComponent(env.ONESIGNAL_APP_ID)}/users/by/external_id/${encodeURIComponent(externalId)}`,
-    { headers: { authorization: `Key ${env.ONESIGNAL_REST_API_KEY}` } }
-  );
-  if (response.status === 404) return null;
-  if (!response.ok) throw new Error("Push subscription status could not be verified.");
-  return response.json();
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort("OneSignal API timeout"), 5000);
+  try {
+    const response = await fetch(
+      `https://api.onesignal.com/apps/${encodeURIComponent(env.ONESIGNAL_APP_ID)}/users/by/external_id/${encodeURIComponent(externalId)}`,
+      {
+        headers: { authorization: `Key ${env.ONESIGNAL_REST_API_KEY}` },
+        signal: controller.signal
+      }
+    );
+    if (response.status === 404) return null;
+    if (!response.ok) {
+      const status = response.status;
+      throw new Error(`OneSignal API returned HTTP ${status} while verifying the subscription.`);
+    }
+    return response.json();
+  } catch (error) {
+    if (error?.name === "AbortError") throw new Error("OneSignal API request timed out during subscription verification.");
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 function activeWebPushDiagnostic(user) {
   const subscriptions = Array.isArray(user?.subscriptions) ? user.subscriptions : [];
@@ -108,11 +123,11 @@ async function waitForActiveWebPush(env, externalId) {
   // OneSignal identity and subscription changes are eventually consistent.
   // Allow the SDK's login/opt-in update to reach the View User API before
   // deciding that no consent can be recorded.
-  for (let attempt = 0; attempt < 12; attempt++) {
+  for (let attempt = 0; attempt < 3; attempt++) {
     const user = await oneSignalUser(env, externalId);
     diagnostic = activeWebPushDiagnostic(user);
     if (diagnostic.active) return diagnostic;
-    if (attempt < 11) await new Promise(resolve => setTimeout(resolve, 1000));
+    if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 1000));
   }
   return diagnostic;
 }
@@ -283,7 +298,7 @@ button.addEventListener("click",async()=>{
   }
   if(!subscriptionId)throw new Error("OneSignal did not provide a browser subscription ID. Check Chrome notification and site settings, then reload and try again.");
   say("Step 4 of 4: Verifying your subscription securely…");
-  const response=await withTimeout(fetch("${apiOrigin}/api/consent",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token})}),"Server verification");
+  const response=await withTimeout(fetch("${apiOrigin}/api/consent",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token})}),"Server verification",30000);
   const data=await response.json();if(!response.ok){const detail=data.diagnostic?" Diagnostics: "+JSON.stringify(data.diagnostic):"";throw new Error((data.error||"Consent could not be verified.")+detail);}
   say("You're subscribed to BURGR LABB order updates. You can turn them off at any time.");
   stop.hidden=false;
