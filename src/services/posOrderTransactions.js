@@ -175,7 +175,6 @@ export async function createPosOrderTransaction({
   );
   const promotionCandidates = await getDocs(activePromotionsQuery);
   const promotionRefs = promotionCandidates.docs.map(snapshot => snapshot.ref);
-  const paymentType = String(payment?.type || "").trim().toLowerCase();
   const ledgerRef = payment
     ? doc(db, "stores", store, "finance", "salesLedger", "records", salesRef.id)
     : null;
