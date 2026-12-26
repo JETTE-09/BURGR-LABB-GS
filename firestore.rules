@@ -727,7 +727,7 @@ service cloud.firestore {
             && request.resource.data.sourceSaleId == transactionId
             && getAfter(/databases/$(database)/documents/stores/$(storeId)/sales/$(transactionId)).data.actorUid == request.auth.uid
             && request.resource.data.amountDue == getAfter(/databases/$(database)/documents/stores/$(storeId)/sales/$(transactionId)).data.total
-            && request.resource.data.tenderTotal == get(/databases/$(database)/documents/stores/$(storeId)/sales/$(transactionId)).data.total
+            && request.resource.data.tenderTotal == getAfter(/databases/$(database)/documents/stores/$(storeId)/sales/$(transactionId)).data.total
           )
         );
       allow update, delete: if false;
