@@ -36,6 +36,7 @@ export default function RawMaterialsRecipes() {
   ), []);
 
   const materials = items.filter(p => p.recordType === "raw_material");
+  const recipeComponents = items.filter(p => ["raw_material", "sub_recipe"].includes(p.recordType) && p.active !== false);
   const menuProducts = items.filter(p => p.isMenuItem === true && p.active !== false);
   const selectedMenu = menuProducts.find(p => p.id === menuId);
 
@@ -105,9 +106,9 @@ export default function RawMaterialsRecipes() {
   }
 
   function addRecipeLine() {
-    const material = materials.find(x => x.id === ingredientId);
+    const material = recipeComponents.find(x => x.id === ingredientId);
     const qty = Number(recipeQty);
-    if (!material) return setError("Select a raw material.");
+    if (!material) return setError("Select a raw material or prepared sub-recipe.");
     if (!Number.isFinite(qty) || qty <= 0) return setError("Enter a recipe quantity greater than zero.");
     if (lines.some(x => x.ingredientId === ingredientId))
       return setError("That ingredient is already in this recipe.");
@@ -121,7 +122,7 @@ export default function RawMaterialsRecipes() {
     if (!selectedMenu) return setError("Select a menu product.");
     if (!lines.length) return setError("Add at least one ingredient.");
     const recipe = lines.map(line => {
-      const material = materials.find(x => x.id === line.ingredientId);
+      const material = recipeComponents.find(x => x.id === line.ingredientId);
       return {
         ingredientId: line.ingredientId,
         ingredientName: material?.name || "",
@@ -161,8 +162,8 @@ export default function RawMaterialsRecipes() {
           seen.add(ingredientId);
 
           if (!materialSnap.exists() ||
-              materialSnap.data().recordType !== "raw_material")
-            throw new Error("A selected ingredient is no longer a valid raw material.");
+              !["raw_material", "sub_recipe"].includes(materialSnap.data().recordType))
+            throw new Error("A selected component is no longer a valid raw material or prep batch.");
           if (!Number.isFinite(quantity) || quantity <= 0)
             throw new Error("A recipe quantity must be greater than zero.");
 
@@ -195,7 +196,7 @@ export default function RawMaterialsRecipes() {
   }
 
   const recipeCost = lines.reduce((sum, line) => {
-    const material = materials.find(x => x.id === line.ingredientId);
+    const material = recipeComponents.find(x => x.id === line.ingredientId);
     if (!material || material.costPrice == null) return sum;
     return sum + Number(line.quantity) * Number(material.costPrice);
   }, 0);
@@ -255,8 +256,8 @@ export default function RawMaterialsRecipes() {
         </label>}
         <div className="pu-line-entry">
           <label>Ingredient<select value={ingredientId} onChange={e => setIngredientId(e.target.value)}>
-            <option value="">Select raw material</option>
-            {materials.map(m => <option key={m.id} value={m.id}>{m.name} ({m.unit})</option>)}
+            <option value="">Select raw material or prep batch</option>
+            {recipeComponents.map(m => <option key={m.id} value={m.id}>{m.name} ({m.recordType === "sub_recipe" ? "PREP" : m.unit})</option>)}
           </select></label>
           <label>Quantity per menu item<input type="number" min="0.0001" step="any" value={recipeQty} onChange={e => setRecipeQty(e.target.value)} placeholder="e.g. 1 or 15"/></label>
           <button type="button" className="ic-secondary" onClick={addRecipeLine}>Add ingredient</button>
@@ -264,7 +265,7 @@ export default function RawMaterialsRecipes() {
         {lines.length > 0 && <div className="ic-table-wrap"><table className="ic-table">
           <thead><tr><th>Ingredient</th><th>Quantity per item</th><th>Unit</th><th>Cost</th><th></th></tr></thead>
           <tbody>{lines.map((line,i) => {
-            const material = materials.find(m => m.id === line.ingredientId);
+            const material = recipeComponents.find(m => m.id === line.ingredientId);
             return <tr key={line.ingredientId}><td>{material?.name || "Missing ingredient"}</td>
               <td><input type="number" min="0.0001" step="any" value={line.quantity} onChange={e => setLines(lines.map((x,j) => j === i ? {...x, quantity:e.target.value} : x))}/></td>
               <td>{material?.unit || "—"}</td>
