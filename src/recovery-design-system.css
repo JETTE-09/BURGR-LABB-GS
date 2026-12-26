@@ -228,6 +228,44 @@ select, textarea {
 .content :where(table td) { color: var(--text); }
 .content :where(*):focus-visible { outline-color: var(--gold); }
 
+
+/* Shared application chrome and legacy module accents */
+.sidebar { background: var(--sidebar) !important; color: var(--side-text) !important; border-color: var(--line) !important; }
+.sidebar .nav-item { color: var(--muted) !important; }
+.sidebar .nav-item:hover { background: var(--control-hover) !important; color: var(--text) !important; }
+.sidebar .nav-item.active {
+  background: var(--goldwash) !important;
+  color: var(--gold2) !important;
+  box-shadow: inset 3px 0 0 var(--gold) !important;
+}
+.brand-mark, .auth-mark {
+  background: var(--goldwash) !important;
+  color: var(--gold2) !important;
+  box-shadow: none !important;
+}
+.brand-sub, .sidebar-bottom, .nav-label { color: var(--muted) !important; }
+.topbar, .app-header { background: var(--panel) !important; border-color: var(--line) !important; }
+.hero-panel { background: var(--hero) !important; color: var(--hero-text) !important; }
+.hero-kicker, .hero-copy h2 em { color: #9ADFF5 !important; }
+.hero-copy p { color: #D9EAF2 !important; }
+.category-icon, .module-card.selected, .scope-note {
+  background: var(--goldwash) !important;
+  color: var(--gold2) !important;
+  border-color: var(--line) !important;
+}
+.category-foot, .module-card-top, .eyebrow { color: var(--gold2) !important; }
+.category-card, .module-card, .sk-panel, .ic-form, .ic-list-panel {
+  background-color: var(--panel);
+  border-color: var(--line);
+}
+.auth-screen { background: var(--bg) !important; color: var(--text) !important; }
+.auth-card { background: var(--panel) !important; border-color: var(--line) !important; }
+.auth-card > button, .sk-primary, .ic-primary, .fa-primary, .pw-primary, .ge-primary {
+  background: var(--primary-bg) !important;
+  border-color: var(--primary-bg) !important;
+  color: var(--primary-text) !important;
+}
+
 @media (max-width: 1050px) {
   :root { --page-gutter-x: 17px; --page-gutter-y: 17px; }
 }
