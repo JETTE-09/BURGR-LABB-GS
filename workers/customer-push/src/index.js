@@ -144,6 +144,31 @@ async function waitForActiveWebPush(env, externalId) {
   }
   return diagnostic;
 }
+async function oneSignalIdempotencyKey(eventId) {
+  // Stable UUIDv5 derived from the logical event identity.
+  const namespace = Uint8Array.from([
+    0x6b,0xa7,0xb8,0x10,0x9d,0xad,0x11,0xd1,
+    0x80,0xb4,0x00,0xc0,0x4f,0xd4,0x30,0xc8
+  ]);
+  const name = new TextEncoder().encode(
+    `burgr-labb:onesignal:${eventId}`
+  );
+  const input = new Uint8Array(namespace.length + name.length);
+  input.set(namespace);
+  input.set(name, namespace.length);
+
+  const digest = new Uint8Array(
+    await crypto.subtle.digest("SHA-1", input)
+  );
+  digest[6] = (digest[6] & 0x0f) | 0x50;
+  digest[8] = (digest[8] & 0x3f) | 0x80;
+
+  const hex = Array.from(digest.slice(0, 16),
+    b => b.toString(16).padStart(2, "0")).join("");
+
+  return `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;
+}
+
 async function sendPush(env, row) {
   const consent = await env.DB.prepare(
     "SELECT consent_status FROM customer_consents WHERE guest_external_id = ?"
@@ -165,7 +190,7 @@ async function sendPush(env, row) {
       include_aliases: { external_id: [row.guest_external_id] },
       headings: { en: row.title },
       contents: { en: row.body },
-      idempotency_key: row.event_id
+      idempotency_key: await oneSignalIdempotencyKey(row.event_id)
     })
   });
   const result = await response.json().catch(() => ({}));
