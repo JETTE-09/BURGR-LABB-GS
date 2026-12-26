@@ -605,16 +605,33 @@ service cloud.firestore {
       allow create: if permitted(storeId, 'finance', 'write')
         && request.resource.data.startedBy == request.auth.uid
         && request.resource.data.status == 'open';
-      allow update: if permitted(storeId, 'finance', 'write')
-        && resource.data.status == 'open'
+      allow update: if resource.data.status == 'open'
         && request.resource.data.updatedBy == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'payIns', 'cashDrops', 'payouts', 'cashRefunds', 'cashSales', 'updatedAt', 'updatedBy',
-          'closingCounts', 'actualCash', 'expectedCash', 'cashVariance',
+          'lastPosSaleId', 'closingCounts', 'actualCash', 'expectedCash', 'cashVariance',
           'nonCashReconciliation', 'status', 'closedAt', 'closedBy'
         ])
+        && (
+          permitted(storeId, 'finance', 'write')
+          || (
+            permitted(storeId, 'sales', 'write')
+            && resource.data.cashierUid == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'cashSales', 'lastPosSaleId', 'updatedAt', 'updatedBy'
+            ])
+            && request.resource.data.cashSales is number
+            && request.resource.data.cashSales > resource.data.cashSales
+            && request.resource.data.lastPosSaleId is string
+            && getAfter(/databases/$(database)/documents/stores/$(storeId)/finance/salesLedger/records/$(request.resource.data.lastPosSaleId)).data.shiftId == sessionId
+            && getAfter(/databases/$(database)/documents/stores/$(storeId)/finance/salesLedger/records/$(request.resource.data.lastPosSaleId)).data.tenders[0].type == 'cash'
+            && request.resource.data.cashSales - resource.data.cashSales
+              == getAfter(/databases/$(database)/documents/stores/$(storeId)/finance/salesLedger/records/$(request.resource.data.lastPosSaleId)).data.tenderTotal
+          )
+        )
         && (request.resource.data.status != 'closed'
-          || (request.resource.data.closedBy == request.auth.uid
+          || (permitted(storeId, 'finance', 'write')
+            && request.resource.data.closedBy == request.auth.uid
             && request.resource.data.actualCash is number
             && request.resource.data.expectedCash is number
             && request.resource.data.cashVariance is number));
@@ -693,8 +710,7 @@ service cloud.firestore {
     // Posted sales ledger headers and corrections are append-only.
     match /stores/{storeId}/finance/salesLedger/records/{transactionId} {
       allow read: if permitted(storeId, 'finance', 'read');
-      allow create: if permitted(storeId, 'finance', 'write')
-        && request.resource.data.transactionId == transactionId
+      allow create: if request.resource.data.transactionId == transactionId
         && request.resource.data.createdBy == request.auth.uid
         && request.resource.data.status == 'completed'
         && request.resource.data.documentSequence is int
@@ -702,7 +718,17 @@ service cloud.firestore {
         && request.resource.data.tenderTotal is number
         && request.resource.data.netSales is number
         && request.resource.data.lines is list
-        && request.resource.data.tenders is list;
+        && request.resource.data.tenders is list
+        && (
+          permitted(storeId, 'finance', 'write')
+          || (
+            permitted(storeId, 'sales', 'write')
+            && request.resource.data.sourceSaleId == transactionId
+            && get(/databases/$(database)/documents/stores/$(storeId)/sales/$(transactionId)).data.actorUid == request.auth.uid
+            && request.resource.data.amountDue == get(/databases/$(database)/documents/stores/$(storeId)/sales/$(transactionId)).data.total
+            && request.resource.data.tenderTotal == get(/databases/$(database)/documents/stores/$(storeId)/sales/$(transactionId)).data.total
+          )
+        );
       allow update, delete: if false;
     }
     // Append-only payout reconciliation batches and investigation notes; posted sales and tender legs are never rewritten.
@@ -760,7 +786,8 @@ service cloud.firestore {
     }
     match /stores/{storeId}/finance/documentCounters/records/{counterId} {
       allow read: if permitted(storeId, 'finance', 'read');
-      allow create, update: if permitted(storeId, 'finance', 'write')
+      allow create, update: if (permitted(storeId, 'finance', 'write')
+          || permitted(storeId, 'sales', 'write'))
         && request.resource.data.lastNumber is int
         && request.resource.data.lastNumber > 0
         && request.resource.data.updatedBy == request.auth.uid;
