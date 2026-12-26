@@ -350,6 +350,7 @@ test('owner can suspend customer website access but the customer cannot change i
       accountType: 'customer', status: 'active', email: 'customer@example.com'
     });
   });
+  await assertSucceeds(getDoc(ref));
   await assertFails(updateDoc(doc(customerDb, `stores/${store}/websiteAccess/customer-uid`), {
     status: 'suspended', updatedBy: 'customer-uid'
   }));
