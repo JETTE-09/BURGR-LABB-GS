@@ -44,6 +44,7 @@ service cloud.firestore {
       allow create: if signedIn()
         && request.auth.uid == uid
         && request.auth.token.email_verified == true
+        && !exists(memberPath(storeId))
         && request.resource.data.accountType == 'customer'
         && request.resource.data.status == 'active'
         && request.resource.data.keys().hasOnly([
