@@ -79,9 +79,16 @@ async function oneSignalUser(env, externalId) {
   return response.json();
 }
 function hasActiveWebPush(user) {
-  return (user?.subscriptions || []).some(subscription =>
-    subscription.type === "Web" && subscription.enabled === true
-  );
+  return (user?.subscriptions || []).some(subscription => {
+    const type = String(subscription.type || "").trim().toLowerCase();
+    const notificationTypes = Number(subscription.notification_types);
+    return type === "web push" &&
+      subscription.enabled !== false &&
+      Number.isFinite(notificationTypes) &&
+      notificationTypes > 0 &&
+      typeof subscription.token === "string" &&
+      subscription.token.length > 0;
+  });
 }
 async function sendPush(env, row) {
   const consent = await env.DB.prepare(
