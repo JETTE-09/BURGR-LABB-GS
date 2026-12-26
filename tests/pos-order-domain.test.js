@@ -163,3 +163,15 @@ test("split-check payment plan rejects invalid check and tender amounts", () => 
     { paymentId: "", checkId: "A", amountApplied: 10 }
   ]), /payment ID and a positive applied amount/);
 });
+
+
+test("split checks distinguish separate lines for the same menu product", () => {
+  const plan = buildPosSplitCheckPlan([
+    { lineId: "burger_1", productId: "burger", quantity: 1, price: 100 },
+    { lineId: "burger_2", productId: "burger", quantity: 1, price: 120 }
+  ], [
+    { lineId: "burger_1", quantity: 1, checkId: "A" },
+    { lineId: "burger_2", quantity: 1, checkId: "B" }
+  ], 0);
+  assert.deepEqual(plan.checks.map(check => check.total), [100, 120]);
+});
